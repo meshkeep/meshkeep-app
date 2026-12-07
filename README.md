@@ -1,5 +1,7 @@
 # MeshCore Open
 
+**meshkeep-app** is a fork of [MeshCore Open](https://github.com/zjs81/meshcore-open) by Meshkeep. The fork adds Meshkeep private channels for event organisers, which are delivered reliably over stock MeshCore repeaters. The design is in [meshkeep-spec](https://github.com/meshkeep/meshkeep-spec). Ordinary MeshCore channels and direct messages stay exactly as upstream has them. This fork is not affiliated with the MeshCore team. It is licensed under the MIT licence, as upstream is (see [LICENSE](LICENSE)).
+
 Open-source Flutter client for MeshCore LoRa mesh networking devices.
 
 ## Overview
