@@ -1,16 +1,7 @@
 name: Build
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - 'BETA-*'
-      - 'PRE-BETA-*'
-      - 'Alpha*'
-      - 'RELEASE-*'
-      - 'v*'
-  pull_request:
+  workflow_dispatch:
 
 env:
   # ONNX Runtime for the Linux jobs. Its Linux downloads from
