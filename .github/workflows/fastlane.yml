@@ -1,9 +1,6 @@
 name: Fastlane
 on:
-  pull_request:
-    paths:
-      - 'metadata/**'
-      - '.github/workflows/fastlane.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
