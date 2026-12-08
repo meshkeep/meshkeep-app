@@ -4,7 +4,7 @@ Upstream is https://github.com/zjs81/meshcore-open (MIT). We merge each release 
 
 ## Deliberate local changes
 
-Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks most of them and runs first in CI.
+Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of them except the Actions-settings disablement, and runs first in CI; `scripts/meshkeep/test-check-fork.sh` proves it fails on each regression. The icon is checked against `scripts/meshkeep/icons.sha256`: after deliberately changing the icon, regenerate that file.
 
 - Upstream workflows (`build.yml`, `deploy.yml`, `fastlane.yml`, `flutter_dart.yml`, `pages.yml`) have their `on:` block reduced to `workflow_dispatch`. `deploy.yml` and `pages.yml` are also disabled in the Actions settings; a merge does not change that, but check they are still disabled. New upstream workflows get the same treatment.
 - `meshkeep-ci.yml`, `meshkeep-ios.yml`, `meshkeep-upstream.yml` and `docs/meshkeep/` are ours; upstream does not touch them.
@@ -21,7 +21,7 @@ Meshkeep code lives in its own directories (`lib/meshkeep/`, `rust/`); touch ups
 ## Procedure
 
 1. Check for a release: run the `meshkeep-upstream` workflow, or `scripts/meshkeep/upstream-status.sh`. Read the release notes.
-2. Branch from `main`: `git fetch origin upstream --tags && git switch -c upstream-BETA-x.y.z origin/main`. Use your own worktree, not a shared clone.
+2. Once per clone: `git remote add upstream https://github.com/zjs81/meshcore-open.git`. Then branch from `main`: `git fetch origin && git fetch upstream --tags && git switch -c upstream-BETA-x.y.z origin/main`. Use your own worktree, not a shared clone.
 3. Merge the tag: `git merge BETA-x.y.z` (a merge, not a rebase, so history shows what came from upstream).
 4. Resolve conflicts keeping our side of every item above. Then review what upstream changed in those areas even where git merged cleanly: `git diff origin/main -- .github ios/Runner/Info.plist android/app/src/main web/index.html`.
 5. Re-apply any item upstream undid: new or changed workflows (including a reintroduced `pull_request` trigger), name, bundle ID, icon, banner, privacy defaults, encryption key. Run `scripts/meshkeep/check-fork.sh`.
@@ -34,4 +34,4 @@ Meshkeep code lives in its own directories (`lib/meshkeep/`, `rust/`); touch ups
 
 ## Dry run, 2026-12-08
 
-Latest upstream release `BETA-99.0.4` (2026-11-22) is already an ancestor of `main`; the fork is at that release, so the merge is a no-op: `git merge BETA-99.0.4` reports "Already up to date". `scripts/meshkeep/upstream-status.sh` says `merged: yes`. The first real merge will be the next release.
+Latest upstream release `BETA-99.0.4` (2026-11-23) is already an ancestor of `main`; the fork is at that release, so the merge is a no-op: `git merge BETA-99.0.4` reports "Already up to date". `scripts/meshkeep/upstream-status.sh` says `merged: yes`. The first real merge will be the next release.
