@@ -4,7 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // See documentation/app-name-and-icon.md.
-const appName = 'MeshCore Open';
+const appName = 'Meshkeep';
 
 void main() {
   test('every platform shows the same app name', () {

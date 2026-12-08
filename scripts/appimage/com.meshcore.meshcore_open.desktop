@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=MeshCore Open
+Name=Meshkeep
 Exec=meshcore_open
 Icon=com.meshcore.meshcore_open
 Terminal=false
