@@ -25,9 +25,10 @@ class MessageUrlImageHelper {
   @visibleForTesting
   static http.Client? httpClient;
 
-  /// Mirrors [AppSettings.loadLinkImages]. When false, nothing is fetched
+  /// Mirrors [AppSettings.loadLinkImages] (off by default; main.dart syncs it
+  /// at startup). When false, nothing is fetched
   /// for link images and every parse returns null.
-  static final ValueNotifier<bool> loadLinkImages = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> loadLinkImages = ValueNotifier<bool>(true);
 
   static final RegExp _pyxPattern = RegExp(
     r'''https?://pyx\.li/\?i=([A-Za-z0-9_-]+)''',
