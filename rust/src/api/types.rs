@@ -22,22 +22,6 @@ pub struct StreamKey {
     pub sender_epoch: u16,
 }
 
-/// A sender's counter for one channel. Persist it whenever the outbox
-/// reports `PersistStream`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SenderStream {
-    pub epoch: u16,
-    pub next_sequence: u32,
-}
-
-/// A depot's store epoch, as confirmed by member sync.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DepotEpoch {
-    /// 4 bytes.
-    pub depot: Vec<u8>,
-    pub epoch: u16,
-}
-
 /// What the outbox takes from the invite.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InviteTerms {

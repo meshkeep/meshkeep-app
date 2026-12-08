@@ -1,13 +1,11 @@
 //! Conversions between the bridge's owned types and meshkeep-core's.
 
-use meshkeep_core::message::{MessageId as CoreId, SenderStream as CoreStream};
+use meshkeep_core::message::MessageId as CoreId;
 use meshkeep_core::outbox::OutboxState as CoreState;
-use meshkeep_core::types::{DepotId, Prefix, StoreEpoch};
+use meshkeep_core::types::DepotId;
 
 use crate::api::error::MkError;
-use crate::api::types::{
-    DepotEpoch, MessageId, OutboxState, OutboxStateKind, SenderStream, StreamKey,
-};
+use crate::api::types::{MessageId, OutboxState, OutboxStateKind, StreamKey};
 
 pub(crate) fn fixed<const N: usize>(b: &[u8], what: &str) -> Result<[u8; N], MkError> {
     b.try_into().map_err(|_| MkError::argument(what))
@@ -21,8 +19,8 @@ pub(crate) fn depot_ids(v: &[Vec<u8>]) -> Result<Vec<DepotId>, MkError> {
     v.iter().map(|d| depot_id(d)).collect()
 }
 
-pub(crate) fn prefix(p: Prefix) -> Vec<u8> {
-    p.0.to_vec()
+pub(crate) fn prefix_bytes(p: [u8; 4]) -> Vec<u8> {
+    p.to_vec()
 }
 
 pub(crate) fn id_to(id: &CoreId) -> MessageId {
@@ -55,27 +53,6 @@ pub(crate) fn stream_key_from(k: &StreamKey) -> Result<([u8; 4], u16), MkError> 
         fixed(&k.sender_prefix, "sender prefix must be 4 bytes")?,
         k.sender_epoch,
     ))
-}
-
-pub(crate) fn stream_to(s: CoreStream) -> SenderStream {
-    SenderStream {
-        epoch: s.epoch,
-        next_sequence: s.next_sequence,
-    }
-}
-
-pub(crate) fn stream_from(s: SenderStream) -> CoreStream {
-    CoreStream {
-        epoch: s.epoch,
-        next_sequence: s.next_sequence,
-    }
-}
-
-pub(crate) fn epoch_to(depot: DepotId, epoch: StoreEpoch) -> DepotEpoch {
-    DepotEpoch {
-        depot: depot.0.to_vec(),
-        epoch: epoch.0,
-    }
 }
 
 pub(crate) fn state_to(s: CoreState) -> OutboxState {

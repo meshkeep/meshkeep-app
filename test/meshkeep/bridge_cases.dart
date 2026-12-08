@@ -100,23 +100,26 @@ void bridgeCases() {
     final member = Member(
       secret: secret,
       senderPrefix: senderPrefix,
-      avoidEpochs: const [],
       terms: terms,
       rng: MkRng.seeded(seed: 0x5eed0001),
     );
     const now = 1000;
     const unix = 1767300000;
-    member.outboxStart(
-      monoMs: now,
-      unixS: unix,
-      epochs: member.confirmedEpochs(),
-    );
-    final out = member.send(monoMs: now, unixS: unix, text: 'Runner 212');
-    final kinds = out.map((o) => o.kind).toList();
-    final persist = kinds.indexOf(OutboxOutputKind.persist);
-    final tx = kinds.indexOf(OutboxOutputKind.transmit);
-    expect(persist, isNonNegative);
-    if (tx >= 0) expect(persist, lessThan(tx));
-    expect(member.outboxLen(), 1);
+    member.start(monoMs: now, unixS: unix);
+    final id = member.send(monoMs: now, unixS: unix, text: 'Runner 212');
+    expect(id, isNotNull);
+    var persists = 0;
+    while (true) {
+      final o = member.pollOutput();
+      if (o == null) break;
+      if (o.kind == MemberOutputKind.persist) {
+        persists++;
+        expect(member.pollTransmit(monoMs: now, unixS: unix), isNull);
+        member.persistDone(monoMs: now, unixS: unix, ok: true);
+      }
+    }
+    expect(persists, greaterThanOrEqualTo(2));
+    expect(member.pollTransmit(monoMs: now, unixS: unix), isNotNull);
+    expect(member.status().outboxMessages, 1);
   });
 }
