@@ -15,9 +15,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # The build hook (hook/build.dart) builds rust/ into this directory, so the
-  # Rust cache below covers it. Host builds land in its
-  # x86_64-unknown-linux-gnu/release subdirectory.
+  # Direct cargo runs only. The build hook (hook/build.dart) gets a filtered
+  # environment and builds under .dart_tool/hooks_runner, cached separately.
   CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
   FRB_VERSION: 2.13.0
 
@@ -34,12 +33,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust -> target
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
       - name: Rust bridge checks
         working-directory: rust
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+          # For test/meshkeep/bridge_test.dart, which loads rust/target/release.
+          cargo build --locked --release
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: pubspec.yaml
@@ -49,10 +57,7 @@ jobs:
       # test/screens/copy_messages_test.dart fails on upstream itself (red on
       # upstream CI since 2026-12-07), so it is left out here. Only that file.
       # Remove when upstream fixes it.
-      # test/meshkeep/bridge_test.dart loads the library the build hook made.
       - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
-        env:
-          FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR: ${{ github.workspace }}/rust/target/x86_64-unknown-linux-gnu/release/
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-expand
@@ -90,6 +95,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust -> target
+          cache-targets: false
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
       - uses: actions/cache@v4
         with:
           path: |
@@ -145,6 +158,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust -> target
+          cache-targets: false
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
       # No ONNX Runtime: the image codec is not under test here.
       - run: scripts/onnx.sh off
       - run: xvfb-run -a flutter test integration_test/meshkeep_bridge_test.dart -d linux -r github
@@ -170,9 +191,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust -> target
+          cache-targets: false
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
       - run: scripts/onnx.sh off
       - run: flutter build windows --debug --no-pub
       - name: Rust core next to the executable
         run: |
-          find build/windows -iname '*.dll' | grep -iv '/CMakeFiles/' || true
+          find . -iname '*meshkeep_bridge*' ! -path './rust/src/*' ! -path './lib/*' || true
           find build/windows -ipath '*runner/Debug/*' -iname meshkeep_bridge.dll | grep .

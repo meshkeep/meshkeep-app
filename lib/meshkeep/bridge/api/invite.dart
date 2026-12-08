@@ -96,10 +96,10 @@ class Invite {
   @override
   int get hashCode =>
       version.hashCode ^
-      secret.hashCode ^
+      const DeepCollectionEquality().hash(secret) ^
       validFrom.hashCode ^
       validUntil.hashCode ^
-      depots.hashCode ^
+      const DeepCollectionEquality().hash(depots) ^
       region.hashCode ^
       eventName.hashCode;
 
@@ -109,10 +109,10 @@ class Invite {
       other is Invite &&
           runtimeType == other.runtimeType &&
           version == other.version &&
-          secret == other.secret &&
+          const DeepCollectionEquality().equals(secret, other.secret) &&
           validFrom == other.validFrom &&
           validUntil == other.validUntil &&
-          depots == other.depots &&
+          const DeepCollectionEquality().equals(depots, other.depots) &&
           region == other.region &&
           eventName == other.eventName;
 }

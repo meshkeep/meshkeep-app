@@ -8,3 +8,4 @@ type_64bit_int: true
 build_runner: false
 auto_upgrade_dependency: false
 deps_check: false
+dart_collection_deep_equality: true

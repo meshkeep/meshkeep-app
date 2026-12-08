@@ -18,14 +18,15 @@ class DepotEpoch {
   const DepotEpoch({required this.depot, required this.epoch});
 
   @override
-  int get hashCode => depot.hashCode ^ epoch.hashCode;
+  int get hashCode =>
+      const DeepCollectionEquality().hash(depot) ^ epoch.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is DepotEpoch &&
           runtimeType == other.runtimeType &&
-          depot == other.depot &&
+          const DeepCollectionEquality().equals(depot, other.depot) &&
           epoch == other.epoch;
 }
 
@@ -50,20 +51,20 @@ class InviteTerms {
 
   @override
   int get hashCode =>
-      depots.hashCode ^
+      const DeepCollectionEquality().hash(depots) ^
       validFrom.hashCode ^
       validUntil.hashCode ^
-      regionKey.hashCode;
+      const DeepCollectionEquality().hash(regionKey);
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is InviteTerms &&
           runtimeType == other.runtimeType &&
-          depots == other.depots &&
+          const DeepCollectionEquality().equals(depots, other.depots) &&
           validFrom == other.validFrom &&
           validUntil == other.validUntil &&
-          regionKey == other.regionKey;
+          const DeepCollectionEquality().equals(regionKey, other.regionKey);
 }
 
 /// Identity of a message: sender prefix (4 bytes), sender epoch, sequence
@@ -83,20 +84,23 @@ class MessageId {
 
   @override
   int get hashCode =>
-      senderPrefix.hashCode ^
+      const DeepCollectionEquality().hash(senderPrefix) ^
       senderEpoch.hashCode ^
       sequence.hashCode ^
-      digest.hashCode;
+      const DeepCollectionEquality().hash(digest);
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is MessageId &&
           runtimeType == other.runtimeType &&
-          senderPrefix == other.senderPrefix &&
+          const DeepCollectionEquality().equals(
+            senderPrefix,
+            other.senderPrefix,
+          ) &&
           senderEpoch == other.senderEpoch &&
           sequence == other.sequence &&
-          digest == other.digest;
+          const DeepCollectionEquality().equals(digest, other.digest);
 }
 
 /// A message's state as the user sees it.
@@ -167,13 +171,17 @@ class StreamKey {
   const StreamKey({required this.senderPrefix, required this.senderEpoch});
 
   @override
-  int get hashCode => senderPrefix.hashCode ^ senderEpoch.hashCode;
+  int get hashCode =>
+      const DeepCollectionEquality().hash(senderPrefix) ^ senderEpoch.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is StreamKey &&
           runtimeType == other.runtimeType &&
-          senderPrefix == other.senderPrefix &&
+          const DeepCollectionEquality().equals(
+            senderPrefix,
+            other.senderPrefix,
+          ) &&
           senderEpoch == other.senderEpoch;
 }

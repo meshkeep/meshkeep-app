@@ -59,7 +59,7 @@ class OpenedRecord {
       header.hashCode ^
       readable.hashCode ^
       content.hashCode ^
-      tag.hashCode ^
+      const DeepCollectionEquality().hash(tag) ^
       id.hashCode;
 
   @override
@@ -70,7 +70,7 @@ class OpenedRecord {
           header == other.header &&
           readable == other.readable &&
           content == other.content &&
-          tag == other.tag &&
+          const DeepCollectionEquality().equals(tag, other.tag) &&
           id == other.id;
 }
 
@@ -122,11 +122,11 @@ class RecordContent {
       text.hashCode ^
       inviteVersion.hashCode ^
       validUntil.hashCode ^
-      depots.hashCode ^
+      const DeepCollectionEquality().hash(depots) ^
       codedLength.hashCode ^
       esi.hashCode ^
-      codedDigest.hashCode ^
-      symbol.hashCode;
+      const DeepCollectionEquality().hash(codedDigest) ^
+      const DeepCollectionEquality().hash(symbol);
 
   @override
   bool operator ==(Object other) =>
@@ -137,11 +137,14 @@ class RecordContent {
           text == other.text &&
           inviteVersion == other.inviteVersion &&
           validUntil == other.validUntil &&
-          depots == other.depots &&
+          const DeepCollectionEquality().equals(depots, other.depots) &&
           codedLength == other.codedLength &&
           esi == other.esi &&
-          codedDigest == other.codedDigest &&
-          symbol == other.symbol;
+          const DeepCollectionEquality().equals(
+            codedDigest,
+            other.codedDigest,
+          ) &&
+          const DeepCollectionEquality().equals(symbol, other.symbol);
 }
 
 /// Bytes 0-15 of any record.
@@ -173,7 +176,7 @@ class RecordHeaderFields {
       version.hashCode ^
       kind.hashCode ^
       attempt.hashCode ^
-      senderPrefix.hashCode ^
+      const DeepCollectionEquality().hash(senderPrefix) ^
       senderEpoch.hashCode ^
       sequence.hashCode ^
       timestamp.hashCode;
@@ -186,7 +189,10 @@ class RecordHeaderFields {
           version == other.version &&
           kind == other.kind &&
           attempt == other.attempt &&
-          senderPrefix == other.senderPrefix &&
+          const DeepCollectionEquality().equals(
+            senderPrefix,
+            other.senderPrefix,
+          ) &&
           senderEpoch == other.senderEpoch &&
           sequence == other.sequence &&
           timestamp == other.timestamp;

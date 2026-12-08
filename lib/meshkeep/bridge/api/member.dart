@@ -242,11 +242,11 @@ class OutboxOutput {
   int get hashCode =>
       kind.hashCode ^
       handle.hashCode ^
-      raw.hashCode ^
+      const DeepCollectionEquality().hash(raw) ^
       message.hashCode ^
       state.hashCode ^
-      depot.hashCode ^
-      value.hashCode ^
+      const DeepCollectionEquality().hash(depot) ^
+      const DeepCollectionEquality().hash(value) ^
       refusal.hashCode ^
       stream.hashCode ^
       epoch.hashCode ^
@@ -259,11 +259,11 @@ class OutboxOutput {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           handle == other.handle &&
-          raw == other.raw &&
+          const DeepCollectionEquality().equals(raw, other.raw) &&
           message == other.message &&
           state == other.state &&
-          depot == other.depot &&
-          value == other.value &&
+          const DeepCollectionEquality().equals(depot, other.depot) &&
+          const DeepCollectionEquality().equals(value, other.value) &&
           refusal == other.refusal &&
           stream == other.stream &&
           epoch == other.epoch &&
@@ -335,13 +335,13 @@ class SyncOutput {
   @override
   int get hashCode =>
       kind.hashCode ^
-      depot.hashCode ^
-      raw.hashCode ^
-      payload.hashCode ^
+      const DeepCollectionEquality().hash(depot) ^
+      const DeepCollectionEquality().hash(raw) ^
+      const DeepCollectionEquality().hash(payload) ^
       epoch.hashCode ^
       checkedAtMs.hashCode ^
-      prefixes.hashCode ^
-      value.hashCode;
+      const DeepCollectionEquality().hash(prefixes) ^
+      const DeepCollectionEquality().hash(value);
 
   @override
   bool operator ==(Object other) =>
@@ -349,13 +349,13 @@ class SyncOutput {
       other is SyncOutput &&
           runtimeType == other.runtimeType &&
           kind == other.kind &&
-          depot == other.depot &&
-          raw == other.raw &&
-          payload == other.payload &&
+          const DeepCollectionEquality().equals(depot, other.depot) &&
+          const DeepCollectionEquality().equals(raw, other.raw) &&
+          const DeepCollectionEquality().equals(payload, other.payload) &&
           epoch == other.epoch &&
           checkedAtMs == other.checkedAtMs &&
-          prefixes == other.prefixes &&
-          value == other.value;
+          const DeepCollectionEquality().equals(prefixes, other.prefixes) &&
+          const DeepCollectionEquality().equals(value, other.value);
 }
 
 enum SyncOutputKind {
