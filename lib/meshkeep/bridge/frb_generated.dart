@@ -76,7 +76,7 @@ class MeshkeepCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 611291617;
+  int get rustContentHash => 1022699203;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -395,7 +395,7 @@ abstract class MeshkeepCoreApi extends BaseApi {
     required List<int> record,
   });
 
-  RecordContent crateApiRecordRecordContentText({required String text});
+  RecordContent crateApiRecordRecordContentOfText({required String text});
 
   void crateApiInviteValidateRegion({required String name});
 
@@ -2513,7 +2513,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
-  RecordContent crateApiRecordRecordContentText({required String text}) {
+  RecordContent crateApiRecordRecordContentOfText({required String text}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -2525,15 +2525,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           decodeSuccessData: sse_decode_record_content,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiRecordRecordContentTextConstMeta,
+        constMeta: kCrateApiRecordRecordContentOfTextConstMeta,
         argValues: [text],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiRecordRecordContentTextConstMeta =>
-      const TaskConstMeta(debugName: "record_content_text", argNames: ["text"]);
+  TaskConstMeta get kCrateApiRecordRecordContentOfTextConstMeta =>
+      const TaskConstMeta(
+        debugName: "record_content_of_text",
+        argNames: ["text"],
+      );
 
   @override
   void crateApiInviteValidateRegion({required String name}) {

@@ -59,7 +59,7 @@ pub struct RecordContent {
 impl RecordContent {
     /// Text content.
     #[frb(sync)]
-    pub fn text(text: String) -> RecordContent {
+    pub fn of_text(text: String) -> RecordContent {
         RecordContent {
             kind: ContentKind::Text,
             text,
@@ -147,7 +147,7 @@ fn content_from(c: &RecordContent) -> Result<Content, MkError> {
 }
 
 fn content_to(c: &Content) -> RecordContent {
-    let mut out = RecordContent::text(String::new());
+    let mut out = RecordContent::of_text(String::new());
     match c {
         Content::Text(t) => out.text = t.as_str().into(),
         Content::InviteUpdate(u) => {

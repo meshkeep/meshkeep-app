@@ -45,6 +45,14 @@ jobs:
           flutter-version-file: pubspec.yaml
           cache: true
       - run: flutter pub get
+      - run: flutter analyze --fatal-infos --fatal-warnings
+      # test/screens/copy_messages_test.dart fails on upstream itself (red on
+      # upstream CI since 2026-12-07), so it is left out here. Only that file.
+      # Remove when upstream fixes it.
+      # test/meshkeep/bridge_test.dart loads the library the build hook made.
+      - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
+        env:
+          FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR: ${{ github.workspace }}/rust/target/x86_64-unknown-linux-gnu/release/
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-expand
@@ -63,14 +71,6 @@ jobs:
             lib/meshkeep/bridge
             rust/src/frb_generated.rs
           if-no-files-found: ignore
-      - run: flutter analyze --fatal-infos --fatal-warnings
-      # test/screens/copy_messages_test.dart fails on upstream itself (red on
-      # upstream CI since 2026-12-07), so it is left out here. Only that file.
-      # Remove when upstream fixes it.
-      # test/meshkeep/bridge_test.dart loads the library the build hook made.
-      - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
-        env:
-          FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR: ${{ github.workspace }}/rust/target/x86_64-unknown-linux-gnu/release/
 
   android-apk:
     runs-on: ubuntu-latest
@@ -173,4 +173,6 @@ jobs:
       - run: scripts/onnx.sh off
       - run: flutter build windows --debug --no-pub
       - name: Rust core next to the executable
-        run: ls build/windows/x64/runner/Debug/meshkeep_bridge.dll
+        run: |
+          find build/windows -iname '*.dll' | grep -iv '/CMakeFiles/' || true
+          find build/windows -ipath '*runner/Debug/*' -iname meshkeep_bridge.dll | grep .

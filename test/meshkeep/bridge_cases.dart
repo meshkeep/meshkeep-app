@@ -63,7 +63,7 @@ void bridgeCases() {
     expect(keys.channelHash, channelHash(secret: secret));
     final record = keys.buildRecord(
       header: header(),
-      content: RecordContent.text(text: 'Checkpoint 4 clear'),
+      content: RecordContent.ofText(text: 'Checkpoint 4 clear'),
     );
     final payload = keys.seal(record: record);
     expect(hex(payload), payloadHex);
@@ -83,7 +83,7 @@ void bridgeCases() {
     final keys = ChannelKeys.fromSecret(secret: secret);
     final record = keys.buildRecord(
       header: header(),
-      content: RecordContent.text(text: 'hello'),
+      content: RecordContent.ofText(text: 'hello'),
     );
     final view = ChannelView();
     view.insertRecord(

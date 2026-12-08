@@ -64,7 +64,10 @@ fn seal_and_open_match_vector() {
     let keys = ChannelKeys::from_secret(SECRET.to_vec()).unwrap();
     assert_eq!(keys.channel_hash(), channel_hash(SECRET.to_vec()).unwrap());
     let rec = keys
-        .build_record(header(), RecordContent::text("Checkpoint 4 clear".into()))
+        .build_record(
+            header(),
+            RecordContent::of_text("Checkpoint 4 clear".into()),
+        )
         .unwrap();
     let payload = keys.seal(rec.clone()).unwrap();
     assert_eq!(hex(&payload), PAYLOAD_HEX.trim());
@@ -82,7 +85,7 @@ fn seal_and_open_match_vector() {
 fn tampered_payload_is_refused() {
     let keys = ChannelKeys::from_secret(SECRET.to_vec()).unwrap();
     let rec = keys
-        .build_record(header(), RecordContent::text("x".into()))
+        .build_record(header(), RecordContent::of_text("x".into()))
         .unwrap();
     let mut payload = keys.seal(rec).unwrap();
     let last = payload.len() - 1;
@@ -94,7 +97,7 @@ fn tampered_payload_is_refused() {
 fn view_shows_an_opened_record() {
     let keys = ChannelKeys::from_secret(SECRET.to_vec()).unwrap();
     let rec = keys
-        .build_record(header(), RecordContent::text("hello".into()))
+        .build_record(header(), RecordContent::of_text("hello".into()))
         .unwrap();
     let opened = keys.open_record(rec).unwrap();
     let mut view = ChannelView::new();

@@ -113,8 +113,8 @@ class RecordContent {
   });
 
   /// Text content.
-  static RecordContent text({required String text}) =>
-      MeshkeepCore.instance.api.crateApiRecordRecordContentText(text: text);
+  static RecordContent ofText({required String text}) =>
+      MeshkeepCore.instance.api.crateApiRecordRecordContentOfText(text: text);
 
   @override
   int get hashCode =>
