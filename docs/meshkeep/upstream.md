@@ -15,8 +15,9 @@ Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of the
 - Privacy defaults: link images and received GIFs are not loaded automatically, the GIF picker and Giphy key are gone, Stadia map tiles are used only when `MESHKEEP_MAP_TILE_KEY` is set (CI passes it from the `MAP_TILE_KEY` secret).
 - `ITSAppUsesNonExemptEncryption` is `false` in `ios/Runner/Info.plist`.
 - `test/screens/copy_messages_test.dart` is excluded in `meshkeep-ci.yml`. Drop the exclusion once upstream's copy is green.
+- The Rust core bridge ([bridge.md](bridge.md)): `flutter_rust_bridge` and `flutter_rust_bridge_hooks` in `pubspec.yaml`, the `integration_test` dev dependency, and `hook/build.dart`. If upstream adds its own root `hook/build.dart`, merge the two into one hook.
 
-Meshkeep code lives in its own directories (`lib/meshkeep/`, `rust/`); touch upstream files as little as possible.
+Meshkeep code lives in its own directories (`lib/meshkeep/`, `rust/`, `test/meshkeep/`, `hook/`, `integration_test/meshkeep_bridge_test.dart`); touch upstream files as little as possible.
 
 ## Procedure
 
