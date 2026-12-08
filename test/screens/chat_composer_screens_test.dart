@@ -135,7 +135,7 @@ void main() {
 
       await tester.tap(find.byTooltip(_l10n.chat_selectSendAction));
       await _settle(tester);
-      expect(find.text(_l10n.chat_sendGif), findsOneWidget);
+      expect(find.text(_l10n.chat_sendGif), findsNothing);
       expect(
         find.text(_l10n.chat_sendImageLora),
         isWeb ? findsNothing : findsOneWidget,

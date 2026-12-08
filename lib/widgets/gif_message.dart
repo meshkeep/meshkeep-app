@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../helpers/message_url_image_helper.dart';
 import '../l10n/l10n.dart';
 
 class GifMessage extends StatefulWidget {
@@ -27,13 +28,18 @@ class _GifMessageState extends State<GifMessage> {
   ImageStreamListener? _listener;
   ui.Image? _image;
   Object? _error;
-  bool _isLoading = true;
+  bool _isLoading = false;
   bool _isPaused = false;
+
+  /// Nothing is fetched until the user taps, unless automatic loading of
+  /// link images is on in settings.
+  bool _requested = false;
 
   @override
   void initState() {
     super.initState();
-    _resolveImage();
+    _requested = MessageUrlImageHelper.loadLinkImages.value;
+    if (_requested) _resolveImage();
   }
 
   @override
@@ -43,9 +49,10 @@ class _GifMessageState extends State<GifMessage> {
       _unsubscribe();
       _image = null;
       _error = null;
-      _isLoading = true;
       _isPaused = false;
-      _resolveImage();
+      _requested = MessageUrlImageHelper.loadLinkImages.value;
+      _isLoading = false;
+      if (_requested) _resolveImage();
     }
   }
 
@@ -97,6 +104,11 @@ class _GifMessageState extends State<GifMessage> {
   }
 
   void _togglePause() {
+    if (!_requested) {
+      _requested = true;
+      _resolveImage();
+      return;
+    }
     if (_error != null) {
       _retryLoad();
       return;

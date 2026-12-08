@@ -54,6 +54,29 @@ enum MapRasterEndpointPreset {
   }
 }
 
+/// Shown in place of tiles when the build has no tile key. Makes no requests.
+class MapTileKeyNotice extends StatelessWidget {
+  const MapTileKeyNotice({super.key});
+
+  static const String message = 'Map tiles need a key in this build.';
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 @immutable
 class MapRasterSourceDefinition {
   const MapRasterSourceDefinition({
@@ -486,6 +509,9 @@ class MapTileCacheService extends ChangeNotifier {
   };
 
   Widget buildTileLayer(BuildContext context, {double opacity = 1}) {
+    if (!appSettingsService.settings.hasMapTileKey) {
+      return const MapTileKeyNotice();
+    }
     Widget layer = TileLayer(
       urlTemplate: urlTemplate,
       tileProvider: tileProvider,
@@ -655,6 +681,14 @@ class MapTileCacheService extends ChangeNotifier {
     final safeMin = math.min(minZoom, maxZoom);
     final safeMax = math.max(minZoom, maxZoom);
     final total = estimateTileCount(bounds, safeMin, safeMax);
+    if (!appSettingsService.settings.hasMapTileKey) {
+      return MapTileCacheResult(
+        total: total,
+        downloaded: 0,
+        failed: 0,
+        cancelled: true,
+      );
+    }
     final authHeaders = headers ?? defaultHeaders;
     final safeConcurrency = math.max(1, concurrentDownloads);
     final currentTemplate = urlTemplate;

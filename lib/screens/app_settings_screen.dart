@@ -1044,7 +1044,7 @@ class AppSettingsScreen extends StatelessWidget {
         settingsService: settingsService,
         currentApiKey: currentApiKey,
         maskedApiKey: _maskApiKey(
-          currentApiKey.isEmpty ? AppSettings.stadiaDemo : currentApiKey,
+          currentApiKey,
         ),
       ),
     );

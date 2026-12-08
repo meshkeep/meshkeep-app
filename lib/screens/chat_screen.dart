@@ -941,11 +941,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             .trim()
             .isNotEmpty;
         return [
-          ChatComposerAction(
-            id: 'gif',
-            icon: Icons.gif_box,
-            label: context.l10n.chat_sendGif,
-          ),
           if (showIpfsAction)
             ChatComposerAction(
               id: 'ipfs-image',
@@ -967,8 +962,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onAction: (action) {
         if (!mounted) return;
         switch (action) {
-          case 'gif':
-            showChatGifPicker(context, _textController);
           case 'ipfs-image':
             _sendImageViaIpfs();
           case 'send-my-location':
