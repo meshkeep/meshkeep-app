@@ -6,7 +6,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/record.dart';

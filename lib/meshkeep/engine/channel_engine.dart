@@ -69,6 +69,7 @@ class MeshkeepChannelEngine {
   ChannelEngineState _state = ChannelEngineState.stopped;
   int? _slot;
   int _txOversize = 0;
+  int _faults = 0;
 
   /// What the user interface is told, in the core's order.
   Stream<MemberEvent> get events => _events.stream;
@@ -80,6 +81,9 @@ class MeshkeepChannelEngine {
 
   /// Packets the core released that `CMD_SEND_RAW_PACKET` cannot carry.
   int get txOversize => _txOversize;
+
+  /// Steps that threw. Each is left; the next input drains the core again.
+  int get faults => _faults;
 
   /// Restores the stored records and starts the core, then follows the
   /// companion.
@@ -134,8 +138,9 @@ class MeshkeepChannelEngine {
 
   /// Queues a text. Returns its id, or null when refused (a `refused`
   /// event says why).
-  MessageId? send(String text) =>
-      _input((m, mono, unix) => m.send(monoMs: mono, unixS: unix, text: text));
+  MessageId? send(String text) => _input<MessageId?>(
+    (m, mono, unix) => m.send(monoMs: mono, unixS: unix, text: text),
+  );
 
   void discard(MessageId message) => _input(
     (m, mono, unix) => m.discard(monoMs: mono, unixS: unix, message: message),
@@ -207,7 +212,7 @@ class MeshkeepChannelEngine {
   }
 
   void _onReady() {
-    _work = _work.then((_) async {
+    _enqueue(() async {
       await _ensureSlot();
       final m = _member;
       if (m == null) return;
@@ -258,9 +263,17 @@ class MeshkeepChannelEngine {
   void _schedule() {
     if (_drainQueued) return;
     _drainQueued = true;
-    _work = _work.then((_) {
+    _enqueue(() {
       _drainQueued = false;
       return _drain();
+    });
+  }
+
+  /// Runs [step] after the work before it. A step that throws does not stop
+  /// the ones after it.
+  void _enqueue(Future<void> Function() step) {
+    _work = _work.then((_) => step()).catchError((Object e) {
+      _faults++;
     });
   }
 
