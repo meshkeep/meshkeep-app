@@ -24,7 +24,7 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
 
     <application
-        android:label="MeshCore Open"
+        android:label="Meshkeep"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <service

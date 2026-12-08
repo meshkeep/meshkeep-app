@@ -1,6 +1,6 @@
 # App Name and Icon
 
-Contributor reference: every file that holds the name users see ("MeshCore Open") or the app icon. When the name or logo changes, update all of them in the same change. `test/app_name_and_icon_test.dart` fails when a platform shows a different name, when the macOS test host or scheme no longer matches the `.app` name, when the macOS or Windows copyright no longer matches `LICENSE`, or when the macOS or Windows icon is still Flutter's template icon.
+Contributor reference: every file that holds the name users see ("Meshkeep") or the app icon. When the name or logo changes, update all of them in the same change. `test/app_name_and_icon_test.dart` fails when a platform shows a different name, when the macOS test host or scheme no longer matches the `.app` name, when the macOS or Windows copyright no longer matches `LICENSE`, or when the macOS or Windows icon is still Flutter's template icon.
 
 ## Shown name
 
@@ -22,7 +22,7 @@ Contributor reference: every file that holds the name users see ("MeshCore Open"
 | Store | `metadata/en-US/title.txt` | Store listing (fastlane metadata) |
 | Store | `metadata/en-US/images/featureGraphic.png` | Store banner with the logo and the name, made by hand |
 
-On macOS, `PRODUCT_NAME` is the only source: `Info.plist` sets `CFBundleName` to `$(PRODUCT_NAME)`, and `macos/Runner/Base.lproj/MainMenu.xib` keeps Flutter's `APP_NAME` placeholder, which Flutter replaces at launch in the app menu items and the window title with `CFBundleDisplayName`, or `CFBundleName` when there is none. Keep `CFBundleDisplayName` out of `Info.plist`, or set it to `$(PRODUCT_NAME)` too. The `.app` file and its executable are both named `MeshCore Open`. People who installed an older build by dragging `meshcore_open.app` into Applications keep that copy next to the new one until they delete it; settings and data stay, because they follow the bundle id.
+On macOS, `PRODUCT_NAME` is the only source: `Info.plist` sets `CFBundleName` to `$(PRODUCT_NAME)`, and `macos/Runner/Base.lproj/MainMenu.xib` keeps Flutter's `APP_NAME` placeholder, which Flutter replaces at launch in the app menu items and the window title with `CFBundleDisplayName`, or `CFBundleName` when there is none. Keep `CFBundleDisplayName` out of `Info.plist`, or set it to `$(PRODUCT_NAME)` too. The `.app` file and its executable are both named `Meshkeep`. People who installed an older build by dragging `meshcore_open.app` into Applications keep that copy next to the new one until they delete it; settings and data stay, because they follow the bundle id.
 
 Linux notifications show `meshcore_open`, because the notifications plugin takes the name from the `pubspec.yaml` package name. Changing it means renaming the Dart package, which is the maintainer's decision.
 
