@@ -1,7 +1,6 @@
 // Meshkeep: what the channel needs from the app's MeshCore connection, beyond
 // the channel slots: the companion's identity and flood scope.
 
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
