@@ -78,15 +78,34 @@ class MeshkeepEntryView extends StatelessWidget {
       listenable: session,
       builder: (context, _) {
         final joined = session.joined;
-        return ListTile(
-          leading: const Icon(Icons.hub_outlined),
-          title: Text(joined ? session.eventName! : MkText.entryJoin),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => joined
-                  ? MeshkeepChannelScreen(session: session, share: share)
-                  : MeshkeepJoinScreen(session: session, scanner: scanner),
+        // One compact line at any text scale: it shares the channels
+        // screen's column with the list.
+        return MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1,
+          child: InkWell(
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => joined
+                    ? MeshkeepChannelScreen(session: session, share: share)
+                    : MeshkeepJoinScreen(session: session, scanner: scanner),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.hub_outlined, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      joined ? session.eventName! : MkText.entryJoin,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, size: 20),
+                ],
+              ),
             ),
           ),
         );
