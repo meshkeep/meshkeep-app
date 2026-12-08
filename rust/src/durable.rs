@@ -177,8 +177,9 @@ fn frame(body: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Bodies of a log, oldest first. Stops at the first torn or damaged entry.
-fn unframe(log: &[u8]) -> Vec<Vec<u8>> {
+/// Bodies of a log, oldest first, and the length of the good prefix. Stops
+/// at the first torn or damaged entry.
+fn unframe(log: &[u8]) -> (Vec<Vec<u8>>, usize) {
     let mut out = Vec::new();
     let mut at = 0;
     while log.len() >= at + 6 {
@@ -193,7 +194,7 @@ fn unframe(log: &[u8]) -> Vec<Vec<u8>> {
         out.push(body.to_vec());
         at += 6 + n;
     }
-    out
+    (out, at)
 }
 
 /// A stored record: class, id, value.
@@ -205,6 +206,12 @@ pub(crate) struct ChannelDir<F: Fs> {
     dir: PathBuf,
     records: PathBuf,
     history_len: usize,
+    /// Bytes of whole, acknowledged entries in the log.
+    history_bytes: usize,
+    /// Set when a history write failed: the log may end in bytes that are
+    /// not a whole entry, or in one that was not acknowledged. Holds the
+    /// good length to cut back to, when known.
+    history_repair: Option<Option<usize>>,
 }
 
 impl<F: Fs> ChannelDir<F> {
@@ -221,13 +228,38 @@ impl<F: Fs> ChannelDir<F> {
             dir: dir.to_path_buf(),
             records: dir.join(RECORDS),
             history_len: 0,
+            history_bytes: 0,
+            history_repair: None,
         }
     }
 
     fn init(&mut self) -> io::Result<()> {
         ensure_dir(&mut self.fs, &self.dir)?;
         ensure_dir(&mut self.fs, &self.records)?;
-        self.history_len = self.history_raw()?.len();
+        self.repair_history(None)
+    }
+
+    /// Cuts the log back to its good prefix (and to `limit` bytes, if
+    /// given), durably, so a torn or unacknowledged entry is only ever the
+    /// last and nothing is appended after it.
+    fn repair_history(&mut self, limit: Option<usize>) -> io::Result<()> {
+        let p = self.dir.join(HISTORY);
+        if !self.fs.exists(&p) {
+            self.history_len = 0;
+            self.history_bytes = 0;
+            return Ok(());
+        }
+        let log = self.fs.read(&p)?;
+        let (_, good) = unframe(&log);
+        let keep = limit.map_or(good, |l| l.min(good));
+        if keep < log.len() {
+            let tmp = self.dir.join(HISTORY_TMP);
+            self.fs.write_sync(&tmp, &log[..keep])?;
+            self.fs.rename(&tmp, &p)?;
+            self.fs.sync_dir(&self.dir)?;
+        }
+        self.history_len = unframe(&log[..keep]).0.len();
+        self.history_bytes = keep;
         Ok(())
     }
 
@@ -271,7 +303,7 @@ impl<F: Fs> ChannelDir<F> {
         if !self.fs.exists(&p) {
             return Ok(Vec::new());
         }
-        Ok(unframe(&self.fs.read(&p)?))
+        Ok(unframe(&self.fs.read(&p)?).0)
     }
 
     /// History entry bodies, oldest first, at most [`HISTORY_LIMIT`].
@@ -290,6 +322,23 @@ impl<F: Fs> ChannelDir<F> {
                 "entry too long",
             ));
         }
+        if let Some(limit) = self.history_repair {
+            self.repair_history(limit)?;
+            self.history_repair = None;
+        }
+        // After a failed plain append, cut back to the entries before it;
+        // after a failed rewrite, to whatever whole entries the log holds.
+        let compacting = self.history_len + 1 >= 2 * HISTORY_LIMIT;
+        let good =
+            (!compacting && self.fs.exists(&self.dir.join(HISTORY))).then_some(self.history_bytes);
+        let r = self.append_history_inner(body);
+        if r.is_err() {
+            self.history_repair = Some(good);
+        }
+        r
+    }
+
+    fn append_history_inner(&mut self, body: &[u8]) -> io::Result<()> {
         let p = self.dir.join(HISTORY);
         if self.history_len + 1 >= 2 * HISTORY_LIMIT {
             let mut keep = self.load_history()?;
@@ -305,17 +354,20 @@ impl<F: Fs> ChannelDir<F> {
             self.fs.rename(&tmp, &p)?;
             self.fs.sync_dir(&self.dir)?;
             self.history_len = keep.len();
+            self.history_bytes = log.len();
             return Ok(());
         }
+        let f = frame(body);
         if self.fs.exists(&p) {
-            self.fs.append_sync(&p, &frame(body))?;
+            self.fs.append_sync(&p, &f)?;
         } else {
             let tmp = self.dir.join(HISTORY_TMP);
-            self.fs.write_sync(&tmp, &frame(body))?;
+            self.fs.write_sync(&tmp, &f)?;
             self.fs.rename(&tmp, &p)?;
             self.fs.sync_dir(&self.dir)?;
         }
         self.history_len += 1;
+        self.history_bytes += f.len();
         Ok(())
     }
 }
@@ -364,6 +416,12 @@ mod tests {
         step: usize,
         crash_at: Option<usize>,
         crashed: bool,
+        /// An append that fails (crash or error) first writes this many of
+        /// its bytes, as a torn write would.
+        tear: usize,
+        /// The next append writes `tear` bytes and fails without a crash,
+        /// as a full disk would.
+        fail_next_append: bool,
     }
 
     fn crash() -> io::Error {
@@ -437,7 +495,16 @@ mod tests {
         }
 
         fn append_sync(&mut self, p: &Path, data: &[u8]) -> io::Result<()> {
-            self.step()?;
+            let failing = self.fail_next_append;
+            self.fail_next_append = false;
+            let crashing = self.step().is_err();
+            if crashing || failing {
+                if let Some(Node::File(id)) = self.live.get(p) {
+                    let n = self.tear.min(data.len());
+                    self.data.get_mut(id).unwrap().extend_from_slice(&data[..n]);
+                }
+                return Err(crash());
+            }
             match self.live.get(p) {
                 Some(Node::File(id)) => {
                     self.data.get_mut(id).unwrap().extend_from_slice(data);
@@ -538,9 +605,10 @@ mod tests {
 
     /// Runs the ops with a crash at `crash_at`; returns what was acknowledged
     /// and the op in flight when it crashed.
-    fn run(crash_at: Option<usize>) -> Outcome {
+    fn run(crash_at: Option<usize>, tear: usize) -> Outcome {
         let mut fs = MemFs::new();
         fs.crash_at = crash_at;
+        fs.tear = tear;
         let mut acked = BTreeMap::new();
         let mut hist = Vec::new();
         let mut d = ChannelDir::unopened(fs, Path::new(DIR));
@@ -572,13 +640,23 @@ mod tests {
 
     #[test]
     fn every_acknowledged_write_survives_a_crash_at_any_step() {
-        let (fs, ..) = run(None);
+        let (fs, ..) = run(None, 0);
         let total = fs.step;
         assert!(total > 10);
-        for n in 1..=total + 1 {
-            let (mut fs, acked, hist, inflight) = run(Some(n));
+        // A crashed append writes none, part of the header, or part of the
+        // body of its entry.
+        for tear in [0, 3, 9] {
+            for n in 1..=total + 1 {
+                check_crash(n, tear);
+            }
+        }
+    }
+
+    fn check_crash(n: usize, tear: usize) {
+        {
+            let (mut fs, acked, hist, inflight) = run(Some(n), tear);
             fs.recover();
-            let d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
+            let mut d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
             let got = records(&d);
             for k in [1u8, 2, 3] {
                 let before = acked.get(&k);
@@ -598,7 +676,17 @@ mod tests {
             };
             assert!(
                 h == hist || (extra && h[..hist.len()] == hist[..]),
-                "crash at {n}: history {h:?}, acked {hist:?}"
+                "crash at {n} tear {tear}: history {h:?}, acked {hist:?}"
+            );
+            // Whatever the crash left, an entry appended now is kept.
+            d.append_history(b"after").unwrap();
+            let d = ChannelDir::open(d.into_fs(), Path::new(DIR)).unwrap();
+            let mut want = h.clone();
+            want.push(b"after".to_vec());
+            assert_eq!(
+                d.load_history().unwrap(),
+                want,
+                "crash at {n} tear {tear}: entry after recovery lost"
             );
         }
     }
@@ -651,6 +739,44 @@ mod tests {
         let mut fs = d.into_fs();
         let p = PathBuf::from(DIR).join(HISTORY);
         fs.append_sync(&p, &frame(b"three")[..5]).unwrap();
+        let d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
+        assert_eq!(
+            d.load_history().unwrap(),
+            vec![b"one".to_vec(), b"two".to_vec()]
+        );
+    }
+
+    #[test]
+    fn an_entry_appended_after_a_torn_tail_survives_the_next_restart() {
+        let mut d = ChannelDir::open(MemFs::new(), Path::new(DIR)).unwrap();
+        d.append_history(b"one").unwrap();
+        let mut fs = d.into_fs();
+        let p = PathBuf::from(DIR).join(HISTORY);
+        fs.append_sync(&p, &frame(b"torn")[..5]).unwrap();
+        fs.recover();
+        let mut d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
+        d.append_history(b"two").unwrap();
+        let mut fs = d.into_fs();
+        fs.recover();
+        let d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
+        assert_eq!(
+            d.load_history().unwrap(),
+            vec![b"one".to_vec(), b"two".to_vec()]
+        );
+    }
+
+    #[test]
+    fn a_failed_append_is_cut_back_before_the_next() {
+        let mut d = ChannelDir::open(MemFs::new(), Path::new(DIR)).unwrap();
+        d.append_history(b"one").unwrap();
+        for tear in [3, 9, frame(b"lost").len()] {
+            d.fs.tear = tear;
+            d.fs.fail_next_append = true;
+            assert!(d.append_history(b"lost").is_err());
+        }
+        d.append_history(b"two").unwrap();
+        let mut fs = d.into_fs();
+        fs.recover();
         let d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
         assert_eq!(
             d.load_history().unwrap(),
