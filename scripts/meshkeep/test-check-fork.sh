@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Tests check-fork.sh: it must pass on this tree and fail on each simulated
+# regression, applied one at a time to a temporary copy. Run from the repo root.
+set -u
+src=$(pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tar --exclude=.git -cf - . | tar -xf - -C "$tmp"
+cd "$tmp" || exit 1
+failures=0
+
+run_check() { ./scripts/meshkeep/check-fork.sh >/dev/null 2>&1; }
+
+if run_check; then echo "ok   unmodified tree passes"; else echo "FAIL unmodified tree does not pass"; failures=$((failures + 1)); fi
+
+# regress NAME FILE...: run the mutation in $MUT (a shell function), expect
+# check-fork.sh to fail, then restore the files from the source tree.
+regress() {
+  local name=$1; shift
+  "$MUT"
+  if run_check; then echo "FAIL not detected: $name"; failures=$((failures + 1)); else echo "ok   detected: $name"; fi
+  for f in "$@"; do
+    if [ -e "$src/$f" ]; then cp -p "$src/$f" "$tmp/$f"; else rm -f "$tmp/$f"; fi
+  done
+}
+t() { # t NAME FILE SED-OR-PERL-EXPR (perl -0pe)
+  local name=$1 file=$2 expr=$3
+  MUT=_m; _m() { perl -0pi -e "$expr" "$tmp/$file"; }
+  regress "$name" "$file"
+}
+
+t "banner back on connect screen" lib/screens/connect_screen.dart 's/\n}\s*$/\n  \/\/ bottomNavigationBar: const GetNodeBanner(),\n}\n/'
+t "banner import back" lib/screens/connect_screen.dart 's/^/import "..\/widgets\/get_node_banner.dart";\n/'
+t "Stadia demo key back" lib/models/app_settings.dart 's/return mapTileBuildKey;/return "51bd0381-4685-4666-bae8-48940f6d77c0";/'
+t "map tile key define renamed" lib/models/app_settings.dart "s/'MESHKEEP_MAP_TILE_KEY'/'MAP_TILE_KEY'/"
+t "link images default on" lib/models/app_settings.dart 's/this\.loadLinkImages = false,/this.loadLinkImages = true,/'
+t "stored link images fallback on" lib/models/app_settings.dart 's/(load_link_images.\] as bool\? \?\? )false/${1}true/'
+t "GIFs auto-load" lib/widgets/gif_message.dart 's/_requested = MessageUrlImageHelper\.loadLinkImages\.value;/_requested = true;/g'
+t "copy_messages exclusion removed" .github/workflows/meshkeep-ci.yml 's/ ! -path test\/screens\/copy_messages_test\.dart//'
+t "web build removed" .github/workflows/meshkeep-ci.yml 's/flutter build web/flutter doctor/'
+t "iOS CFBundleName reverted" ios/Runner/Info.plist 's/(<key>CFBundleName<\/key>\s*<string>)Meshkeep/${1}meshcore_open/'
+t "iOS display name reverted" ios/Runner/Info.plist 's/(<key>CFBundleDisplayName<\/key>\s*<string>)Meshkeep/${1}MeshCore Open/'
+t "one iOS bundle ID reverted" ios/Runner.xcodeproj/project.pbxproj 's/PRODUCT_BUNDLE_IDENTIFIER = m0lte\.meshkeep;/PRODUCT_BUNDLE_IDENTIFIER = com.monitormx.meshcoreopen;/'
+t "encryption key true" ios/Runner/Info.plist 's/(ITSAppUsesNonExemptEncryption<\/key>\s*)<false\/>/${1}<true\/>/'
+t "Android label reverted" android/app/src/main/AndroidManifest.xml 's/android:label="Meshkeep"/android:label="meshcore_open"/'
+t "web title reverted" web/index.html 's/<title>Meshkeep/<title>MeshCore Open/'
+t "web manifest name reverted" web/manifest.json 's/"name": "Meshkeep"/"name": "meshcore_open"/'
+t "macOS name reverted" macos/Runner/Configs/AppInfo.xcconfig 's/PRODUCT_NAME = Meshkeep/PRODUCT_NAME = meshcore_open/'
+t "Windows title reverted" windows/runner/main.cpp 's/L"Meshkeep"/L"meshcore_open"/'
+t "Windows description reverted" windows/runner/Runner.rc 's/"FileDescription", "Meshkeep"/"FileDescription", "meshcore_open"/'
+t "Linux title reverted" linux/runner/my_application.cc 's/gtk_window_set_title\(window, "Meshkeep"\)/gtk_window_set_title(window, "meshcore_open")/'
+t "upstream workflow block style pull_request" .github/workflows/flutter_dart.yml 's/on:\n  workflow_dispatch:/on:\n  workflow_dispatch:\n  pull_request:/'
+t "upstream workflow flow style on" .github/workflows/build.yml 's/on:\n  workflow_dispatch:/on: [push, pull_request, workflow_dispatch]/'
+t "meshkeep-ci pull_request added" .github/workflows/meshkeep-ci.yml 's/on:\n/on:\n  pull_request:\n/'
+t "meshkeep-upstream schedule added" .github/workflows/meshkeep-upstream.yml 's/  workflow_dispatch:/  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * 1"/'
+
+# Mutations that add or corrupt files.
+_m() { printf 'on:\n  pull_request:\n' > .github/workflows/new.yaml; }
+MUT=_m regress "new upstream .yaml workflow on pull_request" .github/workflows/new.yaml
+_m() { printf 'x' >> assets/images/mesh-icon.png; }
+MUT=_m regress "icon file changed" assets/images/mesh-icon.png
+_m() { printf 'x' >> windows/runner/resources/app_icon.ico; }
+MUT=_m regress "Windows icon changed" windows/runner/resources/app_icon.ico
+_m() { cp "$tmp/lib/models/app_settings.dart" "$tmp/lib/widgets/gif_picker.dart"; }
+MUT=_m regress "GIF picker file restored" lib/widgets/gif_picker.dart
+
+echo "$failures failure(s)"
+[ "$failures" = 0 ]

@@ -1,0 +1,20 @@
+name: meshkeep-upstream
+
+# Manual only. Reports the latest MeshCore Open release and whether it is merged.
+# No schedule: run it when checking for a new release (docs/meshkeep/upstream.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: scripts/meshkeep/upstream-status.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

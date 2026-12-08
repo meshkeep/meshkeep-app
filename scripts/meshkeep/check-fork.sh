@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Checks that the deliberate Meshkeep changes survived an upstream merge.
+# Run from the repo root. Exits non-zero and lists each failure.
+# Not checked: Actions-settings disablement of deploy.yml and pages.yml, and
+# the repository secrets. See docs/meshkeep/upstream.md.
+set -u
+fail=0
+bad() { echo "FAIL: $*"; fail=1; }
+# has FILE FIXED_STRING MESSAGE: the string must be in the file.
+has() { grep -qF -- "$2" "$1" 2>/dev/null || bad "$3 ($1)"; }
+# lacks FILE FIXED_STRING MESSAGE: the string must not be in the file.
+lacks() { ! grep -qF -- "$2" "$1" 2>/dev/null || bad "$3 ($1)"; }
+
+# The body of the top-level `on:` block, comments removed, one line each.
+on_block() {
+  awk '
+    /^on:/ { inon = 1; sub(/^on:[ \t]*/, ""); if ($0 != "") print; next }
+    inon && /^[^ \t#]/ { inon = 0 }
+    inon { print }
+  ' "$1" | sed 's/#.*//' | grep -v '^[ \t]*$'
+}
+
+# Workflows: upstream ones may only be manually triggered; ours never run on
+# pull requests or a schedule.
+for f in .github/workflows/*.yml .github/workflows/*.yaml; do
+  [ -e "$f" ] || continue
+  body=$(on_block "$f")
+  [ -n "$body" ] || { bad "$f has no on: block"; continue; }
+  case "$f" in
+    */meshkeep-*)
+      if printf '%s\n' "$body" | grep -Eq 'pull_request|schedule'; then
+        bad "$f triggers on pull_request or schedule"
+      fi ;;
+    *)
+      if [ "$(printf '%s\n' "$body" | sed 's/[ \t]//g')" != "workflow_dispatch:" ] &&
+         [ "$(printf '%s\n' "$body" | sed 's/[ \t]//g')" != "workflow_dispatch" ]; then
+        bad "$f is not workflow_dispatch only"
+      fi ;;
+  esac
+done
+for f in meshkeep-ci meshkeep-ios meshkeep-upstream; do
+  test -f ".github/workflows/$f.yml" || bad "$f.yml is missing"
+done
+has .github/workflows/meshkeep-ci.yml '! -path test/screens/copy_messages_test.dart' "copy_messages_test.dart exclusion missing"
+has .github/workflows/meshkeep-ci.yml 'flutter build web' "web build missing"
+test -f docs/meshkeep/upstream.md || bad "docs/meshkeep/upstream.md is missing"
+
+# App name on every platform.
+has ios/Runner/Info.plist '<key>CFBundleDisplayName</key>' "CFBundleDisplayName missing"
+if ! tr -d '\n\t ' < ios/Runner/Info.plist | grep -q '<key>CFBundleDisplayName</key><string>Meshkeep</string>'; then
+  bad "iOS display name is not Meshkeep (ios/Runner/Info.plist)"
+fi
+if ! tr -d '\n\t ' < ios/Runner/Info.plist | grep -q '<key>CFBundleName</key><string>Meshkeep</string>'; then
+  bad "iOS CFBundleName is not Meshkeep (ios/Runner/Info.plist)"
+fi
+has android/app/src/main/AndroidManifest.xml 'android:label="Meshkeep"' "Android label is not Meshkeep"
+has web/index.html '<title>Meshkeep</title>' "web title is not Meshkeep"
+has web/manifest.json '"name": "Meshkeep"' "web manifest name is not Meshkeep"
+has web/manifest.json '"short_name": "Meshkeep"' "web manifest short name is not Meshkeep"
+has macos/Runner/Configs/AppInfo.xcconfig 'PRODUCT_NAME = Meshkeep' "macOS product name is not Meshkeep"
+has windows/runner/main.cpp 'L"Meshkeep"' "Windows window title is not Meshkeep"
+has windows/runner/Runner.rc '"FileDescription", "Meshkeep"' "Windows file description is not Meshkeep"
+has linux/runner/my_application.cc 'gtk_window_set_title(window, "Meshkeep")' "Linux window title is not Meshkeep"
+has linux/runner/my_application.cc 'gtk_header_bar_set_title(header_bar, "Meshkeep")' "Linux header title is not Meshkeep"
+
+# iOS bundle ID: the three app configurations, and none left on upstream's.
+pbx=ios/Runner.xcodeproj/project.pbxproj
+n=$(grep -cF 'PRODUCT_BUNDLE_IDENTIFIER = m0lte.meshkeep;' "$pbx")
+[ "$n" = 3 ] || bad "expected 3 Runner bundle IDs m0lte.meshkeep, found $n ($pbx)"
+lacks "$pbx" 'PRODUCT_BUNDLE_IDENTIFIER = com.monitormx.meshcoreopen;' "a Runner bundle ID is back on upstream's"
+
+# Encryption declaration.
+if ! tr -d '\n\t ' < ios/Runner/Info.plist | grep -q '<key>ITSAppUsesNonExemptEncryption</key><false/>'; then
+  bad "ITSAppUsesNonExemptEncryption is not false (ios/Runner/Info.plist)"
+fi
+
+# Icon: committed files must match the recorded hashes.
+sha256sum --quiet -c scripts/meshkeep/icons.sha256 2>&1 | sed 's/^/FAIL: icon: /' | grep . && fail=1
+
+# Affiliate banner off the connect screen.
+lacks lib/screens/connect_screen.dart 'GetNodeBanner' "affiliate banner is back on the connect screen"
+lacks lib/screens/connect_screen.dart 'get_node_banner' "affiliate banner is imported on the connect screen"
+
+# Privacy defaults.
+has lib/models/app_settings.dart 'this.loadLinkImages = false,' "link images default is not off"
+has lib/models/app_settings.dart "json['load_link_images'] as bool? ?? false" "stored link images fallback is not off"
+has lib/widgets/gif_message.dart '_requested = MessageUrlImageHelper.loadLinkImages.value;' "received GIFs auto-load"
+has lib/widgets/gif_message.dart 'bool _isLoading = false;' "received GIFs start loading"
+test ! -e lib/widgets/gif_picker.dart || bad "GIF picker is back (lib/widgets/gif_picker.dart)"
+if grep -rqI 'gif_picker' lib; then bad "GIF picker is referenced in lib"; fi
+if grep -rqIiE 'api\.giphy\.com|giphy_api|GIPHY_API_KEY' lib --include='*.dart'; then bad "Giphy API key or call is back in lib"; fi
+if grep -rqI '51bd0381-4685-4666-bae8-48940f6d77c0' lib; then bad "Stadia demo key is back in lib"; fi
+has lib/models/app_settings.dart "'MESHKEEP_MAP_TILE_KEY'" "map tile key is not taken from MESHKEEP_MAP_TILE_KEY"
+has lib/models/app_settings.dart 'return mapTileBuildKey;' "Stadia key is not the build key"
+
+[ "$fail" = 0 ] && echo "ok: Meshkeep changes intact"
+exit "$fail"
