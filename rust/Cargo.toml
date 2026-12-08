@@ -1,0 +1,22 @@
+[package]
+name = "meshkeep_bridge"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Meshkeep core for the app, through flutter_rust_bridge"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+# meshkeep-core pinned at a commit on main. Change only together with the
+# version note in docs/meshkeep/bridge.md.
+meshkeep-core = { git = "https://github.com/meshkeep/meshkeep-core", rev = "fc8eb7a3681838875703a8e5b766a3d2c4080140", features = ["std", "raptorq"] }
+heapless = { version = "0.8", default-features = false }
+rand_core = { version = "0.6", features = ["getrandom"] }
+rand_chacha = { version = "0.3", default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

@@ -93,5 +93,10 @@ if grep -rqI '51bd0381-4685-4666-bae8-48940f6d77c0' lib; then bad "Stadia demo k
 has lib/models/app_settings.dart "'MESHKEEP_MAP_TILE_KEY'" "map tile key is not taken from MESHKEEP_MAP_TILE_KEY"
 has lib/models/app_settings.dart 'return mapTileBuildKey;' "Stadia key is not the build key"
 
+# Rust core through flutter_rust_bridge (docs/meshkeep/bridge.md).
+has pubspec.yaml '  flutter_rust_bridge: ' "flutter_rust_bridge dependency is gone"
+has pubspec.yaml '  flutter_rust_bridge_hooks: ' "flutter_rust_bridge_hooks dependency is gone"
+has hook/build.dart "cratePath: 'rust'" "build hook does not build rust/"
+
 [ "$fail" = 0 ] && echo "ok: Meshkeep changes intact"
 exit "$fail"

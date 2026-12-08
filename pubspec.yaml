@@ -96,6 +96,10 @@ dependencies:
   base32: ^2.2.0
   chess: ^0.8.1
   chess_vectors_flutter: ^1.1.0
+  # Meshkeep: the Rust core (rust/, lib/meshkeep/bridge/). Keep both at the
+  # flutter_rust_bridge version in rust/Cargo.toml.
+  flutter_rust_bridge: 2.13.0
+  flutter_rust_bridge_hooks: 2.13.0
 
 hooks:
   user_defines:
@@ -120,6 +124,8 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
+  integration_test:       # Meshkeep: integration_test/meshkeep_bridge_test.dart
+    sdk: flutter
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

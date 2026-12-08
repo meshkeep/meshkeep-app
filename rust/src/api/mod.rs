@@ -1,0 +1,10 @@
+//! Everything flutter_rust_bridge exposes to Dart.
+
+pub mod error;
+pub mod invite;
+pub mod keys;
+pub mod member;
+pub mod record;
+pub mod rng;
+pub mod types;
+pub mod view;

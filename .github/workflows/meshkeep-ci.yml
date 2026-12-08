@@ -13,6 +13,13 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+  # Direct cargo runs only. The build hook (hook/build.dart) gets a filtered
+  # environment and builds under .dart_tool/hooks_runner, cached separately.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
+  FRB_VERSION: 2.13.0
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -20,6 +27,27 @@ jobs:
       - uses: actions/checkout@v4
       - run: scripts/meshkeep/check-fork.sh
       - run: scripts/meshkeep/test-check-fork.sh
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
+      - name: Rust bridge checks
+        working-directory: rust
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          # For test/meshkeep/bridge_test.dart, which loads rust/target/release.
+          cargo build --locked --release
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: pubspec.yaml
@@ -30,6 +58,24 @@ jobs:
       # upstream CI since 2026-12-07), so it is left out here. Only that file.
       # Remove when upstream fixes it.
       - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-expand
+      - name: Generated bridge code is current
+        run: |
+          curl -sSfL "https://github.com/fzyzcjy/flutter_rust_bridge/releases/download/v${FRB_VERSION}/flutter_rust_bridge_codegen-x86_64-unknown-linux-gnu-v${FRB_VERSION}.tgz" | tar xz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/flutter_rust_bridge_codegen" generate --config-file rust/flutter_rust_bridge.yaml
+          git status --porcelain -- lib/meshkeep/bridge rust/src
+          git diff --exit-code -- lib/meshkeep/bridge rust/src
+          test -z "$(git status --porcelain -- lib/meshkeep/bridge rust/src)"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: bridge-generated
+          path: |
+            lib/meshkeep/bridge
+            rust/src/frb_generated.rs
+          if-no-files-found: ignore
 
   android-apk:
     runs-on: ubuntu-latest
@@ -43,6 +89,20 @@ jobs:
         with:
           flutter-version-file: pubspec.yaml
           cache: true
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+          cache-targets: false
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
       - uses: actions/cache@v4
         with:
           path: |
@@ -52,9 +112,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
       - run: flutter pub get
-      - run: flutter build apk --debug --no-pub --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY"
+      - run: flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64 --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY"
         env:
           MAP_TILE_KEY: ${{ secrets.MAP_TILE_KEY }}
+      - name: Rust core in the APK for every ABI
+        run: |
+          unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep libmeshkeep_bridge.so
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep -q "lib/$abi/libmeshkeep_bridge.so" || { echo "missing lib/$abi/libmeshkeep_bridge.so"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: meshkeep-debug-apk
@@ -71,3 +137,71 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build web --release --no-pub --no-web-resources-cdn
+
+  # The bridge test inside the Linux desktop app: proves the build hook
+  # bundles the Rust core and the app loads it.
+  linux-desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - name: Linux build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libasound2-dev libunwind-dev xvfb
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+          cache-targets: false
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
+      # No ONNX Runtime: the image codec is not under test here.
+      - run: scripts/onnx.sh off
+      - run: xvfb-run -a flutter test integration_test/meshkeep_bridge_test.dart -d linux -r github
+        env:
+          MESHCORE_BUILD_APPIMAGE: "0"
+      - name: Rust core in the bundle
+        run: find build/linux -name libmeshkeep_bridge.so | grep bundle/lib/
+
+  windows-desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+          cache-targets: false
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
+      - run: scripts/onnx.sh off
+      - run: flutter build windows --debug --no-pub
+      - name: Rust core next to the executable
+        run: |
+          find . -iname '*meshkeep_bridge*' ! -path './rust/src/*' ! -path './lib/*' || true
+          find build/windows -ipath '*runner/Debug/*' -iname meshkeep_bridge.dll | grep .

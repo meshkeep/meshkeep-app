@@ -54,9 +54,14 @@ t "upstream workflow flow style on" .github/workflows/build.yml 's/on:\n  workfl
 t "meshkeep-ci pull_request added" .github/workflows/meshkeep-ci.yml 's/on:\n/on:\n  pull_request:\n/'
 t "meshkeep-upstream schedule added" .github/workflows/meshkeep-upstream.yml 's/  workflow_dispatch:/  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * 1"/'
 
+t "bridge dependency removed" pubspec.yaml 's/  flutter_rust_bridge: [^\n]*\n//'
+t "bridge hooks dependency removed" pubspec.yaml 's/  flutter_rust_bridge_hooks: [^\n]*\n//'
+
 # Mutations that add or corrupt files.
 _m() { printf 'on:\n  pull_request:\n' > .github/workflows/new.yaml; }
 MUT=_m regress "new upstream .yaml workflow on pull_request" .github/workflows/new.yaml
+_m() { rm -f hook/build.dart; }
+MUT=_m regress "build hook removed" hook/build.dart
 _m() { printf 'x' >> assets/images/mesh-icon.png; }
 MUT=_m regress "icon file changed" assets/images/mesh-icon.png
 _m() { printf 'x' >> windows/runner/resources/app_icon.ico; }
