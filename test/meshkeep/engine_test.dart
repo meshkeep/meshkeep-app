@@ -3,6 +3,7 @@
 // (meshkeep-spec#84).
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/record.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/store.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/testkit.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
@@ -81,6 +83,8 @@ class FakeCompanion implements CompanionLink {
     0: CompanionSlot(index: 0, name: 'Public', secret: Uint8List(16)..[0] = 1),
   };
   bool ready = false;
+  int connections = 0;
+  Set<int> unknown = {};
 
   /// Raw packets sent with CMD_SEND_RAW_PACKET.
   List<Uint8List> get rawSent => [
@@ -95,6 +99,7 @@ class FakeCompanion implements CompanionLink {
   ];
 
   void connect() {
+    connections++;
     ready = true;
     _readiness.add(true);
   }
@@ -120,7 +125,13 @@ class FakeCompanion implements CompanionLink {
   bool get isReady => ready;
 
   @override
+  int get connection => connections;
+
+  @override
   List<CompanionSlot> get slots => slotMap.values.toList();
+
+  @override
+  Set<int> get unknownSlots => unknown;
 
   @override
   int get slotCount => 8;
@@ -148,11 +159,25 @@ class MemoryStore implements MeshkeepRecordStore {
   final List<int> sentAtWrite = [];
   FakeCompanion? companion;
 
-  @override
-  Future<Map<RecordKey, Uint8List>> loadAll() async => Map.of(records);
+  final List<HistoryEntry> history = [];
+
+  /// When true, history writes fail.
+  bool historyFails = false;
 
   @override
-  Future<void> write(RecordKey key, Uint8List value) async {
+  Future<Map<RecordKey, Uint8List>> loadRecords() async => Map.of(records);
+
+  @override
+  Future<List<HistoryEntry>> loadHistory() async => List.of(history);
+
+  @override
+  Future<void> appendHistory(HistoryEntry entry) async {
+    if (historyFails) throw StateError('disk full');
+    history.add(entry);
+  }
+
+  @override
+  Future<void> writeRecord(RecordKey key, Uint8List value) async {
     final g = gate;
     if (g != null) await g.future;
     if (value.isEmpty) {
@@ -162,6 +187,28 @@ class MemoryStore implements MeshkeepRecordStore {
     }
     sentAtWrite.add(companion?.rawSent.length ?? 0);
   }
+}
+
+/// RESP_CODE_CHANNEL_DATA_RECV carrying a text from another member.
+List<int> channelData(int slot, String text) {
+  final keys = ChannelKeys.fromSecret(secret: secret);
+  final record = keys.buildRecord(
+    header: RecordHeaderFields(
+      version: 1,
+      kind: 1,
+      attempt: 0,
+      senderPrefix: Uint8List.fromList([0x11, 0x22, 0x33, 0x44]),
+      senderEpoch: 0x0102,
+      sequence: 0,
+      timestamp: wall0,
+    ),
+    content: RecordContent.ofText(text: text),
+  );
+  return [
+    mkRespChannelDataRecv, 24, 0, 0, slot, 2, //
+    mkChannelDataType & 0xff, mkChannelDataType >> 8, record.length,
+    ...record,
+  ];
 }
 
 RecordKey syncKey(Uint8List depot) =>
@@ -174,14 +221,17 @@ InviteTerms terms() => InviteTerms(
 );
 
 class Rig {
-  Rig({MemoryStore? store, this.seed = seedFirst})
+  Rig({MeshkeepRecordStore? store, this.seed = seedFirst})
     : store = store ?? MemoryStore() {
-    this.store.companion = companion;
+    final s = this.store;
+    if (s is MemoryStore) s.companion = companion;
   }
 
   final FakeCompanion companion = FakeCompanion();
   final FakeClock clock = FakeClock();
-  final MemoryStore store;
+  final MeshkeepRecordStore store;
+
+  MemoryStore get mem => store as MemoryStore;
   final int seed;
   final List<MemberEvent> events = [];
   late final MeshkeepChannelEngine engine;
@@ -225,9 +275,9 @@ void main() {
     final id = r.engine.send('Checkpoint 4 clear')!;
     await r.settle();
     expect(r.companion.floods, hasLength(1));
-    expect(r.store.records.keys.where((k) => k.class_ == 2), hasLength(1));
-    expect(r.store.records.keys.where((k) => k.class_ == 1), hasLength(1));
-    expect(r.store.sentAtWrite.every((n) => n == 0), isTrue);
+    expect(r.mem.records.keys.where((k) => k.class_ == 2), hasLength(1));
+    expect(r.mem.records.keys.where((k) => k.class_ == 1), hasLength(1));
+    expect(r.mem.sentAtWrite.every((n) => n == 0), isTrue);
     expect(r.hasState(id, OutboxStateKind.queued), isTrue);
 
     r.clock.advance(10 * 60 * 1000);
@@ -241,12 +291,12 @@ void main() {
     r.companion.connect();
     await r.settle();
     final gate = Completer<void>();
-    r.store.gate = gate;
+    r.mem.gate = gate;
     r.engine.send('Runner 212 through');
     await pumpEventQueue();
     expect(r.companion.rawSent, isEmpty);
     gate.complete();
-    r.store.gate = null;
+    r.mem.gate = null;
     await r.settle();
     expect(r.companion.floods, hasLength(1));
   });
@@ -324,6 +374,98 @@ void main() {
     expect(next.sequence, id.sequence + 1);
   });
 
+  test('a restart on the durable store restores the view', () async {
+    final dir = Directory.systemTemp.createTempSync('mk-engine-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/radio/channel';
+    final store = await BridgeRecordStore.open(path);
+    await store.writeRecord(
+      syncKey(depot),
+      testkitSyncRecord(secret: secret, depot: depot, epoch: epoch),
+    );
+    final first = Rig(store: store);
+    await first.start();
+    first.companion.connect();
+    await first.settle();
+    first.companion.push(channelData(first.engine.slot!, 'Water at 12'));
+    final id = first.engine.send('Checkpoint 4 clear')!;
+    await first.settle();
+    first.clock.advance(3000);
+    first.companion.hear(
+      testkitAnnouncement(
+        secret: secret,
+        depot: depot,
+        epoch: epoch,
+        counter: 1,
+        depotTime: 100,
+        listed: [first.companion.floods.single],
+      ),
+    );
+    await first.settle();
+    expect(first.engine.outboxState(id)!.kind, OutboxStateKind.stored);
+    await first.engine.dispose();
+    store.dispose();
+
+    final second = Rig(
+      store: await BridgeRecordStore.open(path),
+      seed: seedRestart,
+    );
+    await second.start();
+    final items = second.engine
+        .viewItems()
+        .where((i) => i.kind == ViewItemKind.message)
+        .toList();
+    expect(
+      items.map((i) => i.text),
+      unorderedEquals(['Water at 12', 'Checkpoint 4 clear']),
+    );
+    final own = items.singleWhere((i) => i.text == 'Checkpoint 4 clear');
+    expect(own.id, id);
+    expect(own.state!.kind, OutboxStateKind.stored);
+    expect(own.state!.storedDepots, 1);
+  });
+
+  test('a failed history write holds everything after it', () async {
+    final r = Rig();
+    await r.start();
+    r.companion.connect();
+    await r.settle();
+    r.mem.historyFails = true;
+    r.engine.send('Checkpoint 4 clear');
+    await r.settle();
+    expect(r.engine.historyFault, isTrue);
+    expect(r.events.where((e) => e.kind == MemberEventKind.queued), isEmpty);
+    expect(r.companion.rawSent, isEmpty);
+    r.mem.historyFails = false;
+    r.clock.advance(1000);
+    await r.settle();
+    expect(r.engine.historyFault, isFalse);
+    expect(
+      r.events.where((e) => e.kind == MemberEventKind.queued),
+      hasLength(1),
+    );
+    expect(r.companion.floods, hasLength(1));
+  });
+
+  test('a slot that did not answer is never written', () async {
+    final r = Rig();
+    r.companion.unknown = {1, 2, 3, 4, 5, 6, 7};
+    await r.start();
+    r.companion.connect();
+    await r.settle();
+    expect(r.engine.state, ChannelEngineState.noSlot);
+    expect(r.engine.slot, isNull);
+    expect(r.companion.sent.where((f) => f[0] == 32), isEmpty);
+    expect(noFreeSlotMessage, isNot(contains('\n')));
+
+    r.companion.unknown = {1, 2};
+    r.companion.disconnect();
+    r.companion.connect();
+    await r.settle();
+    expect(r.engine.slot, 3);
+    expect(r.engine.state, ChannelEngineState.running);
+  });
+
   test('connecting puts the channel in a free slot once', () async {
     final r = Rig();
     await r.start();
@@ -342,25 +484,7 @@ void main() {
     await r.start();
     r.companion.connect();
     await r.settle();
-    final keys = ChannelKeys.fromSecret(secret: secret);
-    final record = keys.buildRecord(
-      header: RecordHeaderFields(
-        version: 1,
-        kind: 1,
-        attempt: 0,
-        senderPrefix: Uint8List.fromList([0x11, 0x22, 0x33, 0x44]),
-        senderEpoch: 0x0102,
-        sequence: 0,
-        timestamp: wall0,
-      ),
-      content: RecordContent.ofText(text: 'Water at 12'),
-    );
-    final slot = r.engine.slot!;
-    r.companion.push([
-      mkRespChannelDataRecv, 24, 0, 0, slot, 2, //
-      mkChannelDataType & 0xff, mkChannelDataType >> 8, record.length,
-      ...record,
-    ]);
+    r.companion.push(channelData(r.engine.slot!, 'Water at 12'));
     await r.settle();
     expect(
       r.events

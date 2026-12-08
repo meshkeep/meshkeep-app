@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../bridge/api/error.dart';
 import '../bridge/api/member.dart';
 import '../bridge/api/rng.dart';
+import '../bridge/api/store.dart';
 import '../bridge/api/types.dart';
 import '../bridge/api/view.dart';
 import 'clock.dart';
@@ -27,10 +28,17 @@ enum ChannelEngineState {
   /// Stored state was written by a newer app; the channel does not run.
   needsNewerApp,
 
-  /// No free channel slot on the companion: channel data queued while the
-  /// app is away cannot be received.
+  /// No channel slot confirmed free on the companion: channel data queued
+  /// while the app is away cannot be received. Show [noFreeSlotMessage].
   noSlot,
 }
+
+/// What the user is told in [ChannelEngineState.noSlot].
+const String noFreeSlotMessage =
+    'No free channel slot on the radio. Delete a channel to free one.';
+
+/// Waits before retrying a failed history write; the last repeats.
+const List<int> historyRetryMs = [1000, 10000, 60000, 600000];
 
 class MeshkeepChannelEngine {
   MeshkeepChannelEngine({
@@ -70,6 +78,11 @@ class MeshkeepChannelEngine {
   int? _slot;
   int _txOversize = 0;
   int _faults = 0;
+  int? _connection;
+  final Map<MessageId, OutboxState> _lastStates = {};
+  MemberEvent? _pendingEvent;
+  int _historyFailures = 0;
+  EngineTimer? _historyTimer;
 
   /// What the user interface is told, in the core's order.
   Stream<MemberEvent> get events => _events.stream;
@@ -85,8 +98,12 @@ class MeshkeepChannelEngine {
   /// Steps that threw. Each is left; the next input drains the core again.
   int get faults => _faults;
 
-  /// Restores the stored records and starts the core, then follows the
-  /// companion.
+  /// A history write has failed and is being retried; nothing more is taken
+  /// from the core until it succeeds.
+  bool get historyFault => _pendingEvent != null && _historyFailures > 0;
+
+  /// Restores the stored records and history and starts the core, then
+  /// follows the companion.
   Future<void> start() async {
     if (_member != null) return;
     final m = Member(
@@ -95,12 +112,27 @@ class MeshkeepChannelEngine {
       terms: terms,
       rng: _rng(),
     );
-    final records = await store.loadAll();
+    final records = await store.loadRecords();
     for (final e in records.entries) {
       try {
         m.restore(key: e.key, value: e.value);
       } on MkError {
         // A newer record makes start refuse; a damaged one is left out.
+      }
+    }
+    for (final h in await store.loadHistory()) {
+      switch (h.kind) {
+        case HistoryKind.heard:
+          m.replayHeard(payload: h.payload!, received: h.received!);
+        case HistoryKind.own:
+          m.replayOwn(
+            message: h.message!,
+            senderTs: h.senderTs!,
+            text: h.text!,
+            received: h.senderTs!,
+          );
+        case HistoryKind.state:
+          _lastStates[h.message!] = h.state!;
       }
     }
     try {
@@ -158,8 +190,15 @@ class MeshkeepChannelEngine {
     (m, mono, unix) => m.inviteChanged(monoMs: mono, unixS: unix, terms: terms),
   );
 
-  /// The channel in display order.
-  List<ViewItem> viewItems() => _member?.viewItems() ?? const [];
+  /// The channel in display order. An own message the outbox no longer
+  /// holds shows the last state history recorded for it.
+  List<ViewItem> viewItems() => [
+    for (final i in _member?.viewItems() ?? const <ViewItem>[])
+      if (i.state == null && i.id != null && _lastStates.containsKey(i.id))
+        _withState(i, _lastStates[i.id]!)
+      else
+        i,
+  ];
 
   OutboxState? outboxState(MessageId message) =>
       _member?.outboxState(message: message);
@@ -173,6 +212,8 @@ class MeshkeepChannelEngine {
     _subs.clear();
     _timer?.cancel();
     _timer = null;
+    _historyTimer?.cancel();
+    _historyTimer = null;
     await settled();
     _member?.dispose();
     _member = null;
@@ -216,7 +257,12 @@ class MeshkeepChannelEngine {
       await _ensureSlot();
       final m = _member;
       if (m == null) return;
-      m.companionConnected(monoMs: clock.monoMs, unixS: clock.unixS);
+      // Readiness also flips while the app re-reads its channel slots; tell
+      // the core once per connection.
+      if (_connection != link.connection) {
+        _connection = link.connection;
+        m.companionConnected(monoMs: clock.monoMs, unixS: clock.unixS);
+      }
       await _drain();
     });
   }
@@ -230,10 +276,12 @@ class MeshkeepChannelEngine {
         return;
       }
     }
-    // Slots not listed, or listed empty, are free.
+    // Only a slot that answered empty is free. One that did not answer may
+    // hold someone's channel and is never written.
     final used = {
       for (final s in link.slots)
         if (!s.isFree) s.index,
+      ...link.unknownSlots,
     };
     int? free;
     for (var i = 0; i < link.slotCount; i++) {
@@ -277,21 +325,35 @@ class MeshkeepChannelEngine {
     });
   }
 
-  /// Drains the core: events out, records written and acknowledged in
-  /// order, then every packet it releases to the companion.
+  /// Drains the core in order: each history event made durable before it
+  /// is passed on and before the next output is taken, each record written
+  /// and acknowledged, then every packet it releases to the companion.
   Future<void> _drain() async {
     final m = _member;
     if (m == null) return;
     while (true) {
+      final pending = _pendingEvent;
+      if (pending != null) {
+        if (!await _recordHistory(pending)) {
+          _retryHistory();
+          _arm(m);
+          return;
+        }
+        _pendingEvent = null;
+        _historyFailures = 0;
+        if (_member == null) return;
+        _passOn(pending);
+        continue;
+      }
       final o = m.pollOutput();
       if (o == null) break;
       switch (o.kind) {
         case MemberOutputKind.event:
-          _events.add(o.event!);
+          _pendingEvent = o.event!;
         case MemberOutputKind.persist:
           var ok = true;
           try {
-            await store.write(o.key!, Uint8List.fromList(o.value!));
+            await store.writeRecord(o.key!, Uint8List.fromList(o.value!));
           } catch (_) {
             ok = false;
           }
@@ -317,6 +379,57 @@ class MeshkeepChannelEngine {
     _arm(m);
   }
 
+  /// Writes the history entry an event carries, if any. False if the write
+  /// failed.
+  Future<bool> _recordHistory(MemberEvent e) async {
+    final entry = switch (e.kind) {
+      MemberEventKind.heard => HistoryEntry(
+        kind: HistoryKind.heard,
+        payload: e.payload,
+        received: e.received,
+      ),
+      MemberEventKind.queued => HistoryEntry(
+        kind: HistoryKind.own,
+        message: e.message,
+        senderTs: e.senderTs,
+        text: e.text,
+      ),
+      MemberEventKind.state => HistoryEntry(
+        kind: HistoryKind.state,
+        message: e.message,
+        state: e.state,
+      ),
+      _ => null,
+    };
+    if (entry == null) return true;
+    try {
+      await store.appendHistory(entry);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _passOn(MemberEvent e) {
+    if (e.kind == MemberEventKind.state) {
+      _lastStates[e.message!] = e.state!;
+    }
+    _events.add(e);
+  }
+
+  void _retryHistory() {
+    final wait =
+        historyRetryMs[_historyFailures < historyRetryMs.length
+            ? _historyFailures
+            : historyRetryMs.length - 1];
+    _historyFailures++;
+    _historyTimer?.cancel();
+    _historyTimer = clock.at(clock.monoMs + wait, () {
+      _historyTimer = null;
+      _schedule();
+    });
+  }
+
   void _arm(Member m) {
     final at = m.nextDeadline();
     if (at == _timerAt) return;
@@ -330,6 +443,23 @@ class MeshkeepChannelEngine {
       _input((m, mono, unix) => m.tick(monoMs: mono, unixS: unix));
     });
   }
+
+  static ViewItem _withState(ViewItem i, OutboxState state) => ViewItem(
+    kind: i.kind,
+    label: i.label,
+    id: i.id,
+    text: i.text,
+    senderTs: i.senderTs,
+    received: i.received,
+    state: state,
+    conflictA: i.conflictA,
+    conflictB: i.conflictB,
+    stream: i.stream,
+    gapFrom: i.gapFrom,
+    gapTo: i.gapTo,
+    expired: i.expired,
+    sequence: i.sequence,
+  );
 
   static bool _same(Uint8List a, Uint8List b) {
     if (a.length != b.length) return false;

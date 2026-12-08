@@ -552,6 +552,7 @@ version = "0.1.0"
 dependencies = [
  "flutter_rust_bridge",
  "heapless",
+ "libc",
  "meshkeep-core",
  "rand_chacha",
  "rand_core",

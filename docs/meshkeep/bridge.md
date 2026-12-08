@@ -28,10 +28,16 @@ A thin mapping of meshkeep-core: invites and region names, channel keys, record 
 `lib/meshkeep/engine/` runs one Meshkeep channel over a stock companion through the app's connection ([meshkeep-spec#84](https://github.com/meshkeep/meshkeep-spec/issues/84)):
 
 - `PUSH_CODE_LOG_RX_DATA` frames go to `Member.onRx`, and `RESP_CODE_CHANNEL_DATA_RECV` frames of Meshkeep's data type from the channel's slot to `onChannelRecord`. `PUSH_CODE_RAW_DATA` is not used: the same packet arrives whole in the receive log.
-- Each connect puts the channel secret in a companion slot with `CMD_SET_CHANNEL` (the slot already holding it, else the lowest free one), so the companion queues channel data while the app is away, then calls `companionConnected`.
-- Outputs are handled in order: events to `events`, each record written to a `MeshkeepRecordStore` and acknowledged with `persistDone` only once durable, then every packet `pollTransmit` releases goes out with `CMD_SEND_RAW_PACKET` while connected.
+- Each connect puts the channel secret in a companion slot with `CMD_SET_CHANNEL`: the slot already holding it, else the lowest slot that answered empty. A slot that did not answer the read may hold someone's channel and is never written; with no slot left the engine reports `noSlot` and its one-line message. `companionConnected` is called once per connection.
+- Outputs are handled in order. A `Heard`, `Queued` or `State` event is appended to the message history and made durable before it is passed on and before the next output is taken; a failed history write is retried (1 s, 10 s, 60 s, then every 10 minutes) and holds everything after it. Each record is written and acknowledged with `persistDone` only once durable. Then every packet `pollTransmit` releases goes out with `CMD_SEND_RAW_PACKET` while connected.
+- At start the engine restores the records, replays the history into the view (`replayHeard`, `replayOwn`, last known states), then starts the core.
 - `tick` runs at `nextDeadline` on an injected `EngineClock`. Sent comes only from the own flood heard repeated or a depot listing it.
-- `ConnectorCompanionLink` adapts `MeshCoreConnector`; `FileRecordStore` keeps records as files, one directory per radio and channel. Neither upstream file is changed, and nothing in the app starts an engine yet: joining a channel and showing it is UI work.
+
+### Storage
+
+`ChannelStore` (`rust/src/api/store.rs`, over `rust/src/durable.rs`) keeps one channel's records and history in a directory, one per radio and channel. Dart cannot sync a directory, so this is done in Rust: a record is written to a temp file, synced, renamed, and the directory synced; a delete is followed by a directory sync; a directory created on the way is synced into its parent. On Apple platforms syncs use `F_FULLFSYNC`. Windows has no directory sync; NTFS journals renames. History is an append-only log of checked entries, each synced; it keeps the newest 1000 entries (`historyEntriesKept`), rewritten that way once the log holds 2000. A torn last entry is dropped. The Rust tests stop a simulated filesystem at every step and check that every acknowledged write survives.
+
+`ConnectorCompanionLink` adapts `MeshCoreConnector` and `BridgeRecordStore` wraps `ChannelStore`. No upstream file is changed, and nothing in the app starts an engine yet: joining a channel and showing it is UI work.
 
 Tests: `test/meshkeep/engine_test.dart`, with a fake companion, a fake clock and the real core.
 

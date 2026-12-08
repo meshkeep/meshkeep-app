@@ -56,8 +56,16 @@ abstract class CompanionLink {
   /// Whether the companion is connected and ready now.
   bool get isReady;
 
-  /// The companion's channel slots, as last read.
+  /// Changes each time a companion connects.
+  int get connection;
+
+  /// The companion's channel slots that answered the last read with a
+  /// channel. A slot that answered empty may be left out.
   List<CompanionSlot> get slots;
+
+  /// Slots that did not answer the last read: their contents are unknown,
+  /// not empty.
+  Set<int> get unknownSlots;
 
   /// How many channel slots the companion has.
   int get slotCount;
@@ -65,7 +73,8 @@ abstract class CompanionLink {
   /// Sends one frame to the radio.
   Future<void> sendFrame(Uint8List frame);
 
-  /// Writes a channel slot (`CMD_SET_CHANNEL`).
+  /// Writes a channel slot (`CMD_SET_CHANNEL`). Throws if it could not be
+  /// sent.
   Future<void> setSlot(int index, String name, Uint8List secret);
 }
 

@@ -1,37 +1,55 @@
-// Meshkeep: durable storage for the core's records.
+// Meshkeep: durable storage for one channel's records and message history.
 
 import 'dart:typed_data';
 
 import '../bridge/api/member.dart';
+import '../bridge/api/store.dart';
 
-/// Where one channel's records live, for one radio identity. A write
-/// completes only once the record is durable; that completion is what the
-/// engine acknowledges to the core.
+/// Where one channel's records and history live, for one radio identity.
+/// Each write completes only once it is durable; that completion is what
+/// the engine acknowledges to the core.
 abstract class MeshkeepRecordStore {
   /// Every stored record.
-  Future<Map<RecordKey, Uint8List>> loadAll();
+  Future<Map<RecordKey, Uint8List>> loadRecords();
 
   /// Stores [value] under [key], replacing any; an empty value deletes it.
   /// Throws if the record is not durable.
-  Future<void> write(RecordKey key, Uint8List value);
+  Future<void> writeRecord(RecordKey key, Uint8List value);
+
+  /// Appends one history entry. Throws if it is not durable.
+  Future<void> appendHistory(HistoryEntry entry);
+
+  /// The history, oldest first.
+  Future<List<HistoryEntry>> loadHistory();
 }
 
-/// A file name for [key]: class, then the id in hex.
-String recordFileName(RecordKey key) =>
-    '${key.class_}-${key.id.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+/// The store the app uses: a directory written by the Rust bridge, which
+/// syncs each file and its directory before returning.
+class BridgeRecordStore implements MeshkeepRecordStore {
+  BridgeRecordStore._(this._store);
 
-/// The key [recordFileName] made, or null.
-RecordKey? recordKeyFromFileName(String name) {
-  final m = RegExp(r'^(\d{1,3})-([0-9a-f]{32})$').firstMatch(name);
-  if (m == null) return null;
-  final cls = int.parse(m[1]!);
-  if (cls > 255) return null;
-  final hex = m[2]!;
-  return RecordKey(
-    class_: cls,
-    id: Uint8List.fromList([
-      for (var i = 0; i < 32; i += 2)
-        int.parse(hex.substring(i, i + 2), radix: 16),
-    ]),
-  );
+  final ChannelStore _store;
+
+  /// Opens (and durably creates) the directory at [path]. Use one directory
+  /// per radio identity and channel.
+  static Future<BridgeRecordStore> open(String path) async =>
+      BridgeRecordStore._(await ChannelStore.open(path: path));
+
+  @override
+  Future<Map<RecordKey, Uint8List>> loadRecords() async => {
+    for (final r in await _store.loadRecords()) r.key: r.value,
+  };
+
+  @override
+  Future<void> writeRecord(RecordKey key, Uint8List value) =>
+      _store.writeRecord(key: key, value: value);
+
+  @override
+  Future<void> appendHistory(HistoryEntry entry) =>
+      _store.appendHistory(entry: entry);
+
+  @override
+  Future<List<HistoryEntry>> loadHistory() => _store.loadHistory();
+
+  void dispose() => _store.dispose();
 }
