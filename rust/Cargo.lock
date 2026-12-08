@@ -533,7 +533,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "meshkeep-core"
 version = "0.0.0"
-source = "git+https://github.com/meshkeep/meshkeep-core?rev=a87b17f48f9c6dee26f84900e46bb164d11f2ff0#a87b17f48f9c6dee26f84900e46bb164d11f2ff0"
+source = "git+https://github.com/meshkeep/meshkeep-core?rev=fc8eb7a3681838875703a8e5b766a3d2c4080140#fc8eb7a3681838875703a8e5b766a3d2c4080140"
 dependencies = [
  "aes",
  "ctr",
