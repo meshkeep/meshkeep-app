@@ -1,0 +1,37 @@
+# Merging a MeshCore Open release
+
+Upstream is https://github.com/zjs81/meshcore-open (MIT). We merge each release in, test it, then ship ours ([ADR 0025](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/adr/0025-app-forks-meshcore-open.md)). Ordinary channels and direct messages must stay exactly as upstream has them ([ADR 0023](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/adr/0023-app-is-a-meshcore-client.md)). Upstream releases are tags named `BETA-x.y.z`.
+
+## Deliberate local changes
+
+Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks most of them and runs first in CI.
+
+- Upstream workflows (`build.yml`, `deploy.yml`, `fastlane.yml`, `flutter_dart.yml`, `pages.yml`) have their `on:` block reduced to `workflow_dispatch`. `deploy.yml` and `pages.yml` are also disabled in the Actions settings; a merge does not change that, but check they are still disabled. New upstream workflows get the same treatment.
+- `meshkeep-ci.yml`, `meshkeep-ios.yml`, `meshkeep-upstream.yml` and `docs/meshkeep/` are ours; upstream does not touch them.
+- App name Meshkeep on every platform (iOS `CFBundleDisplayName` and `CFBundleName`, Android label, web title, desktop titles, installers).
+- iOS bundle ID `m0lte.meshkeep`. The Android application ID is still upstream's.
+- The Meshkeep icon on every platform.
+- The affiliate banner is removed from the connect screen.
+- Privacy defaults: link images and received GIFs are not loaded automatically, the GIF picker and Giphy key are gone, Stadia map tiles are used only when `MESHKEEP_MAP_TILE_KEY` is set (CI passes it from the `MAP_TILE_KEY` secret).
+- `ITSAppUsesNonExemptEncryption` is `false` in `ios/Runner/Info.plist`.
+- `test/screens/copy_messages_test.dart` is excluded in `meshkeep-ci.yml`. Drop the exclusion once upstream's copy is green.
+
+Meshkeep code lives in its own directories (`lib/meshkeep/`, `rust/`); touch upstream files as little as possible.
+
+## Procedure
+
+1. Check for a release: run the `meshkeep-upstream` workflow, or `scripts/meshkeep/upstream-status.sh`. Read the release notes.
+2. Branch from `main`: `git fetch origin upstream --tags && git switch -c upstream-BETA-x.y.z origin/main`. Use your own worktree, not a shared clone.
+3. Merge the tag: `git merge BETA-x.y.z` (a merge, not a rebase, so history shows what came from upstream).
+4. Resolve conflicts keeping our side of every item above. Then review what upstream changed in those areas even where git merged cleanly: `git diff origin/main -- .github ios/Runner/Info.plist android/app/src/main web/index.html`.
+5. Re-apply any item upstream undid: new or changed workflows (including a reintroduced `pull_request` trigger), name, bundle ID, icon, banner, privacy defaults, encryption key. Run `scripts/meshkeep/check-fork.sh`.
+6. Raise the Flutter pin only through upstream's `pubspec.yaml`; keep `scripts/appimage-tools.json` in step.
+7. Open a PR against `main`. CI does not run on PRs: push the branch and start `meshkeep-ci` by hand from the Actions tab (Run workflow, pick the branch). Analyse, tests, Android debug build and web build must be green.
+8. Check on a device or the web client that ordinary channels and direct messages behave as upstream: send and receive in a public channel and a private channel, send a direct message, check delivery and read state, contacts and adverts. Compare with the same release of upstream if in doubt.
+9. Review by a separate agent, then merge. Merge, do not squash, so upstream commits stay reachable.
+10. Release: tag `fieldtest-vX.Y.Z` for TestFlight ([testflight.md](testflight.md)); tag `vX.Y.Z` runs `meshkeep-ci`.
+11. Offer fixes upstream would want as PRs to upstream.
+
+## Dry run, 2026-12-08
+
+Latest upstream release `BETA-99.0.4` (2026-11-22) is already an ancestor of `main`; the fork is at that release, so the merge is a no-op: `git merge BETA-99.0.4` reports "Already up to date". `scripts/meshkeep/upstream-status.sh` says `merged: yes`. The first real merge will be the next release.
