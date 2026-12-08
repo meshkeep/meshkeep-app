@@ -919,7 +919,9 @@ class AppSettingsScreen extends StatelessWidget {
     BuildContext context,
     AppSettingsService settingsService,
   ) {
-    String selectedId = settingsService.settings.mapRasterSourceId;
+    String selectedId = MapRasterSourcePreset.fromSettings(
+      settingsService.settings,
+    ).id;
     showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -943,7 +945,9 @@ class AppSettingsScreen extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final preset in MapRasterSourcePreset.values)
+                      for (final preset in MapRasterSourcePreset.values.where(
+                        (p) => !p.needsKey || settingsService.settings.hasMapTileKey,
+                      ))
                         Builder(
                           builder: (context) {
                             final option = MapRasterSourceCatalog.fromPreset(

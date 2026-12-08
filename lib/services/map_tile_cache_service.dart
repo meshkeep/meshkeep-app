@@ -34,6 +34,17 @@ enum MapRasterSourcePreset {
     }
     return MapRasterSourcePreset.osmAuto;
   }
+
+  /// Whether this preset is served by Stadia and so needs a tile key.
+  bool get needsKey => MapRasterSourceCatalog.fromPreset(this).isStadia;
+
+  /// The stored choice, or OpenStreetMap Auto when it needs a key and none is
+  /// set.
+  static MapRasterSourcePreset fromSettings(AppSettings settings) {
+    final preset = fromId(settings.mapRasterSourceId);
+    if (preset.needsKey && !settings.hasMapTileKey) return osmAuto;
+    return preset;
+  }
 }
 
 enum MapRasterEndpointPreset {
@@ -51,29 +62,6 @@ enum MapRasterEndpointPreset {
       if (value.id == id) return value;
     }
     return MapRasterEndpointPreset.standard;
-  }
-}
-
-/// Shown in place of tiles when the build has no tile key. Makes no requests.
-class MapTileKeyNotice extends StatelessWidget {
-  const MapTileKeyNotice({super.key});
-
-  static const String message = 'Map tiles need a key in this build.';
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -228,7 +216,7 @@ class MapRasterSourceCatalog {
   }
 
   static MapRasterSourceDefinition fromSettings(AppSettings settings) {
-    return fromPreset(MapRasterSourcePreset.fromId(settings.mapRasterSourceId));
+    return fromPreset(MapRasterSourcePreset.fromSettings(settings));
   }
 }
 
@@ -419,7 +407,7 @@ class MapTileCacheService extends ChangeNotifier {
     AppSettings settings,
     Brightness brightness,
   ) {
-    switch (MapRasterSourcePreset.fromId(settings.mapRasterSourceId)) {
+    switch (MapRasterSourcePreset.fromSettings(settings)) {
       case MapRasterSourcePreset.osmDark:
       case MapRasterSourcePreset.osmDarkHC:
       case MapRasterSourcePreset.outdoorsDark:
@@ -509,9 +497,6 @@ class MapTileCacheService extends ChangeNotifier {
   };
 
   Widget buildTileLayer(BuildContext context, {double opacity = 1}) {
-    if (!appSettingsService.settings.hasMapTileKey) {
-      return const MapTileKeyNotice();
-    }
     Widget layer = TileLayer(
       urlTemplate: urlTemplate,
       tileProvider: tileProvider,
@@ -526,8 +511,8 @@ class MapTileCacheService extends ChangeNotifier {
     );
 
     if (shouldApplyDarkFilter) {
-      final activePreset = MapRasterSourcePreset.fromId(
-        appSettingsService.settings.mapRasterSourceId,
+      final activePreset = MapRasterSourcePreset.fromSettings(
+        appSettingsService.settings,
       );
       final filter = _isHighContrastDarkPreset(activePreset)
           ? _darkHCMapFilter
@@ -681,14 +666,6 @@ class MapTileCacheService extends ChangeNotifier {
     final safeMin = math.min(minZoom, maxZoom);
     final safeMax = math.max(minZoom, maxZoom);
     final total = estimateTileCount(bounds, safeMin, safeMax);
-    if (!appSettingsService.settings.hasMapTileKey) {
-      return MapTileCacheResult(
-        total: total,
-        downloaded: 0,
-        failed: 0,
-        cancelled: true,
-      );
-    }
     final authHeaders = headers ?? defaultHeaders;
     final safeConcurrency = math.max(1, concurrentDownloads);
     final currentTemplate = urlTemplate;
