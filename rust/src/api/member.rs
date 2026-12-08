@@ -20,7 +20,7 @@ use flutter_rust_bridge::frb;
 use meshkeep_core::keys::{ChannelSecret, MemberKeys};
 use meshkeep_core::member::{
     Member as CoreMember, MemberConfig, MemberEvent as CoreEvent, MemberOutput as CoreOutput,
-    MemberTerms, RecordKey as CoreKey,
+    MemberTerms, ReceiveSource as CoreSource, RecordKey as CoreKey, RxMeta,
 };
 use meshkeep_core::outbox::Refusal as CoreRefusal;
 use meshkeep_core::sync::SyncState as CoreSyncState;
@@ -77,6 +77,26 @@ fn refusal_to(r: CoreRefusal) -> Refusal {
     }
 }
 
+/// Where a message reached the member from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiveSource {
+    /// The flood itself, heard on air by the radio.
+    Live,
+    /// A depot gave it back.
+    Depot,
+    /// The companion handed it over as channel data (also what its offline
+    /// queue holds for the time the app was away).
+    CompanionQueue,
+}
+
+fn source_to(s: CoreSource) -> ReceiveSource {
+    match s {
+        CoreSource::Live => ReceiveSource::Live,
+        CoreSource::Depot => ReceiveSource::Depot,
+        CoreSource::CompanionQueue => ReceiveSource::CompanionQueue,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemberEventKind {
     /// One of this member's messages was queued: `message`, `sender_ts`,
@@ -91,7 +111,8 @@ pub enum MemberEventKind {
     /// A channel packet heard for the first time: `payload`, `received`.
     /// Keep it for history and give it back with `replay_heard`.
     Heard,
-    /// A new message from another member: `message`, `sender_ts`, `text`.
+    /// A new message from another member: `message`, `sender_ts`, `text`,
+    /// `source`, and for a live one `snr_x4` and `rssi` of that packet.
     Message,
     /// `sequence` of `stream` is missing.
     Gap,
@@ -125,6 +146,11 @@ pub struct MemberEvent {
     /// 4 bytes each.
     pub depots: Option<Vec<Vec<u8>>>,
     pub unix: Option<u32>,
+    pub source: Option<ReceiveSource>,
+    /// Quarter dB, of the exact packet.
+    pub snr_x4: Option<i8>,
+    /// dBm, of the exact packet.
+    pub rssi: Option<i8>,
 }
 
 impl MemberEvent {
@@ -145,6 +171,9 @@ impl MemberEvent {
             valid_until: None,
             depots: None,
             unix: None,
+            source: None,
+            snr_x4: None,
+            rssi: None,
         }
     }
 }
@@ -184,10 +213,15 @@ fn event_to(e: CoreEvent) -> MemberEvent {
             id,
             sender_ts,
             text,
+            source,
+            rx,
         } => MemberEvent {
             message: Some(id_to(&id)),
             sender_ts: Some(sender_ts),
             text: Some(text),
+            source: Some(source_to(source)),
+            snr_x4: rx.map(|m| m.snr_x4),
+            rssi: rx.map(|m| m.rssi),
             ..MemberEvent::empty(K::Message)
         },
         CoreEvent::Gap { stream, sequence } => MemberEvent {
@@ -416,6 +450,25 @@ impl Member {
     #[frb(sync)]
     pub fn on_rx(&mut self, mono_ms: u64, unix_s: Option<u32>, raw: Vec<u8>) -> bool {
         self.inner.on_rx(now(mono_ms, unix_s), &raw, &mut self.rng)
+    }
+
+    /// [`Member::on_rx`] with the SNR (quarter dB) and RSSI (dBm) the radio
+    /// reported for this exact packet. Pass both or neither.
+    #[frb(sync)]
+    pub fn on_rx_with_meta(
+        &mut self,
+        mono_ms: u64,
+        unix_s: Option<u32>,
+        raw: Vec<u8>,
+        snr_x4: i8,
+        rssi: i8,
+    ) -> bool {
+        self.inner.on_rx_with(
+            now(mono_ms, unix_s),
+            &raw,
+            Some(RxMeta { snr_x4, rssi }),
+            &mut self.rng,
+        )
     }
 
     /// A channel record a stock companion decrypted and queued

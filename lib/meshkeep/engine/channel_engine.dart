@@ -35,7 +35,43 @@ enum ChannelEngineState {
 
 /// What the user is told in [ChannelEngineState.noSlot].
 const String noFreeSlotMessage =
-    'No free channel slot on the radio. Delete a channel to free one.';
+    'No free channel slot on the radio. Remove a channel, then join again.';
+
+/// Where [secret] goes on [link]: the slot already holding it
+/// ([holdsSecret] true), else the lowest slot that answered empty. A slot
+/// that did not answer may hold someone's channel and is never chosen.
+/// [index] is null when no slot can be used.
+class SlotPick {
+  const SlotPick(this.index, {required this.holdsSecret});
+
+  final int? index;
+  final bool holdsSecret;
+}
+
+SlotPick pickSlot(CompanionLink link, Uint8List secret) {
+  for (final s in link.slots) {
+    if (_sameBytes(s.secret, secret)) {
+      return SlotPick(s.index, holdsSecret: true);
+    }
+  }
+  final used = {
+    for (final s in link.slots)
+      if (!s.isFree) s.index,
+    ...link.unknownSlots,
+  };
+  for (var i = 0; i < link.slotCount; i++) {
+    if (!used.contains(i)) return SlotPick(i, holdsSecret: false);
+  }
+  return const SlotPick(null, holdsSecret: false);
+}
+
+bool _sameBytes(Uint8List a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
 
 /// Waits before retrying a failed history write; the last repeats.
 const List<int> historyRetryMs = [1000, 10000, 60000, 600000];
@@ -237,8 +273,17 @@ class MeshkeepChannelEngine {
       case mkPushLogRxData:
         if (f.length > 3) {
           final raw = Uint8List.sublistView(f, 3);
+          // The signal reported with this frame goes in with this packet.
+          final snr = _signed(f[1]);
+          final rssi = _signed(f[2]);
           _input(
-            (m, mono, unix) => m.onRx(monoMs: mono, unixS: unix, raw: raw),
+            (m, mono, unix) => m.onRxWithMeta(
+              monoMs: mono,
+              unixS: unix,
+              raw: raw,
+              snrX4: snr,
+              rssi: rssi,
+            ),
           );
         }
       case mkRespChannelDataRecv:
@@ -251,6 +296,8 @@ class MeshkeepChannelEngine {
         );
     }
   }
+
+  static int _signed(int b) => b > 127 ? b - 256 : b;
 
   void _onReady() {
     _enqueue(() async {
@@ -270,26 +317,12 @@ class MeshkeepChannelEngine {
   /// Puts the channel in a companion slot, so the companion decrypts and
   /// queues its channel data while the app is away.
   Future<void> _ensureSlot() async {
-    for (final s in link.slots) {
-      if (_same(s.secret, secret)) {
-        _slot = s.index;
-        return;
-      }
+    final pick = pickSlot(link, secret);
+    if (pick.holdsSecret) {
+      _slot = pick.index;
+      return;
     }
-    // Only a slot that answered empty is free. One that did not answer may
-    // hold someone's channel and is never written.
-    final used = {
-      for (final s in link.slots)
-        if (!s.isFree) s.index,
-      ...link.unknownSlots,
-    };
-    int? free;
-    for (var i = 0; i < link.slotCount; i++) {
-      if (!used.contains(i)) {
-        free = i;
-        break;
-      }
-    }
+    final free = pick.index;
     if (free == null) {
       _slot = null;
       _state = ChannelEngineState.noSlot;
@@ -460,12 +493,4 @@ class MeshkeepChannelEngine {
     expired: i.expired,
     sequence: i.sequence,
   );
-
-  static bool _same(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
 }

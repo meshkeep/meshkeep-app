@@ -1,0 +1,64 @@
+// Meshkeep: the words the channel screens use.
+
+import '../bridge/api/types.dart';
+
+abstract final class MkText {
+  static const String joinTitle = 'Join channel';
+  static const String inviteLabel = 'Invite';
+  static const String inviteHint = 'MESHKEEP:';
+  static const String paste = 'Paste';
+  static const String scan = 'Scan';
+  static const String join = 'Join';
+  static const String scanTitle = 'Scan invite';
+  static const String notAnInvite = 'Not a Meshkeep invite.';
+  static const String connectFirst = 'Connect a radio first.';
+  static const String alreadyJoined = 'Leave the current channel first.';
+  static const String connectToLeave = 'Connect the radio to leave.';
+  static const String entryJoin = 'Join a Meshkeep channel';
+  static const String send = 'Send';
+  static const String messageHint = 'Message';
+  static const String tooLong = 'Over 101 bytes. Shorten the text.';
+  static const String outboxFull = 'Too many unsent messages. Wait, then send.';
+  static const String streamSpent = 'No more messages this session. Restart the app.';
+  static const String catchUp = 'Catch up';
+  static const String exportLog = 'Export log';
+  static const String leave = 'Leave channel';
+  static const String leaveConfirm = 'Leave this channel?';
+  static const String cancel = 'Cancel';
+  static const String tryAgain = 'Try again';
+  static const String load = 'Load';
+  static const String earlierOnDepot = 'Earlier messages on the depot';
+  static const String missing = 'Message missing';
+  static const String missingMany = 'Messages may be missing';
+  static const String expired = 'Expired';
+  static const String conflict = 'Conflicting messages';
+  static const String unreadable = 'Unreadable message';
+  static const String you = 'You';
+  static const String empty = 'No messages yet.';
+  static const String storageFault = 'Cannot save to the phone. Free space.';
+
+  static String checkedAt(String hhmm) => 'Checked with depot at $hhmm';
+  static String valid(String window) => 'Valid $window';
+  static String depotNotStoring(String depot) => 'Depot $depot is not storing.';
+
+  /// The label for a message state. Null for a discarded message.
+  static String? state(OutboxState s) {
+    if (s.expired) return expired;
+    switch (s.kind) {
+      case OutboxStateKind.queued:
+        return 'Queued';
+      case OutboxStateKind.sent:
+      case OutboxStateKind.checking:
+        return 'Sent';
+      case OutboxStateKind.waiting:
+        return 'Waiting for a depot';
+      case OutboxStateKind.held:
+        return 'No depot in reach';
+      case OutboxStateKind.stored:
+      case OutboxStateKind.retired:
+        return 'Stored (${s.storedDepots})';
+      case OutboxStateKind.discarded:
+        return null;
+    }
+  }
+}

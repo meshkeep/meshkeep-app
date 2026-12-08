@@ -42,6 +42,8 @@ import 'community_qr_scanner_screen.dart';
 import 'contacts_screen.dart';
 import 'map_screen.dart';
 import '../review_mode/review_mode_banner.dart';
+import '../meshkeep/ui/entry.dart';
+import '../meshkeep/ui/hidden_channels.dart';
 
 class ChannelsScreen extends StatefulWidget {
   final bool hideBackButton;
@@ -164,6 +166,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
           children: [
             const ReviewModeBanner(),
             const NotificationHintCard(),
+            const MeshkeepEntry(),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: () async {
@@ -174,7 +177,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   );
                 },
                 child: () {
-                  final channels = connector.channels;
+                  final channels = meshkeepVisibleChannels(connector.channels);
                   final waitingForFirstChannel =
                       connector.isLoadingChannels && channels.isEmpty;
 
