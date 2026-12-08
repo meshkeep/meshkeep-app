@@ -95,7 +95,11 @@ class Cyr2LatProfile {
 
 class AppSettings {
   static const Object _unset = Object();
-  static const String stadiaDemo = '51bd0381-4685-4666-bae8-48940f6d77c0';
+  /// Map tile key supplied at build time with
+  /// `--dart-define=MESHKEEP_MAP_TILE_KEY=...`. Empty when the build has none.
+  static const String mapTileBuildKey = String.fromEnvironment(
+    'MESHKEEP_MAP_TILE_KEY',
+  );
   static const String defaultPublicIpfsGateway =
       'https://ipfs.filebase.io/ipfs/';
 
@@ -265,7 +269,7 @@ class AppSettings {
   String get effectiveMapTileApiKey {
     final apiKey = mapTileApiKey?.trim();
     if (apiKey == null || apiKey.isEmpty) {
-      return stadiaDemo;
+      return mapTileBuildKey;
     }
     return apiKey;
   }
@@ -274,7 +278,12 @@ class AppSettings {
     return uploadIpfsGateway.trim();
   }
 
-  bool get usesstadiaDemo => effectiveMapTileApiKey == stadiaDemo;
+  /// True when no key of the user's own is set, so the build key (if any)
+  /// is in use.
+  bool get usesstadiaDemo => (mapTileApiKey?.trim() ?? '').isEmpty;
+
+  /// False when there is no tile key at all, so no tiles may be requested.
+  bool get hasMapTileKey => effectiveMapTileApiKey.isNotEmpty;
 
   Map<String, String> get cyr2latCharMap {
     final profile = cyr2latProfiles.firstWhere(
@@ -347,7 +356,7 @@ class AppSettings {
     this.autoFetchRepeaterSettings = false,
     this.networkMapUploadEnabled = false,
     this.networkMapPromptShown = false,
-    this.loadLinkImages = true,
+    this.loadLinkImages = false,
     this.showLinkImagesByDefault = false,
     this.publicIpfsGateway = defaultPublicIpfsGateway,
     this.uploadIpfsGateway = '',
@@ -629,7 +638,7 @@ class AppSettings {
       networkMapUploadEnabled:
           json['network_map_upload_enabled'] as bool? ?? false,
       networkMapPromptShown: json['network_map_prompt_shown'] as bool? ?? false,
-      loadLinkImages: json['load_link_images'] as bool? ?? true,
+      loadLinkImages: json['load_link_images'] as bool? ?? false,
       showLinkImagesByDefault:
           json['show_link_images_by_default'] as bool? ?? false,
       publicIpfsGateway:

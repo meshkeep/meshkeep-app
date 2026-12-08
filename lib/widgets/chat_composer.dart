@@ -13,7 +13,6 @@ import 'byte_count_input.dart';
 import 'chat_background.dart';
 import 'connect_sheet.dart';
 import 'gif_message.dart';
-import 'gif_picker.dart';
 import 'mesh_ui.dart';
 import 'message_bubble_frame.dart';
 import 'message_translation_button.dart';
@@ -31,18 +30,6 @@ class ChatComposerAction {
     required this.icon,
     required this.label,
   });
-}
-
-/// Opens the GIF picker and puts the chosen GIF into [controller].
-void showChatGifPicker(BuildContext context, TextEditingController controller) {
-  showMeshSheet<void>(
-    context,
-    builder: (context) => GifPicker(
-      onGifSelected: (gifId) {
-        controller.text = GifHelper.encodeGif(gifId);
-      },
-    ),
-  );
 }
 
 /// Opens the outgoing-translation options sheet.

@@ -34,6 +34,17 @@ enum MapRasterSourcePreset {
     }
     return MapRasterSourcePreset.osmAuto;
   }
+
+  /// Whether this preset is served by Stadia and so needs a tile key.
+  bool get needsKey => MapRasterSourceCatalog.fromPreset(this).isStadia;
+
+  /// The stored choice, or OpenStreetMap Auto when it needs a key and none is
+  /// set.
+  static MapRasterSourcePreset fromSettings(AppSettings settings) {
+    final preset = fromId(settings.mapRasterSourceId);
+    if (preset.needsKey && !settings.hasMapTileKey) return osmAuto;
+    return preset;
+  }
 }
 
 enum MapRasterEndpointPreset {
@@ -205,7 +216,7 @@ class MapRasterSourceCatalog {
   }
 
   static MapRasterSourceDefinition fromSettings(AppSettings settings) {
-    return fromPreset(MapRasterSourcePreset.fromId(settings.mapRasterSourceId));
+    return fromPreset(MapRasterSourcePreset.fromSettings(settings));
   }
 }
 
@@ -396,7 +407,7 @@ class MapTileCacheService extends ChangeNotifier {
     AppSettings settings,
     Brightness brightness,
   ) {
-    switch (MapRasterSourcePreset.fromId(settings.mapRasterSourceId)) {
+    switch (MapRasterSourcePreset.fromSettings(settings)) {
       case MapRasterSourcePreset.osmDark:
       case MapRasterSourcePreset.osmDarkHC:
       case MapRasterSourcePreset.outdoorsDark:
@@ -500,8 +511,8 @@ class MapTileCacheService extends ChangeNotifier {
     );
 
     if (shouldApplyDarkFilter) {
-      final activePreset = MapRasterSourcePreset.fromId(
-        appSettingsService.settings.mapRasterSourceId,
+      final activePreset = MapRasterSourcePreset.fromSettings(
+        appSettingsService.settings,
       );
       final filter = _isHighContrastDarkPreset(activePreset)
           ? _darkHCMapFilter

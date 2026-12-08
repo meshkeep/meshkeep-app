@@ -2912,11 +2912,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen>
       actionsBuilder: () {
         final connector = context.read<MeshCoreConnector>();
         return [
-          ChatComposerAction(
-            id: 'gif',
-            icon: Icons.gif_box,
-            label: context.l10n.chat_sendGif,
-          ),
           if (showIpfsAction)
             ChatComposerAction(
               id: 'ipfs-image',
@@ -2953,8 +2948,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen>
       onAction: (action) {
         if (!mounted) return;
         switch (action) {
-          case 'gif':
-            showChatGifPicker(context, _textController);
           case 'ipfs-image':
             _sendImageViaIpfs();
           case 'meshcore-image':

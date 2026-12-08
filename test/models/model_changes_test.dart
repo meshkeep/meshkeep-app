@@ -453,11 +453,19 @@ void main() {
       expect(settings.evictDiscoveredContactsEnabled, isFalse);
     });
 
-    test('load link images defaults on and round-trips through JSON', () {
-      expect(AppSettings().loadLinkImages, isTrue);
-      expect(AppSettings.fromJson({}).loadLinkImages, isTrue);
-      final saved = AppSettings(loadLinkImages: false).toJson();
-      expect(AppSettings.fromJson(saved).loadLinkImages, isFalse);
+    test('load link images defaults off and round-trips through JSON', () {
+      expect(AppSettings().loadLinkImages, isFalse);
+      expect(AppSettings.fromJson({}).loadLinkImages, isFalse);
+      final saved = AppSettings(loadLinkImages: true).toJson();
+      expect(AppSettings.fromJson(saved).loadLinkImages, isTrue);
+    });
+
+    test('map tile key is empty without a build key or user key', () {
+      expect(AppSettings.mapTileBuildKey, isEmpty);
+      expect(AppSettings().effectiveMapTileApiKey, isEmpty);
+      expect(AppSettings().hasMapTileKey, isFalse);
+      expect(AppSettings(mapTileApiKey: '  ').hasMapTileKey, isFalse);
+      expect(AppSettings(mapTileApiKey: 'k').hasMapTileKey, isTrue);
     });
 
     test('online map links default on and round-trip through JSON', () {
