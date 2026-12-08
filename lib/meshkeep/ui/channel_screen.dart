@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../bridge/api/types.dart';
 import '../bridge/api/view.dart';
 import '../export/export_log.dart';
 import 'session.dart';

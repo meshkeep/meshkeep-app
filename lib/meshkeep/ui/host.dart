@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../connector/meshcore_connector.dart';
 import '../../connector/meshcore_protocol.dart';
+import '../../storage/region_store.dart';
 import '../engine/companion_link.dart';
 import '../engine/connector_link.dart';
 
