@@ -906,7 +906,7 @@ class AppSettingsScreen extends StatelessWidget {
 
   String _mapApiKeySummary(BuildContext context, AppSettings settings) {
     return context.l10n.appSettings_stadiaApiKeyConfigured(
-      _maskApiKey(settings.effectiveMapTileApiKey),
+      _maskApiKey(settings.mapTileApiKey?.trim() ?? ''),
     );
   }
 
@@ -946,7 +946,9 @@ class AppSettingsScreen extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final preset in MapRasterSourcePreset.values.where(
-                        (p) => !p.needsKey || settingsService.settings.hasMapTileKey,
+                        (p) =>
+                            !p.needsKey ||
+                            settingsService.settings.hasMapTileKey,
                       ))
                         Builder(
                           builder: (context) {
@@ -1047,9 +1049,7 @@ class AppSettingsScreen extends StatelessWidget {
       builder: (_) => _MapApiKeyDialog(
         settingsService: settingsService,
         currentApiKey: currentApiKey,
-        maskedApiKey: _maskApiKey(
-          currentApiKey,
-        ),
+        maskedApiKey: _maskApiKey(currentApiKey),
       ),
     );
   }
