@@ -19,7 +19,7 @@ abstract final class MkText {
   static const String messageHint = 'Message';
   static const String tooLong = 'Over 101 bytes. Shorten the text.';
   static const String outboxFull = 'Too many unsent messages. Wait, then send.';
-  static const String streamSpent = 'No more messages this session. Restart.';
+  static const String streamSpent = 'No more messages this session. Restart the app.';
   static const String catchUp = 'Catch up';
   static const String exportLog = 'Export log';
   static const String leave = 'Leave channel';

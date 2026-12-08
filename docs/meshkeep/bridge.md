@@ -12,7 +12,7 @@ The app calls the Meshkeep protocol core, written in Rust ([ADR 0015](https://gi
 
 ## Versions
 
-- meshkeep-core: commit `7c44f3cc4deeb045c1e3c196970c7260c6de8b3d` on main, with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases.
+- meshkeep-core: commit `50f479be5695b1ad775dd4c0302a555086f536c5` (head of meshkeep-core PR 33, to be moved to main once merged), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases.
 - flutter_rust_bridge 2.13.0: the same version in `rust/Cargo.toml`, `pubspec.yaml` (both packages) and `FRB_VERSION` in `meshkeep-ci.yml`.
 
 ## What it exposes
@@ -37,7 +37,7 @@ A thin mapping of meshkeep-core: invites and region names, channel keys, record 
 
 `ChannelStore` (`rust/src/api/store.rs`, over `rust/src/durable.rs`) keeps one channel's records and history in a directory, one per radio and channel. Dart cannot sync a directory, so this is done in Rust: a record is written to a temp file, synced, renamed, and the directory synced; a delete is followed by a directory sync; a directory created on the way is synced into its parent. On Apple platforms syncs use `F_FULLFSYNC`. Windows has no directory sync; NTFS journals renames. History is an append-only log of checked entries, each synced; it keeps the newest 1000 entries (`historyEntriesKept`), rewritten that way once the log holds 2000. On open, and before the next append after a failed one, the log is cut back durably to its last whole acknowledged entry, so nothing is ever appended after a torn one. The Rust tests stop a simulated filesystem at every step and check that every acknowledged write survives.
 
-`ConnectorCompanionLink` adapts `MeshCoreConnector` and `BridgeRecordStore` wraps `ChannelStore`. 
+`ConnectorCompanionLink` adapts `MeshCoreConnector` and `BridgeRecordStore` wraps `ChannelStore`.
 
 Tests: `test/meshkeep/engine_test.dart`, with a fake companion, a fake clock and the real core.
 
@@ -64,7 +64,7 @@ The web build compiles the generated web bindings but does not load the core yet
 `lib/meshkeep/ui/` is the field-test channel ([meshkeep-spec#99](https://github.com/meshkeep/meshkeep-spec/issues/99)). `MeshkeepSession` holds the one channel the app is in: it joins from an invite parsed by the core, refuses when `pickSlot` finds no free companion slot (nothing is sent), keeps the invite and the results log in the app support directory (`meshkeep/`), and starts the engine once the radio is ready. The slot is named `MK ` plus the event name, cut to 31 bytes, and cleared on leave. `MeshkeepHidden` keeps the slot out of the ordinary channel list.
 
 - Scope: the engine is given the companion's flood scope as the invite's region key: the app's default region if set, else the radio's default scope, else none. The invite's own region is not used in the field test.
-- Results log: `export/export_log.dart`. One CSV row per sent message, state change, received message, gap, gap filled, companion connect and disconnect, with a `# meshkeep-core <rev>` first line. No message text. "How received" is `live` when the message is at most 120 s old by its sender time, else `catch-up`; SNR and RSSI come from the last packet the radio reported hearing.
+- Results log: `export/export_log.dart`. One CSV row per sent message, state change, received message, gap, gap filled, companion connect and disconnect, with a `# meshkeep-core <rev>` first line. No message text. "How received" is the core's receive source for that message: `live` (the flood heard on air), `depot`, or `companion_queue` (channel data from the companion). SNR and RSSI are those of the exact packet and only for `live`.
 - Core version: `meshkeepCoreVersion` (`ui/core_version.dart`) is the pinned commit until meshkeep-core is tagged ([meshkeep-spec#108](https://github.com/meshkeep/meshkeep-spec/issues/108)); a test checks it against `rust/Cargo.toml`.
 - Upstream files touched: `lib/screens/channels_screen.dart` (entry tile and the filtered list) and `lib/screens/about_screen.dart` (version line).
 

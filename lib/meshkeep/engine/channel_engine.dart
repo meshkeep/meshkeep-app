@@ -73,17 +73,6 @@ bool _sameBytes(Uint8List a, Uint8List b) {
   return true;
 }
 
-/// Signal of the last packet the radio reported hearing.
-class RxInfo {
-  const RxInfo({required this.snr, required this.rssi});
-
-  /// dB.
-  final double snr;
-
-  /// dBm.
-  final int rssi;
-}
-
 /// Waits before retrying a failed history write; the last repeats.
 const List<int> historyRetryMs = [1000, 10000, 60000, 600000];
 
@@ -126,7 +115,6 @@ class MeshkeepChannelEngine {
   int _txOversize = 0;
   int _faults = 0;
   int? _connection;
-  RxInfo? _lastRx;
   final Map<MessageId, OutboxState> _lastStates = {};
   MemberEvent? _pendingEvent;
   int _historyFailures = 0;
@@ -139,9 +127,6 @@ class MeshkeepChannelEngine {
 
   /// The companion slot holding this channel, once set.
   int? get slot => _slot;
-
-  /// Signal of the last packet the radio reported hearing, if any.
-  RxInfo? get lastRx => _lastRx;
 
   /// Packets the core released that `CMD_SEND_RAW_PACKET` cannot carry.
   int get txOversize => _txOversize;
@@ -287,10 +272,18 @@ class MeshkeepChannelEngine {
     switch (f[0]) {
       case mkPushLogRxData:
         if (f.length > 3) {
-          _lastRx = RxInfo(snr: _signed(f[1]) / 4, rssi: _signed(f[2]));
           final raw = Uint8List.sublistView(f, 3);
+          // The signal reported with this frame goes in with this packet.
+          final snr = _signed(f[1]);
+          final rssi = _signed(f[2]);
           _input(
-            (m, mono, unix) => m.onRx(monoMs: mono, unixS: unix, raw: raw),
+            (m, mono, unix) => m.onRxWithMeta(
+              monoMs: mono,
+              unixS: unix,
+              raw: raw,
+              snrX4: snr,
+              rssi: rssi,
+            ),
           );
         }
       case mkRespChannelDataRecv:

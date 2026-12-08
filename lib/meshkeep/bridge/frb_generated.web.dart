@@ -173,6 +173,9 @@ abstract class MeshkeepCoreApiImplPlatform
   HistoryEntry dco_decode_box_autoadd_history_entry(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_i_8(dynamic raw);
+
+  @protected
   Invite dco_decode_box_autoadd_invite(dynamic raw);
 
   @protected
@@ -195,6 +198,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxState dco_decode_box_autoadd_outbox_state(dynamic raw);
+
+  @protected
+  ReceiveSource dco_decode_box_autoadd_receive_source(dynamic raw);
 
   @protected
   RecordContent dco_decode_box_autoadd_record_content(dynamic raw);
@@ -231,6 +237,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   int dco_decode_i_32(dynamic raw);
+
+  @protected
+  int dco_decode_i_8(dynamic raw);
 
   @protected
   Invite dco_decode_invite(dynamic raw);
@@ -296,6 +305,9 @@ abstract class MeshkeepCoreApiImplPlatform
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_i_8(dynamic raw);
+
+  @protected
   MemberEvent? dco_decode_opt_box_autoadd_member_event(dynamic raw);
 
   @protected
@@ -309,6 +321,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxState? dco_decode_opt_box_autoadd_outbox_state(dynamic raw);
+
+  @protected
+  ReceiveSource? dco_decode_opt_box_autoadd_receive_source(dynamic raw);
 
   @protected
   RecordContent? dco_decode_opt_box_autoadd_record_content(dynamic raw);
@@ -342,6 +357,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxStateKind dco_decode_outbox_state_kind(dynamic raw);
+
+  @protected
+  ReceiveSource dco_decode_receive_source(dynamic raw);
 
   @protected
   RecordContent dco_decode_record_content(dynamic raw);
@@ -514,6 +532,9 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  int sse_decode_box_autoadd_i_8(SseDeserializer deserializer);
+
+  @protected
   Invite sse_decode_box_autoadd_invite(SseDeserializer deserializer);
 
   @protected
@@ -540,6 +561,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxState sse_decode_box_autoadd_outbox_state(SseDeserializer deserializer);
+
+  @protected
+  ReceiveSource sse_decode_box_autoadd_receive_source(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RecordContent sse_decode_box_autoadd_record_content(
@@ -580,6 +606,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_8(SseDeserializer deserializer);
 
   @protected
   Invite sse_decode_invite(SseDeserializer deserializer);
@@ -651,6 +680,9 @@ abstract class MeshkeepCoreApiImplPlatform
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_i_8(SseDeserializer deserializer);
+
+  @protected
   MemberEvent? sse_decode_opt_box_autoadd_member_event(
     SseDeserializer deserializer,
   );
@@ -670,6 +702,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxState? sse_decode_opt_box_autoadd_outbox_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReceiveSource? sse_decode_opt_box_autoadd_receive_source(
     SseDeserializer deserializer,
   );
 
@@ -715,6 +752,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxStateKind sse_decode_outbox_state_kind(SseDeserializer deserializer);
+
+  @protected
+  ReceiveSource sse_decode_receive_source(SseDeserializer deserializer);
 
   @protected
   RecordContent sse_decode_record_content(SseDeserializer deserializer);
@@ -908,6 +948,9 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_i_8(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_invite(Invite self, SseSerializer serializer);
 
   @protected
@@ -949,6 +992,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_box_autoadd_outbox_state(
     OutboxState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_receive_source(
+    ReceiveSource self,
     SseSerializer serializer,
   );
 
@@ -1002,6 +1051,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_invite(Invite self, SseSerializer serializer);
@@ -1088,6 +1140,9 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_i_8(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_member_event(
     MemberEvent? self,
     SseSerializer serializer,
@@ -1114,6 +1169,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_opt_box_autoadd_outbox_state(
     OutboxState? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_receive_source(
+    ReceiveSource? self,
     SseSerializer serializer,
   );
 
@@ -1173,6 +1234,9 @@ abstract class MeshkeepCoreApiImplPlatform
     OutboxStateKind self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_receive_source(ReceiveSource self, SseSerializer serializer);
 
   @protected
   void sse_encode_record_content(RecordContent self, SseSerializer serializer);

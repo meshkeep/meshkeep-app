@@ -10,8 +10,8 @@ import 'rng.dart';
 import 'types.dart';
 import 'view.dart';
 
-// These functions are ignored because they are not marked as `pub`: `empty`, `event_to`, `key_from`, `key_to`, `now`, `output_to`, `refusal_to`, `sync_state`, `terms_from`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`
+// These functions are ignored because they are not marked as `pub`: `empty`, `event_to`, `key_from`, `key_to`, `now`, `output_to`, `refusal_to`, `source_to`, `sync_state`, `terms_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Member>>
 abstract class Member implements RustOpaqueInterface {
@@ -71,6 +71,16 @@ abstract class Member implements RustOpaqueInterface {
   /// Every raw packet the radio decoded (`PUSH_CODE_LOG_RX_DATA`). Never
   /// throws; true when it decoded as a raw packet.
   bool onRx({required int monoMs, int? unixS, required List<int> raw});
+
+  /// [`Member::on_rx`] with the SNR (quarter dB) and RSSI (dBm) the radio
+  /// reported for this exact packet. Pass both or neither.
+  bool onRxWithMeta({
+    required int monoMs,
+    int? unixS,
+    required List<int> raw,
+    required int snrX4,
+    required int rssi,
+  });
 
   /// The outbox state of one of this member's messages.
   OutboxState? outboxState({required MessageId message});
@@ -154,6 +164,13 @@ class MemberEvent {
   /// 4 bytes each.
   final List<Uint8List>? depots;
   final int? unix;
+  final ReceiveSource? source;
+
+  /// Quarter dB, of the exact packet.
+  final int? snrX4;
+
+  /// dBm, of the exact packet.
+  final int? rssi;
 
   const MemberEvent({
     required this.kind,
@@ -171,6 +188,9 @@ class MemberEvent {
     this.validUntil,
     this.depots,
     this.unix,
+    this.source,
+    this.snrX4,
+    this.rssi,
   });
 
   @override
@@ -189,7 +209,10 @@ class MemberEvent {
       inviteVersion.hashCode ^
       validUntil.hashCode ^
       const DeepCollectionEquality().hash(depots) ^
-      unix.hashCode;
+      unix.hashCode ^
+      source.hashCode ^
+      snrX4.hashCode ^
+      rssi.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -210,7 +233,10 @@ class MemberEvent {
           inviteVersion == other.inviteVersion &&
           validUntil == other.validUntil &&
           const DeepCollectionEquality().equals(depots, other.depots) &&
-          unix == other.unix;
+          unix == other.unix &&
+          source == other.source &&
+          snrX4 == other.snrX4 &&
+          rssi == other.rssi;
 }
 
 enum MemberEventKind {
@@ -231,7 +257,8 @@ enum MemberEventKind {
   /// Keep it for history and give it back with `replay_heard`.
   heard,
 
-  /// A new message from another member: `message`, `sender_ts`, `text`.
+  /// A new message from another member: `message`, `sender_ts`, `text`,
+  /// `source`, and for a live one `snr_x4` and `rssi` of that packet.
   message,
 
   /// `sequence` of `stream` is missing.
@@ -358,6 +385,19 @@ class MemberTx {
           runtimeType == other.runtimeType &&
           const DeepCollectionEquality().equals(raw, other.raw) &&
           handle == other.handle;
+}
+
+/// Where a message reached the member from.
+enum ReceiveSource {
+  /// The flood itself, heard on air by the radio.
+  live,
+
+  /// A depot gave it back.
+  depot,
+
+  /// The companion handed it over as channel data (also what its offline
+  /// queue holds for the time the app was away).
+  companionQueue,
 }
 
 /// A record's key: `class` and a 16-byte `id`. Store records under both.

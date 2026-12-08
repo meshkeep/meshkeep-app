@@ -17,9 +17,6 @@ abstract class ChannelRunner {
   /// The companion slot holding the channel, once set.
   int? get slot;
 
-  /// Signal of the last packet heard, if any.
-  RxInfo? get lastRx;
-
   Future<void> start();
 
   /// The channel in display order.
@@ -54,9 +51,6 @@ class EngineRunner implements ChannelRunner {
 
   @override
   int? get slot => engine.slot;
-
-  @override
-  RxInfo? get lastRx => engine.lastRx;
 
   @override
   Future<void> start() => engine.start();

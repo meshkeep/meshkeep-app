@@ -26,10 +26,6 @@ import 'strings.dart';
 /// The longest text the channel carries.
 const int maxTextBytes = 101;
 
-/// A message heard within this long of its sender time counts as received
-/// live; later, as catch-up.
-const int liveWindowS = 120;
-
 /// Builds the running channel for [terms]. Tests give a fake.
 typedef RunnerFactory =
     ChannelRunner Function({
@@ -160,6 +156,8 @@ class MeshkeepSession extends ChangeNotifier {
     MeshkeepHidden.hide(p.invite.secret);
     notifyListeners();
     await _maybeStart();
+    await _runner?.settled();
+    _checkSlot();
     return true;
   }
 
@@ -249,8 +247,22 @@ class MeshkeepSession extends ChangeNotifier {
     return line;
   }
 
+  /// Shows the no-slot line when the engine found no slot to use after the
+  /// join was accepted, and takes it away once one is found.
+  void _checkSlot() {
+    final r = _runner;
+    if (r == null) return;
+    if (r.state == ChannelEngineState.noSlot) {
+      if (_notice != noFreeSlotMessage) _setNotice(noFreeSlotMessage);
+    } else if (_notice == noFreeSlotMessage) {
+      _notice = null;
+      notifyListeners();
+    }
+  }
+
   void _hostChanged() {
     unawaited(_maybeStart());
+    _checkSlot();
     final r = _runner;
     final inv = _invite;
     if (r == null || inv == null) return;
@@ -288,6 +300,8 @@ class MeshkeepSession extends ChangeNotifier {
       _events = r.events.listen(_onEvent);
       _runner = r;
       await r.start();
+      await r.settled();
+      _checkSlot();
       _refresh();
       notifyListeners();
     } finally {
@@ -304,7 +318,6 @@ class MeshkeepSession extends ChangeNotifier {
   }
 
   void _onEvent(MemberEvent e) {
-    final r = _runner;
     switch (e.kind) {
       case MemberEventKind.queued:
         _row('sent', message: e.message, state: 'queued', depots: 0);
@@ -317,16 +330,19 @@ class MeshkeepSession extends ChangeNotifier {
           depots: s.storedDepots,
         );
       case MemberEventKind.message:
-        final ts = e.senderTs;
-        final now = clock.unixS;
-        final live = ts != null && now != null && now - ts <= liveWindowS;
-        final rx = live ? r?.lastRx : null;
+        // The source and the signal come from the core, for this message.
+        final live = e.source == ReceiveSource.live;
         _row(
           'received',
           message: e.message,
-          how: live ? 'live' : 'catch-up',
-          snr: rx?.snr,
-          rssi: rx?.rssi,
+          how: switch (e.source) {
+            ReceiveSource.live => 'live',
+            ReceiveSource.depot => 'depot',
+            ReceiveSource.companionQueue => 'companion_queue',
+            null => '',
+          },
+          snr: live && e.snrX4 != null ? e.snrX4! / 4 : null,
+          rssi: live ? e.rssi : null,
         );
       case MemberEventKind.gap:
         if (e.stream != null && e.sequence != null) {

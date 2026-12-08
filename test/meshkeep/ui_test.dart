@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/connector/meshcore_protocol.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/record.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
@@ -42,6 +44,12 @@ final Uint8List testOwnKey = Uint8List.fromList([
 
 /// A companion that records the real `CMD_SET_CHANNEL` frames.
 class FakeLink extends e.FakeCompanion {
+  /// When it returns a list, that is what the slots read as.
+  List<CompanionSlot>? Function()? slotsOverride;
+
+  @override
+  List<CompanionSlot> get slots => slotsOverride?.call() ?? super.slots;
+
   @override
   Future<void> setSlot(int index, String name, Uint8List secret) async {
     sent.add(buildSetChannelFrame(index, name, secret));
@@ -85,8 +93,13 @@ class MemSessionStore implements MeshkeepSessionStore {
   @override
   Future<String?> loadInvite() async => invite;
 
+  void Function()? onSaveInvite;
+
   @override
-  Future<void> saveInvite(String text) async => invite = text;
+  Future<void> saveInvite(String text) async {
+    invite = text;
+    onSaveInvite?.call();
+  }
 
   @override
   Future<void> clear() async {
@@ -121,9 +134,6 @@ class FakeRunner implements ChannelRunner {
 
   @override
   int? get slot => 1;
-
-  @override
-  RxInfo? get lastRx => null;
 
   @override
   Future<void> start() async {}
@@ -482,6 +492,7 @@ void main() {
           ),
           senderTs: e.wall0 - 600,
           text: 'Medic needed at the bridge',
+          source: ReceiveSource.depot,
         ),
       );
       r.link.disconnect();
@@ -518,7 +529,9 @@ void main() {
       expect(rows[1][2], 'a1b2c3d4-257-0');
       expect(rows[3][4], 'stored');
       expect(rows[3][5], '2');
-      expect(rows[4][6], 'catch-up');
+      expect(rows[4][6], 'depot');
+      expect(rows[4][7], isEmpty);
+      expect(rows[4][8], isEmpty);
       expect(f.content, isNot(contains('Casualty')));
       expect(f.content, isNot(contains('Medic')));
       expect(f.content, isNot(contains(hexOf(cases.secret))));
@@ -612,6 +625,112 @@ void main() {
       // Multi-byte characters are never split.
       final m = meshkeepSlotName('\u00e9' * 40);
       expect(m.codeUnits.length, 3 + 14);
+    });
+  });
+
+  group('received source, real engine', () {
+    /// A text from another member as the radio hears it: a flood.
+    Uint8List record(int sequence, String text, int sender) {
+      final keys = ChannelKeys.fromSecret(secret: cases.secret);
+      return keys.buildRecord(
+        header: RecordHeaderFields(
+          version: 1,
+          kind: 1,
+          attempt: 0,
+          senderPrefix: Uint8List.fromList([sender, 0x22, 0x33, 0x44]),
+          senderEpoch: 0x0102,
+          sequence: sequence,
+          timestamp: e.wall0,
+        ),
+        content: RecordContent.ofText(text: text),
+      );
+    }
+
+    Uint8List heard(int sequence, String text, {int sender = 0x11}) {
+      final keys = ChannelKeys.fromSecret(secret: cases.secret);
+      final rec = record(sequence, text, sender);
+      return Uint8List.fromList([0x19, 0x40, ...keys.seal(record: rec)]);
+    }
+
+    /// The companion's channel data frame for a text, from its queue.
+    List<int> queued(int slot, int sequence, String text) {
+      final rec = record(sequence, text, 0x11);
+      return [
+        mkRespChannelDataRecv, 24, 0, 0, slot, 2, //
+        mkChannelDataType & 0xff, mkChannelDataType >> 8, rec.length,
+        ...rec,
+      ];
+    }
+
+    Future<Rig> joined() async {
+      final r = Rig(real: true);
+      await r.up();
+      await r.session.join(cases.inviteText);
+      await r.session.settled();
+      return r;
+    }
+
+    List<List<String>> received(Rig r) => [
+      for (final l in r.session.logLines)
+        if (l.contains(',received,')) l.split(','),
+    ];
+
+    test('a flood heard on air is live with its own SNR and RSSI', () async {
+      final r = await joined();
+      // SNR byte 24 is 6.00 dB, RSSI byte 0xb0 is -80 dBm.
+      r.link.hear(heard(0, 'live one'));
+      await r.session.settled();
+      // A later, unrelated packet must not change the first row.
+      r.link.push([
+        mkPushLogRxData, 0xf0, 0xa0, //
+        ...heard(1, 'live two'),
+      ]);
+      await r.session.settled();
+      final rows = received(r);
+      expect(rows, hasLength(2));
+      expect(rows[0][6], 'live');
+      expect(rows[0][7], '6.00');
+      expect(rows[0][8], '-80');
+      expect(rows[1][6], 'live');
+      expect(rows[1][7], '-4.00');
+      expect(rows[1][8], '-96');
+    });
+
+    test('channel data from the companion is logged as that, no signal', () async {
+      final r = await joined();
+      r.link.hear(heard(0, 'heard on air first', sender: 0x55));
+      await r.session.settled();
+      r.link.push(queued(r.link.slotMap.entries.last.key, 0, 'queued'));
+      await r.session.settled();
+      final rows = received(r);
+      expect(rows, hasLength(2));
+      expect(rows[1][6], 'companion_queue');
+      expect(rows[1][7], isEmpty);
+      expect(rows[1][8], isEmpty);
+    });
+  });
+
+  group('no slot after join', () {
+    test('the engine finding none shows the line', () async {
+      final r = Rig(real: true);
+      await r.up();
+      // The join check sees a free slot 1; by the time the engine reads the
+      // slots every one is taken.
+      var full = false;
+      r.store.onSaveInvite = () => full = true;
+      r.link.slotsOverride = () => !full
+          ? null
+          : [
+              for (var i = 0; i < 8; i++)
+                CompanionSlot(
+                  index: i,
+                  name: 'Other $i',
+                  secret: Uint8List(16)..[0] = 100 + i,
+                ),
+            ];
+      expect(await r.session.join(cases.inviteText), isTrue);
+      expect(r.session.notice, noFreeSlotMessage);
+      expect(r.link.setChannelFrames, isEmpty);
     });
   });
 

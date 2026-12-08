@@ -46,8 +46,14 @@ class ConnectorMeshkeepHost implements MeshkeepHost {
   @override
   Uint8List? get scopeKey {
     final app = connector.defaultRegion;
-    if (app == kUnscopedRegion) return null;
-    if (app.isNotEmpty) return floodScopeKeyForRegion(app);
+    // "No region" forces unscoped only where the firmware can; elsewhere the
+    // radio's default applies to the companion's own floods too.
+    if (app == kUnscopedRegion && connector.supportsExplicitUnscopedFlood) {
+      return null;
+    }
+    if (app.isNotEmpty && app != kUnscopedRegion) {
+      return floodScopeKeyForRegion(app);
+    }
     return connector.defaultFloodScopeKey;
   }
 
