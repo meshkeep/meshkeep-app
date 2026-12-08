@@ -44,21 +44,31 @@ class ConnectorMeshkeepHost implements MeshkeepHost {
   String get deviceName => connector.selfName ?? '';
 
   @override
-  Uint8List? get scopeKey {
-    final app = connector.defaultRegion;
-    // "No region" forces unscoped only where the firmware can; elsewhere the
-    // radio's default applies to the companion's own floods too.
-    if (app == kUnscopedRegion && connector.supportsExplicitUnscopedFlood) {
-      return null;
-    }
-    if (app.isNotEmpty && app != kUnscopedRegion) {
-      return floodScopeKeyForRegion(app);
-    }
-    return connector.defaultFloodScopeKey;
-  }
+  Uint8List? get scopeKey => meshkeepScopeKey(
+    appRegion: connector.defaultRegion,
+    explicitUnscoped: connector.supportsExplicitUnscopedFlood,
+    radioDefaultKey: connector.defaultFloodScopeKey,
+  );
 
   @override
   Listenable get changes => connector;
 
   void dispose() => link.dispose();
+}
+
+/// The scope Meshkeep floods carry in the field test, as the companion
+/// scopes its own: the app's region if set, else the radio's default scope,
+/// else none. [appRegion] is '' for none or [kUnscopedRegion] for "no
+/// region", which forces unscoped only where [explicitUnscoped] (the
+/// firmware can); elsewhere the radio default applies.
+Uint8List? meshkeepScopeKey({
+  required String appRegion,
+  required bool explicitUnscoped,
+  required Uint8List? radioDefaultKey,
+}) {
+  if (appRegion == kUnscopedRegion && explicitUnscoped) return null;
+  if (appRegion.isNotEmpty && appRegion != kUnscopedRegion) {
+    return floodScopeKeyForRegion(appRegion);
+  }
+  return radioDefaultKey;
 }
