@@ -20,7 +20,7 @@ Contributor reference: every file that holds the name users see ("Meshkeep") or 
 | All | `lib/main.dart` (`MaterialApp` `title`) | Android recent apps, browser tab |
 | All | `lib/l10n/app_*.arb` (`appTitle`) | About page and other screens |
 | Store | `metadata/en-US/title.txt` | Store listing (fastlane metadata) |
-| Store | `metadata/en-US/images/featureGraphic.png` | Store banner with the logo and the name, made by hand |
+| Store | `metadata/en-US/images/featureGraphic.png` | Store banner with the logo and the name |
 
 On macOS, `PRODUCT_NAME` is the only source: `Info.plist` sets `CFBundleName` to `$(PRODUCT_NAME)`, and `macos/Runner/Base.lproj/MainMenu.xib` keeps Flutter's `APP_NAME` placeholder, which Flutter replaces at launch in the app menu items and the window title with `CFBundleDisplayName`, or `CFBundleName` when there is none. Keep `CFBundleDisplayName` out of `Info.plist`, or set it to `$(PRODUCT_NAME)` too. The `.app` file and its executable are both named `Meshkeep`. People who installed an older build by dragging `meshcore_open.app` into Applications keep that copy next to the new one until they delete it; settings and data stay, because they follow the bundle id.
 
@@ -54,7 +54,7 @@ These look like names but identify the app, its data or its files. Changing one 
 | Platform | Files | Made from |
 |---|---|---|
 | Android | `android/app/src/main/res/mipmap-*/ic_launcher.png` | `mesh-icon.png` |
-| Android | `android/app/src/main/res/drawable-*/ic_launcher_foreground.png`, background colour in `values/colors.xml` | `assets/icons/ic_foreground.png` (adaptive icon) |
+| Android | `android/app/src/main/res/drawable-*/ic_launcher_foreground.png`, background colour in `values/colors.xml` (`#36283D`) | `assets/icons/ic_adaptive_foreground.png` (adaptive icon: the mark on transparent, inside the safe zone) |
 | Android | `android/app/src/main/res/drawable/ic_stat_notification.xml` | Not generated: white on transparent vector |
 | iOS | `ios/Runner/Assets.xcassets/AppIcon.appiconset/` | `assets/icons/ic_foreground.png` |
 | macOS | `macos/Runner/Assets.xcassets/AppIcon.appiconset/` | `mesh-icon-macos.png` |
@@ -65,9 +65,9 @@ These look like names but identify the app, its data or its files. Changing one 
 | Web | `web/icons/Icon-maskable-192.png`, `web/icons/Icon-maskable-512.png` (also the Apple touch icon) | `assets/icons/ic_foreground.png` |
 | In app | `assets/images/mesh-icon.png` (About page, community QR code) | Copy of `mesh-icon.png` |
 | Store | `metadata/en-US/images/icon.png` (512 px) | `mesh-icon.png` |
-| Store | `metadata/en-US/images/featureGraphic.png` | Made by hand, see Shown name |
+| Store | `metadata/en-US/images/featureGraphic.png` | The Meshkeep wordmark on a light background, see Shown name |
 
-iOS fills transparent pixels in (`remove_alpha_ios`) and rounds the corners itself, so its icon uses the full-bleed `ic_foreground.png`. `mesh-icon.png` has a transparent margin and would show as a smaller logo on a square.
+iOS fills transparent pixels in (`remove_alpha_ios`) and rounds the corners itself, so its icon uses the full-bleed `ic_foreground.png`. `mesh-icon.png` is the same full-bleed Meshkeep mark (`docs/brand/logo.svg` in meshkeep-spec), peach on plum, so every platform shows the same square. The mark is the only artwork: render each size from that SVG with `rsvg-convert` at the exact pixel size.
 
 `mesh-icon-macos.png` is `assets/icons/ic_foreground.png` in Apple's macOS icon layout: a 1024 px canvas with an 824 px rounded square (corner radius 185.4 px, 100 px margin) and a shadow of black at 30%, 20 px blur, 10 px down. Recent macOS versions put an icon that does not fill this shape inside a grey rounded square.
 
