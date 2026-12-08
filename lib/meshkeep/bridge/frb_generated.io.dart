@@ -9,6 +9,8 @@ import 'api/keys.dart';
 import 'api/member.dart';
 import 'api/record.dart';
 import 'api/rng.dart';
+import 'api/store.dart';
+import 'api/testkit.dart';
 import 'api/types.dart';
 import 'api/view.dart';
 import 'dart:async';
@@ -31,6 +33,10 @@ abstract class MeshkeepCoreApiImplPlatform
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeysPtr;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ChannelStorePtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStorePtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_ChannelViewPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelViewPtr;
 
@@ -44,6 +50,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   ChannelKeys
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
+    dynamic raw,
+  );
+
+  @protected
+  ChannelStore
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     dynamic raw,
   );
 
@@ -62,6 +74,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   MkRng
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
+    dynamic raw,
+  );
+
+  @protected
+  ChannelStore
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     dynamic raw,
   );
 
@@ -90,6 +108,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ChannelStore
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    dynamic raw,
+  );
+
+  @protected
   ChannelView
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     dynamic raw,
@@ -107,6 +131,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   ChannelKeys
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
+    dynamic raw,
+  );
+
+  @protected
+  ChannelStore
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     dynamic raw,
   );
 
@@ -138,10 +168,22 @@ abstract class MeshkeepCoreApiImplPlatform
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  HistoryEntry dco_decode_box_autoadd_history_entry(dynamic raw);
+
+  @protected
   Invite dco_decode_box_autoadd_invite(dynamic raw);
 
   @protected
   InviteTerms dco_decode_box_autoadd_invite_terms(dynamic raw);
+
+  @protected
+  MemberEvent dco_decode_box_autoadd_member_event(dynamic raw);
+
+  @protected
+  MemberOutput dco_decode_box_autoadd_member_output(dynamic raw);
+
+  @protected
+  MemberTx dco_decode_box_autoadd_member_tx(dynamic raw);
 
   @protected
   MessageId dco_decode_box_autoadd_message_id(dynamic raw);
@@ -159,13 +201,16 @@ abstract class MeshkeepCoreApiImplPlatform
   RecordHeaderFields dco_decode_box_autoadd_record_header_fields(dynamic raw);
 
   @protected
+  RecordKey dco_decode_box_autoadd_record_key(dynamic raw);
+
+  @protected
   Refusal dco_decode_box_autoadd_refusal(dynamic raw);
 
   @protected
-  SenderStream dco_decode_box_autoadd_sender_stream(dynamic raw);
+  StreamKey dco_decode_box_autoadd_stream_key(dynamic raw);
 
   @protected
-  StreamKey dco_decode_box_autoadd_stream_key(dynamic raw);
+  SyncState dco_decode_box_autoadd_sync_state(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_16(dynamic raw);
@@ -177,7 +222,10 @@ abstract class MeshkeepCoreApiImplPlatform
   ContentKind dco_decode_content_kind(dynamic raw);
 
   @protected
-  DepotEpoch dco_decode_depot_epoch(dynamic raw);
+  HistoryEntry dco_decode_history_entry(dynamic raw);
+
+  @protected
+  HistoryKind dco_decode_history_kind(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -189,16 +237,10 @@ abstract class MeshkeepCoreApiImplPlatform
   InviteTerms dco_decode_invite_terms(dynamic raw);
 
   @protected
-  List<DepotEpoch> dco_decode_list_depot_epoch(dynamic raw);
+  List<HistoryEntry> dco_decode_list_history_entry(dynamic raw);
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
-
-  @protected
-  List<OutboxOutput> dco_decode_list_outbox_output(dynamic raw);
-
-  @protected
-  List<int> dco_decode_list_prim_u_16_loose(dynamic raw);
 
   @protected
   Uint16List dco_decode_list_prim_u_16_strict(dynamic raw);
@@ -210,10 +252,28 @@ abstract class MeshkeepCoreApiImplPlatform
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  List<SyncOutput> dco_decode_list_sync_output(dynamic raw);
+  List<StoredRecord> dco_decode_list_stored_record(dynamic raw);
 
   @protected
   List<ViewItem> dco_decode_list_view_item(dynamic raw);
+
+  @protected
+  MemberEvent dco_decode_member_event(dynamic raw);
+
+  @protected
+  MemberEventKind dco_decode_member_event_kind(dynamic raw);
+
+  @protected
+  MemberOutput dco_decode_member_output(dynamic raw);
+
+  @protected
+  MemberOutputKind dco_decode_member_output_kind(dynamic raw);
+
+  @protected
+  MemberStatus dco_decode_member_status(dynamic raw);
+
+  @protected
+  MemberTx dco_decode_member_tx(dynamic raw);
 
   @protected
   MessageId dco_decode_message_id(dynamic raw);
@@ -234,6 +294,15 @@ abstract class MeshkeepCoreApiImplPlatform
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  MemberEvent? dco_decode_opt_box_autoadd_member_event(dynamic raw);
+
+  @protected
+  MemberOutput? dco_decode_opt_box_autoadd_member_output(dynamic raw);
+
+  @protected
+  MemberTx? dco_decode_opt_box_autoadd_member_tx(dynamic raw);
+
+  @protected
   MessageId? dco_decode_opt_box_autoadd_message_id(dynamic raw);
 
   @protected
@@ -243,13 +312,16 @@ abstract class MeshkeepCoreApiImplPlatform
   RecordContent? dco_decode_opt_box_autoadd_record_content(dynamic raw);
 
   @protected
+  RecordKey? dco_decode_opt_box_autoadd_record_key(dynamic raw);
+
+  @protected
   Refusal? dco_decode_opt_box_autoadd_refusal(dynamic raw);
 
   @protected
-  SenderStream? dco_decode_opt_box_autoadd_sender_stream(dynamic raw);
+  StreamKey? dco_decode_opt_box_autoadd_stream_key(dynamic raw);
 
   @protected
-  StreamKey? dco_decode_opt_box_autoadd_stream_key(dynamic raw);
+  SyncState? dco_decode_opt_box_autoadd_sync_state(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
@@ -264,12 +336,6 @@ abstract class MeshkeepCoreApiImplPlatform
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  OutboxOutput dco_decode_outbox_output(dynamic raw);
-
-  @protected
-  OutboxOutputKind dco_decode_outbox_output_kind(dynamic raw);
-
-  @protected
   OutboxState dco_decode_outbox_state(dynamic raw);
 
   @protected
@@ -282,19 +348,16 @@ abstract class MeshkeepCoreApiImplPlatform
   RecordHeaderFields dco_decode_record_header_fields(dynamic raw);
 
   @protected
+  RecordKey dco_decode_record_key(dynamic raw);
+
+  @protected
   Refusal dco_decode_refusal(dynamic raw);
 
   @protected
-  SenderStream dco_decode_sender_stream(dynamic raw);
+  StoredRecord dco_decode_stored_record(dynamic raw);
 
   @protected
   StreamKey dco_decode_stream_key(dynamic raw);
-
-  @protected
-  SyncOutput dco_decode_sync_output(dynamic raw);
-
-  @protected
-  SyncOutputKind dco_decode_sync_output_kind(dynamic raw);
 
   @protected
   SyncState dco_decode_sync_state(dynamic raw);
@@ -330,6 +393,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ChannelStore
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChannelView
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     SseDeserializer deserializer,
@@ -344,6 +413,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   MkRng
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChannelStore
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     SseDeserializer deserializer,
   );
 
@@ -372,6 +447,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ChannelStore
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChannelView
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     SseDeserializer deserializer,
@@ -389,6 +470,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   ChannelKeys
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChannelStore
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     SseDeserializer deserializer,
   );
 
@@ -420,10 +507,26 @@ abstract class MeshkeepCoreApiImplPlatform
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  HistoryEntry sse_decode_box_autoadd_history_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Invite sse_decode_box_autoadd_invite(SseDeserializer deserializer);
 
   @protected
   InviteTerms sse_decode_box_autoadd_invite_terms(SseDeserializer deserializer);
+
+  @protected
+  MemberEvent sse_decode_box_autoadd_member_event(SseDeserializer deserializer);
+
+  @protected
+  MemberOutput sse_decode_box_autoadd_member_output(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberTx sse_decode_box_autoadd_member_tx(SseDeserializer deserializer);
 
   @protected
   MessageId sse_decode_box_autoadd_message_id(SseDeserializer deserializer);
@@ -447,15 +550,16 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RecordKey sse_decode_box_autoadd_record_key(SseDeserializer deserializer);
+
+  @protected
   Refusal sse_decode_box_autoadd_refusal(SseDeserializer deserializer);
 
   @protected
-  SenderStream sse_decode_box_autoadd_sender_stream(
-    SseDeserializer deserializer,
-  );
+  StreamKey sse_decode_box_autoadd_stream_key(SseDeserializer deserializer);
 
   @protected
-  StreamKey sse_decode_box_autoadd_stream_key(SseDeserializer deserializer);
+  SyncState sse_decode_box_autoadd_sync_state(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
@@ -467,7 +571,10 @@ abstract class MeshkeepCoreApiImplPlatform
   ContentKind sse_decode_content_kind(SseDeserializer deserializer);
 
   @protected
-  DepotEpoch sse_decode_depot_epoch(SseDeserializer deserializer);
+  HistoryEntry sse_decode_history_entry(SseDeserializer deserializer);
+
+  @protected
+  HistoryKind sse_decode_history_kind(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -479,20 +586,14 @@ abstract class MeshkeepCoreApiImplPlatform
   InviteTerms sse_decode_invite_terms(SseDeserializer deserializer);
 
   @protected
-  List<DepotEpoch> sse_decode_list_depot_epoch(SseDeserializer deserializer);
+  List<HistoryEntry> sse_decode_list_history_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<Uint8List> sse_decode_list_list_prim_u_8_strict(
     SseDeserializer deserializer,
   );
-
-  @protected
-  List<OutboxOutput> sse_decode_list_outbox_output(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<int> sse_decode_list_prim_u_16_loose(SseDeserializer deserializer);
 
   @protected
   Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer);
@@ -504,10 +605,30 @@ abstract class MeshkeepCoreApiImplPlatform
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
-  List<SyncOutput> sse_decode_list_sync_output(SseDeserializer deserializer);
+  List<StoredRecord> sse_decode_list_stored_record(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ViewItem> sse_decode_list_view_item(SseDeserializer deserializer);
+
+  @protected
+  MemberEvent sse_decode_member_event(SseDeserializer deserializer);
+
+  @protected
+  MemberEventKind sse_decode_member_event_kind(SseDeserializer deserializer);
+
+  @protected
+  MemberOutput sse_decode_member_output(SseDeserializer deserializer);
+
+  @protected
+  MemberOutputKind sse_decode_member_output_kind(SseDeserializer deserializer);
+
+  @protected
+  MemberStatus sse_decode_member_status(SseDeserializer deserializer);
+
+  @protected
+  MemberTx sse_decode_member_tx(SseDeserializer deserializer);
 
   @protected
   MessageId sse_decode_message_id(SseDeserializer deserializer);
@@ -528,6 +649,19 @@ abstract class MeshkeepCoreApiImplPlatform
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  MemberEvent? sse_decode_opt_box_autoadd_member_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberOutput? sse_decode_opt_box_autoadd_member_output(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemberTx? sse_decode_opt_box_autoadd_member_tx(SseDeserializer deserializer);
+
+  @protected
   MessageId? sse_decode_opt_box_autoadd_message_id(
     SseDeserializer deserializer,
   );
@@ -543,15 +677,20 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
-  Refusal? sse_decode_opt_box_autoadd_refusal(SseDeserializer deserializer);
-
-  @protected
-  SenderStream? sse_decode_opt_box_autoadd_sender_stream(
+  RecordKey? sse_decode_opt_box_autoadd_record_key(
     SseDeserializer deserializer,
   );
 
   @protected
+  Refusal? sse_decode_opt_box_autoadd_refusal(SseDeserializer deserializer);
+
+  @protected
   StreamKey? sse_decode_opt_box_autoadd_stream_key(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncState? sse_decode_opt_box_autoadd_sync_state(
     SseDeserializer deserializer,
   );
 
@@ -570,12 +709,6 @@ abstract class MeshkeepCoreApiImplPlatform
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
-  OutboxOutput sse_decode_outbox_output(SseDeserializer deserializer);
-
-  @protected
-  OutboxOutputKind sse_decode_outbox_output_kind(SseDeserializer deserializer);
-
-  @protected
   OutboxState sse_decode_outbox_state(SseDeserializer deserializer);
 
   @protected
@@ -590,19 +723,16 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RecordKey sse_decode_record_key(SseDeserializer deserializer);
+
+  @protected
   Refusal sse_decode_refusal(SseDeserializer deserializer);
 
   @protected
-  SenderStream sse_decode_sender_stream(SseDeserializer deserializer);
+  StoredRecord sse_decode_stored_record(SseDeserializer deserializer);
 
   @protected
   StreamKey sse_decode_stream_key(SseDeserializer deserializer);
-
-  @protected
-  SyncOutput sse_decode_sync_output(SseDeserializer deserializer);
-
-  @protected
-  SyncOutputKind sse_decode_sync_output_kind(SseDeserializer deserializer);
 
   @protected
   SyncState sse_decode_sync_state(SseDeserializer deserializer);
@@ -640,6 +770,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     ChannelView self,
     SseSerializer serializer,
@@ -656,6 +793,13 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
     MkRng self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
     SseSerializer serializer,
   );
 
@@ -689,6 +833,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     ChannelView self,
     SseSerializer serializer,
@@ -708,6 +859,13 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
     ChannelKeys self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
     SseSerializer serializer,
   );
 
@@ -742,11 +900,35 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_history_entry(
+    HistoryEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_invite(Invite self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_invite_terms(
     InviteTerms self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_member_event(
+    MemberEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_member_output(
+    MemberOutput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_member_tx(
+    MemberTx self,
     SseSerializer serializer,
   );
 
@@ -781,17 +963,23 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
-  void sse_encode_box_autoadd_refusal(Refusal self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_box_autoadd_sender_stream(
-    SenderStream self,
+  void sse_encode_box_autoadd_record_key(
+    RecordKey self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_box_autoadd_refusal(Refusal self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_stream_key(
     StreamKey self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sync_state(
+    SyncState self,
     SseSerializer serializer,
   );
 
@@ -805,7 +993,10 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_content_kind(ContentKind self, SseSerializer serializer);
 
   @protected
-  void sse_encode_depot_epoch(DepotEpoch self, SseSerializer serializer);
+  void sse_encode_history_entry(HistoryEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_history_kind(HistoryKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -817,26 +1008,14 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_invite_terms(InviteTerms self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_depot_epoch(
-    List<DepotEpoch> self,
+  void sse_encode_list_history_entry(
+    List<HistoryEntry> self,
     SseSerializer serializer,
   );
 
   @protected
   void sse_encode_list_list_prim_u_8_strict(
     List<Uint8List> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_outbox_output(
-    List<OutboxOutput> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_prim_u_16_loose(
-    List<int> self,
     SseSerializer serializer,
   );
 
@@ -856,13 +1035,37 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
-  void sse_encode_list_sync_output(
-    List<SyncOutput> self,
+  void sse_encode_list_stored_record(
+    List<StoredRecord> self,
     SseSerializer serializer,
   );
 
   @protected
   void sse_encode_list_view_item(List<ViewItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_member_event(MemberEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_member_event_kind(
+    MemberEventKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_output(MemberOutput self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_member_output_kind(
+    MemberOutputKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_member_status(MemberStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_member_tx(MemberTx self, SseSerializer serializer);
 
   @protected
   void sse_encode_message_id(MessageId self, SseSerializer serializer);
@@ -883,6 +1086,24 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_member_event(
+    MemberEvent? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_member_output(
+    MemberOutput? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_member_tx(
+    MemberTx? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_message_id(
     MessageId? self,
     SseSerializer serializer,
@@ -901,20 +1122,26 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_record_key(
+    RecordKey? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_refusal(
     Refusal? self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_sender_stream(
-    SenderStream? self,
+  void sse_encode_opt_box_autoadd_stream_key(
+    StreamKey? self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_stream_key(
-    StreamKey? self,
+  void sse_encode_opt_box_autoadd_sync_state(
+    SyncState? self,
     SseSerializer serializer,
   );
 
@@ -937,15 +1164,6 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
-  void sse_encode_outbox_output(OutboxOutput self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_outbox_output_kind(
-    OutboxOutputKind self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_outbox_state(OutboxState self, SseSerializer serializer);
 
   @protected
@@ -964,22 +1182,16 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_record_key(RecordKey self, SseSerializer serializer);
+
+  @protected
   void sse_encode_refusal(Refusal self, SseSerializer serializer);
 
   @protected
-  void sse_encode_sender_stream(SenderStream self, SseSerializer serializer);
+  void sse_encode_stored_record(StoredRecord self, SseSerializer serializer);
 
   @protected
   void sse_encode_stream_key(StreamKey self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_sync_output(SyncOutput self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_sync_output_kind(
-    SyncOutputKind self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_sync_state(SyncState self, SseSerializer serializer);
@@ -1055,6 +1267,40 @@ class MeshkeepCoreWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeysPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStorePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_meshcore_open_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStorePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStorePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_meshcore_open_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStorePtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

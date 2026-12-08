@@ -52,7 +52,7 @@ pub struct ViewItem {
     pub sequence: Option<u32>,
 }
 
-fn item_to(i: &CoreItem) -> ViewItem {
+pub(crate) fn item_to(i: &CoreItem) -> ViewItem {
     let mut out = ViewItem {
         kind: ViewItemKind::EarlierOnDepot,
         label: i.label().map(String::from),

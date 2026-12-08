@@ -533,7 +533,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "meshkeep-core"
 version = "0.0.0"
-source = "git+https://github.com/meshkeep/meshkeep-core?rev=fc8eb7a3681838875703a8e5b766a3d2c4080140#fc8eb7a3681838875703a8e5b766a3d2c4080140"
+source = "git+https://github.com/meshkeep/meshkeep-core?rev=7c44f3cc4deeb045c1e3c196970c7260c6de8b3d#7c44f3cc4deeb045c1e3c196970c7260c6de8b3d"
 dependencies = [
  "aes",
  "ctr",
@@ -552,6 +552,7 @@ version = "0.1.0"
 dependencies = [
  "flutter_rust_bridge",
  "heapless",
+ "libc",
  "meshkeep-core",
  "rand_chacha",
  "rand_core",

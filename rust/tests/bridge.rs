@@ -1,11 +1,16 @@
 //! The bridge API in Rust: the same calls the Dart test makes, with the same
-//! fixed values, plus a member's outbox run on a fake clock.
+//! fixed values, plus a member run on a fake clock.
 
 use meshkeep_bridge::api::invite::{build_invite, invite_terms, parse_invite, Invite};
 use meshkeep_bridge::api::keys::{channel_hash, ChannelKeys};
-use meshkeep_bridge::api::member::{Member, OutboxOutputKind};
+use std::collections::BTreeMap;
+
+use meshkeep_bridge::api::member::{
+    Member, MemberEvent, MemberEventKind, MemberOutputKind, RecordKey,
+};
 use meshkeep_bridge::api::record::{ContentKind, RecordContent, RecordHeaderFields};
 use meshkeep_bridge::api::rng::MkRng;
+use meshkeep_bridge::api::testkit::{testkit_announcement, testkit_echo, testkit_sync_record};
 use meshkeep_bridge::api::types::OutboxStateKind;
 use meshkeep_bridge::api::view::{ChannelView, ViewItemKind};
 
@@ -110,67 +115,151 @@ fn view_shows_an_opened_record() {
     assert_eq!(items[1].text.as_deref(), Some("hello"));
 }
 
+/// Drains a member's outputs, writing each record to `store` and answering
+/// it, and returns the events and the packets it then releases.
+fn drain(
+    m: &mut Member,
+    store: &mut BTreeMap<(u8, Vec<u8>), Vec<u8>>,
+    now: u64,
+    unix: Option<u32>,
+    sent: &mut Vec<Vec<u8>>,
+) -> Vec<MemberEvent> {
+    let mut events = Vec::new();
+    while let Some(o) = m.poll_output() {
+        match o.kind {
+            MemberOutputKind::Event => events.push(o.event.unwrap()),
+            MemberOutputKind::Persist => {
+                // Nothing goes on air while a write is unanswered.
+                assert!(m.poll_transmit(now, unix).is_none());
+                let key = o.key.unwrap();
+                let value = o.value.unwrap();
+                if value.is_empty() {
+                    store.remove(&(key.class, key.id));
+                } else {
+                    store.insert((key.class, key.id), value);
+                }
+                m.persist_done(now, unix, true);
+            }
+        }
+    }
+    while let Some(t) = m.poll_transmit(now, unix) {
+        sent.push(t.raw);
+    }
+    events
+}
+
+/// Channel packets flooded: `GRP_DATA` with route type 0 or 1.
+fn floods(sent: &[Vec<u8>]) -> usize {
+    sent.iter()
+        .filter(|r| (r[0] >> 2) & 0x0f == 0x06 && r[0] & 0x03 <= 1)
+        .count()
+}
+
 #[test]
-fn member_send_persists_before_transmit() {
-    let terms = invite_terms(invite()).unwrap();
+fn member_floods_once_then_echo_and_announcement_store_it() {
+    let depot = vec![0xd0, 0xd1, 0xd2, 0xd3];
+    let prefix = vec![0xa1, 0xb2, 0xc3, 0xd4];
+    let mut store = BTreeMap::new();
+    let sync = testkit_sync_record(SECRET.to_vec(), depot.clone(), 0x0101).unwrap();
+    let mut sync_id = depot.clone();
+    sync_id.resize(16, 0);
+    store.insert((3u8, sync_id), sync);
+
     let mut m = Member::new(
         SECRET.to_vec(),
-        vec![0xa1, 0xb2, 0xc3, 0xd4],
-        None,
-        vec![],
-        terms,
+        prefix.clone(),
+        invite_terms(invite()).unwrap(),
         MkRng::seeded(0x5eed_0001),
     )
     .unwrap();
-    assert_eq!(m.depots().len(), 2);
-    let now = 1_000;
-    let unix = Some(1_767_300_000);
-    let start = m.outbox_start(now, unix, m.confirmed_epochs()).unwrap();
-    assert!(start.is_empty());
-    let out = m.send(now, unix, "Runner 212 through".into());
-    let first_tx = out
-        .iter()
-        .position(|o| o.kind == OutboxOutputKind::Transmit);
-    let persist = out
-        .iter()
-        .position(|o| o.kind == OutboxOutputKind::Persist)
-        .expect("a new message is persisted");
-    let stream = out
-        .iter()
-        .position(|o| o.kind == OutboxOutputKind::PersistStream)
-        .expect("the stream is persisted");
-    if let Some(tx) = first_tx {
-        assert!(persist < tx && stream < tx);
+    for ((class, id), v) in &store {
+        m.restore(
+            RecordKey {
+                class: *class,
+                id: id.clone(),
+            },
+            v.clone(),
+        )
+        .unwrap();
     }
-    let id = out
-        .iter()
-        .find(|o| o.kind == OutboxOutputKind::State)
-        .and_then(|o| o.message.clone())
-        .expect("a state change");
-    assert_eq!(m.outbox_len(), 1);
-    let state = m.outbox_state(id.clone()).unwrap().unwrap();
-    assert_ne!(state.kind, OutboxStateKind::Retired);
+    let unix = Some(1_767_300_000);
+    m.start(1_000, unix).unwrap();
+    assert_eq!(m.epochs(depot.clone()).unwrap(), vec![0x0101]);
+    let mut sent = Vec::new();
+    drain(&mut m, &mut store, 1_000, unix, &mut sent);
+    assert!(sent.is_empty());
+    assert!(store.contains_key(&(1, vec![0; 16])), "stream persisted");
 
-    // The record restores into a fresh member.
-    let value = out[persist].value.clone().unwrap();
+    let id = m
+        .send(1_000, unix, "Runner 212 through".into())
+        .unwrap()
+        .unwrap();
+    let ev = drain(&mut m, &mut store, 1_000, unix, &mut sent);
+    assert!(ev.iter().any(|e| e.kind == MemberEventKind::Queued));
+    assert_eq!(sent.len(), 1, "one flood");
+    assert_eq!(floods(&sent), 1);
+    assert!(store.keys().any(|k| k.0 == 2), "message persisted");
+    let flood = sent[0].clone();
+
+    m.on_rx(2_000, unix, testkit_echo(flood.clone()).unwrap());
+    drain(&mut m, &mut store, 2_000, unix, &mut sent);
+    assert_eq!(
+        m.outbox_state(id.clone()).unwrap().unwrap().kind,
+        OutboxStateKind::Sent
+    );
+
+    let ann =
+        testkit_announcement(SECRET.to_vec(), depot.clone(), 0x0101, 1, 100, vec![flood]).unwrap();
+    m.on_rx(3_000, unix, ann);
+    drain(&mut m, &mut store, 3_000, unix, &mut sent);
+    let st = m.outbox_state(id.clone()).unwrap().unwrap();
+    assert_eq!(st.kind, OutboxStateKind::Stored);
+    assert_eq!(st.stored_depots, 1);
+    assert_eq!(floods(&sent), 1, "nothing flooded again");
+
+    // A restart from the records keeps the message.
     let mut m2 = Member::new(
         SECRET.to_vec(),
-        vec![0xa1, 0xb2, 0xc3, 0xd4],
-        Some(m.stream()),
-        vec![],
+        prefix,
         invite_terms(invite()).unwrap(),
         MkRng::seeded(0x5eed_0002),
     )
     .unwrap();
-    assert_eq!(m2.outbox_restore(value).unwrap(), id);
-
-    // Snapshots round-trip in the same boot.
-    let snap = m.outbox_snapshot();
-    m2.outbox_restore_snapshot(snap.clone()).unwrap();
-    assert_eq!(m2.outbox_snapshot(), snap);
-
-    // Deadlines come from the core; ticking at one is accepted.
-    if let Some(t) = m.next_deadline() {
-        let _ = m.outbox_tick(t, unix);
+    for ((class, id), v) in &store {
+        m2.restore(
+            RecordKey {
+                class: *class,
+                id: id.clone(),
+            },
+            v.clone(),
+        )
+        .unwrap();
     }
+    m2.start(500, unix).unwrap();
+    assert_eq!(
+        m2.outbox_state(id).unwrap().unwrap().kind,
+        OutboxStateKind::Stored
+    );
+}
+
+#[test]
+fn a_newer_record_refuses_start() {
+    let mut m = Member::new(
+        SECRET.to_vec(),
+        vec![0xa1, 0xb2, 0xc3, 0xd4],
+        invite_terms(invite()).unwrap(),
+        MkRng::seeded(1),
+    )
+    .unwrap();
+    let e = m
+        .restore(
+            RecordKey {
+                class: 1,
+                id: vec![0; 16],
+            },
+            vec![0xff, 0, 0, 0, 0, 0, 0],
+        )
+        .unwrap_err();
+    assert_eq!(e.code, "UnknownVersion");
+    assert_eq!(m.start(0, None).unwrap_err().code, "UnknownVersion");
 }

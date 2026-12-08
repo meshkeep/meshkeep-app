@@ -12,14 +12,34 @@ The app calls the Meshkeep protocol core, written in Rust ([ADR 0015](https://gi
 
 ## Versions
 
-- meshkeep-core: commit `fc8eb7a3681838875703a8e5b766a3d2c4080140` on main, with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases.
+- meshkeep-core: commit `7c44f3cc4deeb045c1e3c196970c7260c6de8b3d` on main, with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases.
 - flutter_rust_bridge 2.13.0: the same version in `rust/Cargo.toml`, `pubspec.yaml` (both packages) and `FRB_VERSION` in `meshkeep-ci.yml`.
 
 ## What it exposes
 
-A thin mapping of meshkeep-core: invites and region names, channel keys, record build, seal and open, the outbox and per-depot member sync (`Member`), the channel view (`ChannelView`), outbox records and snapshots and sync records for persistence. Every call is synchronous. Time is always an argument (`monoMs`, `unixS`); randomness comes from an `MkRng`, `MkRng.os()` in the app and `MkRng.seeded` in tests. Errors are thrown as `MkError` with the core's error name and a detail.
+A thin mapping of meshkeep-core: invites and region names, channel keys, record build, seal and open, the channel view (`ChannelView`), and the core's member facade (`Member`). Every call is synchronous. Time is always an argument (`monoMs`, `unixS`); randomness comes from an `MkRng`, `MkRng.os()` in the app and `MkRng.seeded` in tests. Errors are thrown as `MkError` with the core's error name and a detail.
 
-Nothing is routed between the core's machines in the bridge: until meshkeep-core has its `Node` facade and `meshkeep-api` crate, the caller passes an outbox `EpochConfirmed` to member sync, a sync `Deliver` to the view, and so on. When `meshkeep-api` lands, `rust/` depends on it instead and this surface follows the core interface.
+`Member` is the only surface for running a channel. It composes the outbox, member sync and the view, routes between them and owns durability ordering ([core interface, rules](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/core-interface.md#rules)): `pollTransmit` gives nothing while an output waits or a `Persist` is unanswered, a failed write is retried and then reported as a storage fault, and a record of a newer format makes `start` refuse. Records are keyed `RecordKey { class, id }`. Nothing is routed in the bridge.
+
+`testkit*` functions build what other stations send (a flood heard repeated, a depot announcement, a confirmed member sync record) for the app's tests. The app does not call them.
+
+## Channel engine
+
+`lib/meshkeep/engine/` runs one Meshkeep channel over a stock companion through the app's connection ([meshkeep-spec#84](https://github.com/meshkeep/meshkeep-spec/issues/84)):
+
+- `PUSH_CODE_LOG_RX_DATA` frames go to `Member.onRx`, and `RESP_CODE_CHANNEL_DATA_RECV` frames of Meshkeep's data type from the channel's slot to `onChannelRecord`. `PUSH_CODE_RAW_DATA` is not used: the same packet arrives whole in the receive log.
+- Each connect puts the channel secret in a companion slot with `CMD_SET_CHANNEL`: the slot already holding it, else the lowest slot that answered empty. A slot that did not answer the read may hold someone's channel and is never written; with no slot left the engine reports `noSlot` and its one-line message. `companionConnected` is called once per connection.
+- Outputs are handled in order. A `Heard`, `Queued` or `State` event is appended to the message history and made durable before it is passed on and before the next output is taken; a failed history write is retried (1 s, 10 s, 60 s, then every 10 minutes) and holds everything after it. Each record is written and acknowledged with `persistDone` only once durable. Then every packet `pollTransmit` releases goes out with `CMD_SEND_RAW_PACKET` while connected.
+- At start the engine restores the records, replays the history into the view (`replayHeard`, `replayOwn`, last known states), then starts the core.
+- `tick` runs at `nextDeadline` on an injected `EngineClock`. Sent comes only from the own flood heard repeated or a depot listing it.
+
+### Storage
+
+`ChannelStore` (`rust/src/api/store.rs`, over `rust/src/durable.rs`) keeps one channel's records and history in a directory, one per radio and channel. Dart cannot sync a directory, so this is done in Rust: a record is written to a temp file, synced, renamed, and the directory synced; a delete is followed by a directory sync; a directory created on the way is synced into its parent. On Apple platforms syncs use `F_FULLFSYNC`. Windows has no directory sync; NTFS journals renames. History is an append-only log of checked entries, each synced; it keeps the newest 1000 entries (`historyEntriesKept`), rewritten that way once the log holds 2000. On open, and before the next append after a failed one, the log is cut back durably to its last whole acknowledged entry, so nothing is ever appended after a torn one. The Rust tests stop a simulated filesystem at every step and check that every acknowledged write survives.
+
+`ConnectorCompanionLink` adapts `MeshCoreConnector` and `BridgeRecordStore` wraps `ChannelStore`. No upstream file is changed, and nothing in the app starts an engine yet: joining a channel and showing it is UI work.
+
+Tests: `test/meshkeep/engine_test.dart`, with a fake companion, a fake clock and the real core.
 
 ## Changing the Rust API
 
@@ -33,7 +53,7 @@ Commit the result. CI regenerates and fails if the committed code differs.
 
 ## Updating meshkeep-core
 
-Change `rev` in `rust/Cargo.toml` and the commit above, run `cargo update -p meshkeep-core` in `rust/`, then `cargo test` there. The vectors in `rust/tests/vectors` and `test/meshkeep/bridge_cases.dart` change only if the core's wire format does.
+Change `rev` in `rust/Cargo.toml` and the commit above, run `cargo update -p meshkeep-core` in `rust/`, then `cargo test` there. The vectors in `rust/tests/vectors` and `test/meshkeep/bridge_cases.dart` change only if the core's wire format does. Then regenerate the bindings.
 
 ## Web
 

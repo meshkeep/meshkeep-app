@@ -1,35 +1,62 @@
-//! A member's outbox and member sync for one channel.
+//! The member side of one channel: meshkeep-core's member facade.
 //!
-//! [`Member`] owns the pieces the core's state machines share: the path
-//! book, the member keys and the random source. Each method is one call into
-//! the outbox or one depot's member sync, with the outputs mapped to owned
-//! types. Nothing is routed between the machines here: the host passes an
-//! outbox `EpochConfirmed` to member sync, a sync `Deliver` to the view, and
-//! so on, until the core's `Node` facade does that itself.
+//! [`Member`] wraps `meshkeep_core::member::Member`, which composes the
+//! outbox, member sync per pinned depot and the channel view, routes between
+//! them and owns durability ordering. Nothing is routed or reordered here.
+//!
+//! Call pattern (meshkeep-spec `docs/core-interface.md`, "Call pattern"):
+//!
+//! 1. `Member(...)`, then `restore` once per stored record, then `start`.
+//! 2. Feed `on_rx`, `on_channel_record`, user actions and companion events.
+//! 3. Call `tick` when the monotonic time reaches `next_deadline`.
+//! 4. After each call drain `poll_output`, answering each `Persist` with
+//!    `persist_done` only once the record is durable, then take packets with
+//!    `poll_transmit` while the radio can send.
 //!
 //! Time is always an argument: `mono_ms` is monotonic milliseconds since
 //! this boot, `unix_s` the wall clock if known.
 
 use flutter_rust_bridge::frb;
 use meshkeep_core::keys::{ChannelSecret, MemberKeys};
-use meshkeep_core::outbox::{
-    InviteTerms as CoreTerms, Outbox, OutboxInput, OutboxOutput as CoreOut, OutboxTimers,
-    Refusal as CoreRefusal,
+use meshkeep_core::member::{
+    Member as CoreMember, MemberConfig, MemberEvent as CoreEvent, MemberOutput as CoreOutput,
+    MemberTerms, RecordKey as CoreKey,
 };
-use meshkeep_core::paths::PathBook;
-use meshkeep_core::raw::RawPacket;
-use meshkeep_core::sync::{
-    MemberSync, SyncInput, SyncOutput as CoreSyncOut, SyncState as CoreSyncState, SyncTimers,
-};
-use meshkeep_core::types::{DepotId, PacketHash, StoreEpoch};
+use meshkeep_core::outbox::Refusal as CoreRefusal;
+use meshkeep_core::sync::SyncState as CoreSyncState;
+use meshkeep_core::time::Now;
 
 use crate::api::error::MkError;
 use crate::api::rng::MkRng;
-use crate::api::types::{DepotEpoch, InviteTerms, MessageId, OutboxState, SenderStream, StreamKey};
+use crate::api::types::{InviteTerms, MessageId, OutboxState, StreamKey};
+use crate::api::view::{item_to, ViewItem};
 use crate::convert::{
-    depot_id, depot_ids, epoch_to, fixed, id_from, id_to, prefix, state_to, stream_from,
-    stream_key_from, stream_to,
+    depot_id, depot_ids, fixed, id_from, id_to, prefix_bytes, state_to, stream_key_from,
+    stream_key_to,
 };
+
+/// A record's key: `class` and a 16-byte `id`. Store records under both.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RecordKey {
+    /// 1 sender stream, 2 outbox message, 3 member sync with one depot.
+    pub class: u8,
+    /// 16 bytes.
+    pub id: Vec<u8>,
+}
+
+fn key_to(k: &CoreKey) -> RecordKey {
+    RecordKey {
+        class: k.class,
+        id: k.id.to_vec(),
+    }
+}
+
+fn key_from(k: &RecordKey) -> Result<CoreKey, MkError> {
+    Ok(CoreKey {
+        class: k.class,
+        id: fixed(&k.id, "record key id must be 16 bytes")?,
+    })
+}
 
 /// Why a send was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,186 +65,212 @@ pub enum Refusal {
     TooLong,
     /// The outbox is full.
     Full,
-    /// The sender stream has no sequence numbers left; make a new stream.
+    /// The sender stream has no sequence numbers left.
     StreamSpent,
 }
 
+fn refusal_to(r: CoreRefusal) -> Refusal {
+    match r {
+        CoreRefusal::TooLong => Refusal::TooLong,
+        CoreRefusal::Full => Refusal::Full,
+        CoreRefusal::StreamSpent => Refusal::StreamSpent,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutboxOutputKind {
-    /// Put `raw` on air. Meshkeep firmware answers `transmitted(handle)`.
-    Transmit,
-    /// `message` changed to `state`.
+pub enum MemberEventKind {
+    /// One of this member's messages was queued: `message`, `sender_ts`,
+    /// `text`.
+    Queued,
+    /// One of this member's messages changed: `message`, `state`.
     State,
+    /// A send was refused: `refusal`.
+    Refused,
     /// Show that `depot` is not storing.
     DepotNotStoring,
-    /// Store `value` for `message` durably before the transmits after it;
-    /// an empty value deletes the record.
-    Persist,
-    /// A send was refused for `refusal`.
-    Refused,
-    /// Store `stream` durably before the transmits after it.
-    PersistStream,
-    /// A new `epoch` of `depot` is confirmed, with `depot_time`: pass it to
-    /// that depot's member sync.
-    EpochConfirmed,
+    /// A channel packet heard for the first time: `payload`, `received`.
+    /// Keep it for history and give it back with `replay_heard`.
+    Heard,
+    /// A new message from another member: `message`, `sender_ts`, `text`.
+    Message,
+    /// `sequence` of `stream` is missing.
+    Gap,
+    /// An invite update arrived: `invite_version`, `valid_until`, `depots`.
+    InviteUpdate,
+    /// Up to date with `depot`, as of `unix` when the wall clock is known.
+    CheckedAt,
+    /// The fourth attempt at a record write failed.
+    StorageFault,
+    /// Every record write that faulted has since succeeded.
+    StorageRecovered,
 }
 
-/// What the outbox asks of its host, in order. Only the fields of `kind`
-/// are set.
+/// What the user interface is told. Only the fields of `kind` are set.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OutboxOutput {
-    pub kind: OutboxOutputKind,
-    pub handle: Option<u32>,
-    pub raw: Option<Vec<u8>>,
+pub struct MemberEvent {
+    pub kind: MemberEventKind,
     pub message: Option<MessageId>,
+    pub sender_ts: Option<u32>,
+    pub text: Option<String>,
     pub state: Option<OutboxState>,
-    pub depot: Option<Vec<u8>>,
-    pub value: Option<Vec<u8>>,
     pub refusal: Option<Refusal>,
-    pub stream: Option<SenderStream>,
-    pub epoch: Option<u16>,
-    pub depot_time: Option<u32>,
+    /// 4 bytes.
+    pub depot: Option<Vec<u8>>,
+    pub payload: Option<Vec<u8>>,
+    pub received: Option<u32>,
+    pub stream: Option<StreamKey>,
+    pub sequence: Option<u32>,
+    pub invite_version: Option<u16>,
+    pub valid_until: Option<u32>,
+    /// 4 bytes each.
+    pub depots: Option<Vec<Vec<u8>>>,
+    pub unix: Option<u32>,
 }
 
-impl OutboxOutput {
-    fn empty(kind: OutboxOutputKind) -> Self {
-        OutboxOutput {
+impl MemberEvent {
+    fn empty(kind: MemberEventKind) -> Self {
+        MemberEvent {
             kind,
-            handle: None,
-            raw: None,
             message: None,
+            sender_ts: None,
+            text: None,
             state: None,
-            depot: None,
-            value: None,
             refusal: None,
+            depot: None,
+            payload: None,
+            received: None,
             stream: None,
-            epoch: None,
-            depot_time: None,
+            sequence: None,
+            invite_version: None,
+            valid_until: None,
+            depots: None,
+            unix: None,
         }
     }
 }
 
-fn outbox_out(o: CoreOut) -> OutboxOutput {
-    use OutboxOutputKind as K;
-    match o {
-        CoreOut::Transmit { handle, raw } => OutboxOutput {
-            handle: Some(handle),
-            raw: Some(raw.to_vec()),
-            ..OutboxOutput::empty(K::Transmit)
+fn event_to(e: CoreEvent) -> MemberEvent {
+    use MemberEventKind as K;
+    match e {
+        CoreEvent::Queued {
+            message,
+            sender_ts,
+            text,
+        } => MemberEvent {
+            message: Some(id_to(&message)),
+            sender_ts: Some(sender_ts),
+            text: Some(text),
+            ..MemberEvent::empty(K::Queued)
         },
-        CoreOut::State { message, state } => OutboxOutput {
+        CoreEvent::State { message, state } => MemberEvent {
             message: Some(id_to(&message)),
             state: Some(state_to(state)),
-            ..OutboxOutput::empty(K::State)
+            ..MemberEvent::empty(K::State)
         },
-        CoreOut::DepotNotStoring { depot } => OutboxOutput {
+        CoreEvent::Refused { reason } => MemberEvent {
+            refusal: Some(refusal_to(reason)),
+            ..MemberEvent::empty(K::Refused)
+        },
+        CoreEvent::DepotNotStoring { depot } => MemberEvent {
             depot: Some(depot.0.to_vec()),
-            ..OutboxOutput::empty(K::DepotNotStoring)
+            ..MemberEvent::empty(K::DepotNotStoring)
         },
-        CoreOut::Persist { message, value } => OutboxOutput {
-            message: Some(id_to(&message)),
-            value: Some(value),
-            ..OutboxOutput::empty(K::Persist)
+        CoreEvent::Heard { payload, received } => MemberEvent {
+            payload: Some(payload.to_vec()),
+            received: Some(received),
+            ..MemberEvent::empty(K::Heard)
         },
-        CoreOut::Refused { reason } => OutboxOutput {
-            refusal: Some(match reason {
-                CoreRefusal::TooLong => Refusal::TooLong,
-                CoreRefusal::Full => Refusal::Full,
-                CoreRefusal::StreamSpent => Refusal::StreamSpent,
-            }),
-            ..OutboxOutput::empty(K::Refused)
+        CoreEvent::Message {
+            id,
+            sender_ts,
+            text,
+        } => MemberEvent {
+            message: Some(id_to(&id)),
+            sender_ts: Some(sender_ts),
+            text: Some(text),
+            ..MemberEvent::empty(K::Message)
         },
-        CoreOut::PersistStream { stream } => OutboxOutput {
-            stream: Some(stream_to(stream)),
-            ..OutboxOutput::empty(K::PersistStream)
+        CoreEvent::Gap { stream, sequence } => MemberEvent {
+            stream: Some(stream_key_to(stream)),
+            sequence: Some(sequence),
+            ..MemberEvent::empty(K::Gap)
         },
-        CoreOut::EpochConfirmed {
-            depot,
-            epoch,
-            depot_time,
-        } => OutboxOutput {
+        CoreEvent::InviteUpdate(u) => MemberEvent {
+            invite_version: Some(u.invite_version),
+            valid_until: Some(u.valid_until),
+            depots: Some(u.depots.iter().map(|d| d.0.to_vec()).collect()),
+            ..MemberEvent::empty(K::InviteUpdate)
+        },
+        CoreEvent::CheckedAt { depot, unix } => MemberEvent {
             depot: Some(depot.0.to_vec()),
-            epoch: Some(epoch.0),
-            depot_time: Some(depot_time),
-            ..OutboxOutput::empty(K::EpochConfirmed)
+            unix,
+            ..MemberEvent::empty(K::CheckedAt)
         },
+        CoreEvent::StorageFault => MemberEvent::empty(K::StorageFault),
+        CoreEvent::StorageRecovered => MemberEvent::empty(K::StorageRecovered),
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SyncOutputKind {
-    /// Put `raw` on air.
-    Transmit,
-    /// A channel packet `payload` recovered from a replay or push, checked.
-    /// Handle it as a received packet.
-    Deliver,
-    /// A new `epoch` is confirmed for the depot: tell the outbox.
-    EpochConfirmed,
-    /// Up to date with the depot as of `checked_at_ms`.
-    CheckedAt,
-    /// An accepted announcement and the `prefixes` it lists.
-    Announcement,
-    /// Store `value` durably for this depot, replacing the last.
+pub enum MemberOutputKind {
+    /// Store `value` under `key`; an empty value deletes the record. Answer
+    /// with `persist_done`.
     Persist,
+    /// Tell the user interface `event`.
+    Event,
 }
 
-/// What member sync asks of its host, in order. `depot` is always set;
-/// otherwise only the fields of `kind` are.
+/// What the host is asked to do, in order. Only the fields of `kind` are
+/// set.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SyncOutput {
-    pub kind: SyncOutputKind,
-    pub depot: Vec<u8>,
-    pub raw: Option<Vec<u8>>,
-    pub payload: Option<Vec<u8>>,
-    pub epoch: Option<u16>,
-    pub checked_at_ms: Option<u64>,
-    /// 4 bytes each.
-    pub prefixes: Option<Vec<Vec<u8>>>,
+pub struct MemberOutput {
+    pub kind: MemberOutputKind,
+    pub key: Option<RecordKey>,
     pub value: Option<Vec<u8>>,
+    pub event: Option<MemberEvent>,
 }
 
-fn sync_out(own: DepotId, o: CoreSyncOut) -> SyncOutput {
-    use SyncOutputKind as K;
-    let mut out = SyncOutput {
-        kind: K::Transmit,
-        depot: own.0.to_vec(),
-        raw: None,
-        payload: None,
-        epoch: None,
-        checked_at_ms: None,
-        prefixes: None,
-        value: None,
-    };
+fn output_to(o: CoreOutput) -> MemberOutput {
     match o {
-        CoreSyncOut::Transmit { raw } => out.raw = Some(raw.to_vec()),
-        CoreSyncOut::Deliver { payload } => {
-            out.kind = K::Deliver;
-            out.payload = Some(payload.to_vec());
-        }
-        CoreSyncOut::EpochConfirmed { depot, epoch } => {
-            out.kind = K::EpochConfirmed;
-            out.depot = depot.0.to_vec();
-            out.epoch = Some(epoch.0);
-        }
-        CoreSyncOut::CheckedAt { depot, now } => {
-            out.kind = K::CheckedAt;
-            out.depot = depot.0.to_vec();
-            out.checked_at_ms = Some(now);
-        }
-        CoreSyncOut::Announcement { depot, prefixes } => {
-            out.kind = K::Announcement;
-            out.depot = depot.0.to_vec();
-            out.prefixes = Some(prefixes.into_iter().map(prefix).collect());
-        }
-        CoreSyncOut::Persist { value } => {
-            out.kind = K::Persist;
-            out.value = Some(value);
-        }
+        CoreOutput::Persist { key, value } => MemberOutput {
+            kind: MemberOutputKind::Persist,
+            key: Some(key_to(&key)),
+            value: Some(value),
+            event: None,
+        },
+        CoreOutput::Event(e) => MemberOutput {
+            kind: MemberOutputKind::Event,
+            key: None,
+            value: None,
+            event: Some(event_to(e)),
+        },
     }
-    out
 }
 
-/// Member sync's state, as in the spec's table.
+/// A packet for the radio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberTx {
+    /// The raw packet, as `CMD_SEND_RAW_PACKET` takes it.
+    pub raw: Vec<u8>,
+    /// For outbox packets on Meshkeep firmware, answered by `transmitted`.
+    pub handle: Option<u32>,
+}
+
+/// Counters and flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemberStatus {
+    pub started: bool,
+    pub storage_fault: bool,
+    pub outputs_waiting: u32,
+    pub tx_waiting: u32,
+    /// Record writes not yet durable: queued, in flight or failed.
+    pub unsaved: u32,
+    pub outbox_messages: u32,
+    pub tx_dropped: u32,
+    pub events_dropped: u32,
+}
+
+/// Member sync's state with one depot, as in the spec's table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncState {
     Unknown,
@@ -241,205 +294,81 @@ fn sync_state(s: CoreSyncState) -> SyncState {
     }
 }
 
-fn wall(unix_s: Option<u32>) -> u32 {
-    unix_s.unwrap_or(0)
+fn now(mono_ms: u64, unix_s: Option<u32>) -> Now {
+    Now::new(mono_ms, unix_s)
 }
 
-fn region(terms: &InviteTerms) -> Result<Option<[u8; 16]>, MkError> {
-    terms
-        .region_key
-        .as_ref()
-        .map(|k| fixed(k, "region key must be 16 bytes"))
-        .transpose()
+pub(crate) fn terms_from(terms: &InviteTerms) -> Result<MemberTerms, MkError> {
+    Ok(MemberTerms {
+        depots: depot_ids(&terms.depots)?,
+        valid_from: terms.valid_from,
+        valid_until: terms.valid_until,
+        region: terms
+            .region_key
+            .as_ref()
+            .map(|k| fixed(k, "region key must be 16 bytes"))
+            .transpose()?,
+    })
 }
 
-/// One member's outbox and per-depot member sync for one channel.
+/// The member side of one channel.
 #[frb(opaque)]
 pub struct Member {
-    keys: MemberKeys,
-    paths: PathBook,
-    outbox: Outbox,
-    syncs: Vec<MemberSync>,
+    inner: CoreMember,
     rng: MkRng,
 }
 
 impl Member {
     /// A member of the channel with this 16-byte secret, sending as
-    /// `sender_prefix` (the first 4 bytes of its MeshCore public key).
-    ///
-    /// `stream` is the sender stream last persisted; with none a new one is
-    /// made with an epoch not in `avoid_epochs`. A member sync starts for
-    /// each depot in `terms`. `rng` is the random source for the life of
-    /// this member: `MkRng.os()` in the app, `MkRng.seeded` in tests. It
-    /// is consumed.
+    /// `sender_prefix` (the first 4 bytes of its MeshCore public key), under
+    /// `terms`. Not started: `restore` each stored record, then `start`.
+    /// `rng` is the random source for the life of this member: `MkRng.os()`
+    /// in the app, `MkRng.seeded` in tests. It is consumed.
     #[frb(sync)]
     pub fn new(
         secret: Vec<u8>,
         sender_prefix: Vec<u8>,
-        stream: Option<SenderStream>,
-        avoid_epochs: Vec<u16>,
         terms: InviteTerms,
         rng: MkRng,
     ) -> Result<Member, MkError> {
-        let mut rng = rng;
         let keys = MemberKeys::derive(&ChannelSecret(fixed(&secret, "secret must be 16 bytes")?));
         let prefix: [u8; 4] = fixed(&sender_prefix, "sender prefix must be 4 bytes")?;
-        let stream = match stream {
-            Some(s) => stream_from(s),
-            None => meshkeep_core::message::SenderStream::new(&mut rng, &avoid_epochs),
-        };
-        let depots = depot_ids(&terms.depots)?;
-        let core_terms = CoreTerms {
-            depots: &depots,
-            valid_from: terms.valid_from,
-            valid_until: terms.valid_until,
-            region: region(&terms)?,
-        };
-        let outbox = Outbox::new(
-            keys.clone(),
-            prefix,
-            stream,
-            core_terms,
-            OutboxTimers::default(),
-        );
-        let mut m = Member {
-            keys,
-            paths: PathBook::new(),
-            outbox,
-            syncs: Vec::new(),
+        let cfg = MemberConfig::new(keys, prefix, terms_from(&terms)?);
+        Ok(Member {
+            inner: CoreMember::new(cfg),
             rng,
-        };
-        for d in depots {
-            m.add_depot_id(d);
-        }
-        Ok(m)
+        })
     }
 
-    fn add_depot_id(&mut self, d: DepotId) {
-        if !self.syncs.iter().any(|s| s.depot() == d) {
-            self.syncs
-                .push(MemberSync::new(self.keys.clone(), d, SyncTimers::default()));
-        }
+    /// Gives back one stored record, before `start`. A record of a newer
+    /// format throws `UnknownVersion`: keep it, and `start` then refuses. A
+    /// damaged record throws and the member starts without it.
+    #[frb(sync)]
+    pub fn restore(&mut self, key: RecordKey, value: Vec<u8>) -> Result<(), MkError> {
+        Ok(self.inner.restore(&key_from(&key)?, &value)?)
     }
 
-    fn sync_index(&self, depot: &[u8]) -> Result<usize, MkError> {
-        let d = depot_id(depot)?;
-        self.syncs
-            .iter()
-            .position(|s| s.depot() == d)
-            .ok_or_else(|| MkError::argument("no member sync for that depot"))
+    /// Starts from the restored records and arms every timer. Throws
+    /// `UnknownVersion`, writing nothing, if a restored record was of a newer
+    /// format.
+    #[frb(sync)]
+    pub fn start(&mut self, mono_ms: u64, unix_s: Option<u32>) -> Result<(), MkError> {
+        Ok(self.inner.start(now(mono_ms, unix_s), &mut self.rng)?)
     }
 
-    fn outbox_input(
+    /// Queues a text. Returns its id, or none when refused (a `Refused`
+    /// event says why).
+    #[frb(sync)]
+    pub fn send(
         &mut self,
         mono_ms: u64,
         unix_s: Option<u32>,
-        input: OutboxInput,
-    ) -> Vec<OutboxOutput> {
-        self.outbox
-            .handle(mono_ms, wall(unix_s), input, &mut self.paths, &mut self.rng)
-            .into_iter()
-            .map(outbox_out)
-            .collect()
-    }
-
-    fn sync_input(
-        &mut self,
-        depot: &[u8],
-        mono_ms: u64,
-        input: SyncInput,
-    ) -> Result<Vec<SyncOutput>, MkError> {
-        let i = self.sync_index(depot)?;
-        let s = &mut self.syncs[i];
-        let own = s.depot();
-        Ok(s.handle(mono_ms, input, &mut self.paths, &mut self.rng)
-            .into_iter()
-            .map(|o| sync_out(own, o))
-            .collect())
-    }
-
-    // ---- outbox ----
-
-    /// Rebuilds a message from a record an outbox `Persist` carried. Call
-    /// for every stored record before `outbox_start`.
-    #[frb(sync)]
-    pub fn outbox_restore(&mut self, value: Vec<u8>) -> Result<MessageId, MkError> {
-        Ok(id_to(&self.outbox.restore(&value)?))
-    }
-
-    /// Arms the timers of restored messages. `epochs` are those member sync
-    /// has confirmed (see `confirmed_epochs`).
-    #[frb(sync)]
-    pub fn outbox_start(
-        &mut self,
-        mono_ms: u64,
-        unix_s: Option<u32>,
-        epochs: Vec<DepotEpoch>,
-    ) -> Result<Vec<OutboxOutput>, MkError> {
-        let mut e = Vec::with_capacity(epochs.len());
-        for x in &epochs {
-            e.push((depot_id(&x.depot)?, StoreEpoch(x.epoch)));
-        }
+        text: String,
+    ) -> Result<Option<MessageId>, MkError> {
         Ok(self
-            .outbox
-            .start(mono_ms, wall(unix_s), &e, &mut self.paths, &mut self.rng)
-            .into_iter()
-            .map(outbox_out)
-            .collect())
-    }
-
-    /// The user sends a text.
-    #[frb(sync)]
-    pub fn send(&mut self, mono_ms: u64, unix_s: Option<u32>, text: String) -> Vec<OutboxOutput> {
-        self.outbox_input(mono_ms, unix_s, OutboxInput::Send { text: &text })
-    }
-
-    /// Any raw packet the radio decoded. A packet that does not decode is
-    /// ignored and gives no outputs.
-    #[frb(sync)]
-    pub fn outbox_raw_heard(
-        &mut self,
-        mono_ms: u64,
-        unix_s: Option<u32>,
-        raw: Vec<u8>,
-    ) -> Vec<OutboxOutput> {
-        match RawPacket::decode(&raw) {
-            Ok(p) => self.outbox_input(mono_ms, unix_s, OutboxInput::RawHeard { raw: &p }),
-            Err(_) => Vec::new(),
-        }
-    }
-
-    /// Meshkeep firmware reports that a `Transmit` went on air.
-    #[frb(sync)]
-    pub fn transmitted(
-        &mut self,
-        mono_ms: u64,
-        unix_s: Option<u32>,
-        handle: u32,
-    ) -> Vec<OutboxOutput> {
-        self.outbox_input(mono_ms, unix_s, OutboxInput::Transmitted { handle })
-    }
-
-    /// The companion connected or rebooted.
-    #[frb(sync)]
-    pub fn outbox_companion_connected(
-        &mut self,
-        mono_ms: u64,
-        unix_s: Option<u32>,
-    ) -> Vec<OutboxOutput> {
-        self.outbox_input(mono_ms, unix_s, OutboxInput::CompanionConnected)
-    }
-
-    /// The user taps "Try again" on a held message.
-    #[frb(sync)]
-    pub fn retry(
-        &mut self,
-        mono_ms: u64,
-        unix_s: Option<u32>,
-        message: MessageId,
-    ) -> Result<Vec<OutboxOutput>, MkError> {
-        let message = id_from(&message)?;
-        Ok(self.outbox_input(mono_ms, unix_s, OutboxInput::UserRetry { message }))
+            .inner
+            .send(now(mono_ms, unix_s), &text, &mut self.rng)?
+            .map(|id| id_to(&id)))
     }
 
     /// The user discards a message that is not Stored.
@@ -449,265 +378,200 @@ impl Member {
         mono_ms: u64,
         unix_s: Option<u32>,
         message: MessageId,
-    ) -> Result<Vec<OutboxOutput>, MkError> {
-        let message = id_from(&message)?;
-        Ok(self.outbox_input(mono_ms, unix_s, OutboxInput::Discard { message }))
+    ) -> Result<(), MkError> {
+        let id = id_from(&message)?;
+        Ok(self
+            .inner
+            .discard(now(mono_ms, unix_s), id, &mut self.rng)?)
     }
 
-    /// A new invite version for the outbox. Member sync for added or removed
-    /// depots is the host's call: `add_depot`, `remove_depot`.
+    /// The user taps "Try again" on a held message.
+    #[frb(sync)]
+    pub fn retry(
+        &mut self,
+        mono_ms: u64,
+        unix_s: Option<u32>,
+        message: MessageId,
+    ) -> Result<(), MkError> {
+        let id = id_from(&message)?;
+        Ok(self.inner.retry(now(mono_ms, unix_s), id, &mut self.rng)?)
+    }
+
+    /// The user asks for older history from a depot.
+    #[frb(sync)]
+    pub fn fetch_older(
+        &mut self,
+        mono_ms: u64,
+        unix_s: Option<u32>,
+        depot: Vec<u8>,
+    ) -> Result<(), MkError> {
+        let d = depot_id(&depot)?;
+        Ok(self
+            .inner
+            .fetch_older(now(mono_ms, unix_s), d, &mut self.rng)?)
+    }
+
+    /// Every raw packet the radio decoded (`PUSH_CODE_LOG_RX_DATA`). Never
+    /// throws; true when it decoded as a raw packet.
+    #[frb(sync)]
+    pub fn on_rx(&mut self, mono_ms: u64, unix_s: Option<u32>, raw: Vec<u8>) -> bool {
+        self.inner.on_rx(now(mono_ms, unix_s), &raw, &mut self.rng)
+    }
+
+    /// A channel record a stock companion decrypted and queued
+    /// (`RESP_CODE_CHANNEL_DATA_RECV` data of this channel's data type).
+    #[frb(sync)]
+    pub fn on_channel_record(&mut self, mono_ms: u64, unix_s: Option<u32>, record: Vec<u8>) {
+        self.inner
+            .on_channel_record(now(mono_ms, unix_s), &record, &mut self.rng);
+    }
+
+    /// The companion connected or rebooted.
+    #[frb(sync)]
+    pub fn companion_connected(&mut self, mono_ms: u64, unix_s: Option<u32>) {
+        self.inner
+            .companion_connected(now(mono_ms, unix_s), &mut self.rng);
+    }
+
+    /// Meshkeep firmware reports an outbox packet sent. A stock companion
+    /// never does: the own flood heard repeated confirms it instead.
+    #[frb(sync)]
+    pub fn transmitted(&mut self, mono_ms: u64, unix_s: Option<u32>, handle: u32) {
+        self.inner
+            .transmitted(now(mono_ms, unix_s), handle, &mut self.rng);
+    }
+
+    /// A new invite version is held.
     #[frb(sync)]
     pub fn invite_changed(
         &mut self,
         mono_ms: u64,
         unix_s: Option<u32>,
         terms: InviteTerms,
-    ) -> Result<Vec<OutboxOutput>, MkError> {
-        let depots = depot_ids(&terms.depots)?;
-        let terms = CoreTerms {
-            depots: &depots,
-            valid_from: terms.valid_from,
-            valid_until: terms.valid_until,
-            region: region(&terms)?,
-        };
-        Ok(self.outbox_input(mono_ms, unix_s, OutboxInput::InviteChanged { terms }))
+    ) -> Result<(), MkError> {
+        let t = terms_from(&terms)?;
+        Ok(self
+            .inner
+            .invite_changed(now(mono_ms, unix_s), t, &mut self.rng)?)
     }
 
-    /// Member sync confirmed an epoch for a depot.
+    /// Runs every timer that is due, record retries included.
     #[frb(sync)]
-    pub fn outbox_epoch_confirmed(
-        &mut self,
-        mono_ms: u64,
-        unix_s: Option<u32>,
-        depot: Vec<u8>,
-        epoch: u16,
-    ) -> Result<Vec<OutboxOutput>, MkError> {
-        let depot = depot_id(&depot)?;
-        Ok(self.outbox_input(
-            mono_ms,
-            unix_s,
-            OutboxInput::EpochConfirmed {
-                depot,
-                epoch: StoreEpoch(epoch),
-            },
-        ))
+    pub fn tick(&mut self, mono_ms: u64, unix_s: Option<u32>) {
+        self.inner.tick(now(mono_ms, unix_s), &mut self.rng);
     }
 
-    /// Runs the outbox's due timers.
+    /// The earliest monotonic time a call is needed, if ever.
     #[frb(sync)]
-    pub fn outbox_tick(&mut self, mono_ms: u64, unix_s: Option<u32>) -> Vec<OutboxOutput> {
-        self.outbox_input(mono_ms, unix_s, OutboxInput::Tick)
+    pub fn next_deadline(&self) -> Option<u64> {
+        self.inner.next_deadline()
     }
 
-    /// When the outbox next needs a call, if ever.
+    /// The next output, in order. After a `Persist` nothing more comes until
+    /// `persist_done`.
     #[frb(sync)]
-    pub fn outbox_next_deadline(&self) -> Option<u64> {
-        self.outbox.next_deadline()
+    pub fn poll_output(&mut self) -> Option<MemberOutput> {
+        self.inner.poll_output().map(output_to)
     }
 
-    /// The state of a message the outbox holds.
+    /// Answers the last `Persist`: `ok` only once the record is durable.
+    #[frb(sync)]
+    pub fn persist_done(&mut self, mono_ms: u64, unix_s: Option<u32>, ok: bool) {
+        self.inner.persist_done(now(mono_ms, unix_s), ok);
+    }
+
+    /// The next packet for the radio, if one may go now.
+    #[frb(sync)]
+    pub fn poll_transmit(&mut self, mono_ms: u64, unix_s: Option<u32>) -> Option<MemberTx> {
+        self.inner
+            .poll_transmit(now(mono_ms, unix_s))
+            .map(|t| MemberTx {
+                raw: t.raw.to_vec(),
+                handle: t.handle,
+            })
+    }
+
+    #[frb(sync)]
+    pub fn status(&self) -> MemberStatus {
+        let s = self.inner.status();
+        MemberStatus {
+            started: s.started,
+            storage_fault: s.storage_fault,
+            outputs_waiting: s.outputs_waiting,
+            tx_waiting: s.tx_waiting,
+            unsaved: s.unsaved,
+            outbox_messages: s.outbox_messages,
+            tx_dropped: s.tx_dropped,
+            events_dropped: s.events_dropped,
+        }
+    }
+
+    /// The channel in display order.
+    #[frb(sync)]
+    pub fn view_items(&self) -> Vec<ViewItem> {
+        self.inner.view().items().iter().map(item_to).collect()
+    }
+
+    /// Marks gaps of `stream` at or below `through` as expired.
+    #[frb(sync)]
+    pub fn mark_expired(&mut self, stream: StreamKey, through: u32) -> Result<(), MkError> {
+        self.inner.mark_expired(stream_key_from(&stream)?, through);
+        Ok(())
+    }
+
+    /// The outbox state of one of this member's messages.
     #[frb(sync)]
     pub fn outbox_state(&self, message: MessageId) -> Result<Option<OutboxState>, MkError> {
-        Ok(self.outbox.state(&id_from(&message)?).map(state_to))
+        Ok(self.inner.outbox_state(&id_from(&message)?).map(state_to))
     }
 
-    /// Messages held.
-    #[frb(sync)]
-    pub fn outbox_len(&self) -> u32 {
-        self.outbox.len() as u32
-    }
-
-    /// The sender stream, for the host to persist.
-    #[frb(sync)]
-    pub fn stream(&self) -> SenderStream {
-        stream_to(self.outbox.stream())
-    }
-
-    /// The outbox's whole in-memory state, timers included. Restore with
-    /// `outbox_restore_snapshot` in the same boot.
-    #[frb(sync)]
-    pub fn outbox_snapshot(&self) -> Vec<u8> {
-        self.outbox.snapshot()
-    }
-
-    /// Replaces the outbox with one rebuilt from `outbox_snapshot`.
-    #[frb(sync)]
-    pub fn outbox_restore_snapshot(&mut self, snapshot: Vec<u8>) -> Result<(), MkError> {
-        self.outbox = Outbox::from_snapshot(self.keys.clone(), OutboxTimers::default(), &snapshot)?;
-        Ok(())
-    }
-
-    // ---- member sync ----
-
-    /// Starts member sync with a depot, if not already running.
-    #[frb(sync)]
-    pub fn add_depot(&mut self, depot: Vec<u8>) -> Result<(), MkError> {
-        let d = depot_id(&depot)?;
-        self.add_depot_id(d);
-        Ok(())
-    }
-
-    /// Stops member sync with a depot.
-    #[frb(sync)]
-    pub fn remove_depot(&mut self, depot: Vec<u8>) -> Result<(), MkError> {
-        let d = depot_id(&depot)?;
-        self.syncs.retain(|s| s.depot() != d);
-        Ok(())
-    }
-
-    /// Depots with member sync running, 4 bytes each.
+    /// Pinned depots, in invite order, 4 bytes each.
     #[frb(sync)]
     pub fn depots(&self) -> Vec<Vec<u8>> {
-        self.syncs.iter().map(|s| s.depot().0.to_vec()).collect()
-    }
-
-    /// Restarts a depot's member sync from the record its last `Persist`
-    /// carried.
-    #[frb(sync)]
-    pub fn sync_restore(&mut self, depot: Vec<u8>, record: Vec<u8>) -> Result<(), MkError> {
-        let d = depot_id(&depot)?;
-        let s = MemberSync::restore(self.keys.clone(), d, SyncTimers::default(), &record)?;
-        match self.syncs.iter().position(|x| x.depot() == d) {
-            Some(i) => self.syncs[i] = s,
-            None => self.syncs.push(s),
-        }
-        Ok(())
-    }
-
-    /// The record for a depot's member sync.
-    #[frb(sync)]
-    pub fn sync_record(&self, depot: Vec<u8>) -> Result<Vec<u8>, MkError> {
-        Ok(self.syncs[self.sync_index(&depot)?].record())
-    }
-
-    /// Epochs member sync has confirmed, per depot, oldest first: what
-    /// `outbox_start` takes.
-    #[frb(sync)]
-    pub fn confirmed_epochs(&self) -> Vec<DepotEpoch> {
-        let mut out = Vec::new();
-        for s in &self.syncs {
-            for e in s.epochs() {
-                out.push(epoch_to(s.depot(), *e));
-            }
-        }
-        out
+        self.inner.depots().iter().map(|d| d.0.to_vec()).collect()
     }
 
     #[frb(sync)]
-    pub fn sync_state(&self, depot: Vec<u8>) -> Result<SyncState, MkError> {
-        Ok(sync_state(self.syncs[self.sync_index(&depot)?].state()))
+    pub fn sync_state(&self, depot: Vec<u8>) -> Result<Option<SyncState>, MkError> {
+        Ok(self.inner.sync_state(depot_id(&depot)?).map(sync_state))
     }
 
-    /// Prefixes still lacking from a depot, 4 bytes each.
+    /// Epochs confirmed for a depot, current last.
     #[frb(sync)]
-    pub fn sync_lacking(&self, depot: Vec<u8>) -> Result<Vec<Vec<u8>>, MkError> {
-        Ok(self.syncs[self.sync_index(&depot)?]
-            .lacking()
-            .map(prefix)
+    pub fn epochs(&self, depot: Vec<u8>) -> Result<Vec<u16>, MkError> {
+        Ok(self
+            .inner
+            .epochs(depot_id(&depot)?)
+            .iter()
+            .map(|e| e.0)
             .collect())
     }
 
-    /// Any raw packet the radio decoded, for one depot's member sync. A
-    /// packet that does not decode is ignored.
+    /// This member's sender prefix, 4 bytes.
     #[frb(sync)]
-    pub fn sync_raw_heard(
+    pub fn own_prefix(&self) -> Vec<u8> {
+        prefix_bytes(self.inner.own_prefix())
+    }
+
+    /// Gives back a channel packet kept from a `Heard` event. Fills the view
+    /// only.
+    #[frb(sync)]
+    pub fn replay_heard(&mut self, payload: Vec<u8>, received: u32) {
+        self.inner.replay_heard(&payload, received);
+    }
+
+    /// Gives back one of this member's messages kept from a `Queued` event.
+    /// Fills the view only.
+    #[frb(sync)]
+    pub fn replay_own(
         &mut self,
-        depot: Vec<u8>,
-        mono_ms: u64,
-        raw: Vec<u8>,
-    ) -> Result<Vec<SyncOutput>, MkError> {
-        match RawPacket::decode(&raw) {
-            Ok(p) => self.sync_input(&depot, mono_ms, SyncInput::RawHeard { raw: &p }),
-            Err(_) => {
-                self.sync_index(&depot)?;
-                Ok(Vec::new())
-            }
-        }
-    }
-
-    /// The companion connected or rebooted.
-    #[frb(sync)]
-    pub fn sync_companion_connected(
-        &mut self,
-        depot: Vec<u8>,
-        mono_ms: u64,
-    ) -> Result<Vec<SyncOutput>, MkError> {
-        self.sync_input(&depot, mono_ms, SyncInput::CompanionConnected)
-    }
-
-    /// The member holds the packet with this 8-byte content hash.
-    #[frb(sync)]
-    pub fn sync_packet_held(
-        &mut self,
-        depot: Vec<u8>,
-        mono_ms: u64,
-        hash: Vec<u8>,
-    ) -> Result<Vec<SyncOutput>, MkError> {
-        let hash = PacketHash(fixed(&hash, "content hash must be 8 bytes")?);
-        self.sync_input(&depot, mono_ms, SyncInput::PacketHeld { hash })
-    }
-
-    /// A sequence gap within 32 in a stream.
-    #[frb(sync)]
-    pub fn sync_sequence_gap(
-        &mut self,
-        depot: Vec<u8>,
-        mono_ms: u64,
-        stream: StreamKey,
-    ) -> Result<Vec<SyncOutput>, MkError> {
-        let stream = stream_key_from(&stream)?;
-        self.sync_input(&depot, mono_ms, SyncInput::SequenceGap { stream })
-    }
-
-    /// The user asks for older history from this depot.
-    #[frb(sync)]
-    pub fn sync_fetch_older(
-        &mut self,
-        depot: Vec<u8>,
-        mono_ms: u64,
-    ) -> Result<Vec<SyncOutput>, MkError> {
-        let d = depot_id(&depot)?;
-        self.sync_input(&depot, mono_ms, SyncInput::FetchOlder { depot: d })
-    }
-
-    /// The outbox confirmed an epoch of this depot, with its depot time.
-    #[frb(sync)]
-    pub fn sync_epoch_confirmed(
-        &mut self,
-        depot: Vec<u8>,
-        mono_ms: u64,
-        epoch: u16,
-        depot_time: u32,
-    ) -> Result<Vec<SyncOutput>, MkError> {
-        self.sync_input(
-            &depot,
-            mono_ms,
-            SyncInput::EpochConfirmed {
-                epoch: StoreEpoch(epoch),
-                depot_time,
-            },
-        )
-    }
-
-    /// Runs a depot's due timers.
-    #[frb(sync)]
-    pub fn sync_tick(&mut self, depot: Vec<u8>, mono_ms: u64) -> Result<Vec<SyncOutput>, MkError> {
-        self.sync_input(&depot, mono_ms, SyncInput::Tick)
-    }
-
-    /// When a depot's member sync next needs a call, if ever.
-    #[frb(sync)]
-    pub fn sync_next_deadline(&self, depot: Vec<u8>) -> Result<Option<u64>, MkError> {
-        Ok(self.syncs[self.sync_index(&depot)?].next_deadline())
-    }
-
-    /// The earliest deadline of the outbox and every member sync.
-    #[frb(sync)]
-    pub fn next_deadline(&self) -> Option<u64> {
-        self.syncs
-            .iter()
-            .filter_map(|s| s.next_deadline())
-            .chain(self.outbox.next_deadline())
-            .min()
+        message: MessageId,
+        sender_ts: u32,
+        text: String,
+        received: u32,
+    ) -> Result<(), MkError> {
+        self.inner
+            .replay_own(&id_from(&message)?, sender_ts, &text, received);
+        Ok(())
     }
 }

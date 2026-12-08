@@ -6,5 +6,7 @@ pub mod keys;
 pub mod member;
 pub mod record;
 pub mod rng;
+pub mod store;
+pub mod testkit;
 pub mod types;
 pub mod view;

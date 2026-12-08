@@ -6,28 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
-
-/// A depot's store epoch, as confirmed by member sync.
-class DepotEpoch {
-  /// 4 bytes.
-  final Uint8List depot;
-  final int epoch;
-
-  const DepotEpoch({required this.depot, required this.epoch});
-
-  @override
-  int get hashCode =>
-      const DeepCollectionEquality().hash(depot) ^ epoch.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is DepotEpoch &&
-          runtimeType == other.runtimeType &&
-          const DeepCollectionEquality().equals(depot, other.depot) &&
-          epoch == other.epoch;
-}
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// What the outbox takes from the invite.
 class InviteTerms {
@@ -140,26 +119,6 @@ enum OutboxStateKind {
   stored,
   retired,
   discarded,
-}
-
-/// A sender's counter for one channel. Persist it whenever the outbox
-/// reports `PersistStream`.
-class SenderStream {
-  final int epoch;
-  final int nextSequence;
-
-  const SenderStream({required this.epoch, required this.nextSequence});
-
-  @override
-  int get hashCode => epoch.hashCode ^ nextSequence.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SenderStream &&
-          runtimeType == other.runtimeType &&
-          epoch == other.epoch &&
-          nextSequence == other.nextSequence;
 }
 
 /// A stream: sender prefix (4 bytes) and sender epoch.

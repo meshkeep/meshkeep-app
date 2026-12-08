@@ -8,4 +8,5 @@
 
 pub mod api;
 mod convert;
+mod durable;
 mod frb_generated;

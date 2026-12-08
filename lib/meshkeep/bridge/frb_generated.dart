@@ -9,6 +9,8 @@ import 'api/keys.dart';
 import 'api/member.dart';
 import 'api/record.dart';
 import 'api/rng.dart';
+import 'api/store.dart';
+import 'api/testkit.dart';
 import 'api/types.dart';
 import 'api/view.dart';
 import 'dart:async';
@@ -73,7 +75,7 @@ class MeshkeepCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1022699203;
+  int get rustContentHash => 1756142545;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -118,6 +120,27 @@ abstract class MeshkeepCoreApi extends BaseApi {
   Uint8List crateApiKeysChannelKeysUnseal({
     required ChannelKeys that,
     required List<int> payload,
+  });
+
+  Future<void> crateApiStoreChannelStoreAppendHistory({
+    required ChannelStore that,
+    required HistoryEntry entry,
+  });
+
+  Future<List<HistoryEntry>> crateApiStoreChannelStoreLoadHistory({
+    required ChannelStore that,
+  });
+
+  Future<List<StoredRecord>> crateApiStoreChannelStoreLoadRecords({
+    required ChannelStore that,
+  });
+
+  Future<ChannelStore> crateApiStoreChannelStoreOpen({required String path});
+
+  Future<void> crateApiStoreChannelStoreWriteRecord({
+    required ChannelStore that,
+    required RecordKey key,
+    required List<int> value,
   });
 
   void crateApiViewChannelViewInsertDecoded({
@@ -165,82 +188,67 @@ abstract class MeshkeepCoreApi extends BaseApi {
 
   ChannelView crateApiViewChannelViewWithLimit({required int limit});
 
-  void crateApiMemberMemberAddDepot({
+  void crateApiMemberMemberCompanionConnected({
     required Member that,
-    required List<int> depot,
+    required int monoMs,
+    int? unixS,
   });
-
-  List<DepotEpoch> crateApiMemberMemberConfirmedEpochs({required Member that});
 
   List<Uint8List> crateApiMemberMemberDepots({required Member that});
 
-  List<OutboxOutput> crateApiMemberMemberDiscard({
+  void crateApiMemberMemberDiscard({
     required Member that,
     required int monoMs,
     int? unixS,
     required MessageId message,
   });
 
-  List<OutboxOutput> crateApiMemberMemberInviteChanged({
+  Uint16List crateApiMemberMemberEpochs({
+    required Member that,
+    required List<int> depot,
+  });
+
+  void crateApiMemberMemberFetchOlder({
+    required Member that,
+    required int monoMs,
+    int? unixS,
+    required List<int> depot,
+  });
+
+  void crateApiMemberMemberInviteChanged({
     required Member that,
     required int monoMs,
     int? unixS,
     required InviteTerms terms,
   });
 
+  void crateApiMemberMemberMarkExpired({
+    required Member that,
+    required StreamKey stream,
+    required int through,
+  });
+
   Member crateApiMemberMemberNew({
     required List<int> secret,
     required List<int> senderPrefix,
-    SenderStream? stream,
-    required List<int> avoidEpochs,
     required InviteTerms terms,
     required MkRng rng,
   });
 
   int? crateApiMemberMemberNextDeadline({required Member that});
 
-  List<OutboxOutput> crateApiMemberMemberOutboxCompanionConnected({
+  void crateApiMemberMemberOnChannelRecord({
     required Member that,
     required int monoMs,
     int? unixS,
+    required List<int> record,
   });
 
-  List<OutboxOutput> crateApiMemberMemberOutboxEpochConfirmed({
-    required Member that,
-    required int monoMs,
-    int? unixS,
-    required List<int> depot,
-    required int epoch,
-  });
-
-  int crateApiMemberMemberOutboxLen({required Member that});
-
-  int? crateApiMemberMemberOutboxNextDeadline({required Member that});
-
-  List<OutboxOutput> crateApiMemberMemberOutboxRawHeard({
+  bool crateApiMemberMemberOnRx({
     required Member that,
     required int monoMs,
     int? unixS,
     required List<int> raw,
-  });
-
-  MessageId crateApiMemberMemberOutboxRestore({
-    required Member that,
-    required List<int> value,
-  });
-
-  void crateApiMemberMemberOutboxRestoreSnapshot({
-    required Member that,
-    required List<int> snapshot,
-  });
-
-  Uint8List crateApiMemberMemberOutboxSnapshot({required Member that});
-
-  List<OutboxOutput> crateApiMemberMemberOutboxStart({
-    required Member that,
-    required int monoMs,
-    int? unixS,
-    required List<DepotEpoch> epochs,
   });
 
   OutboxState? crateApiMemberMemberOutboxState({
@@ -248,112 +256,84 @@ abstract class MeshkeepCoreApi extends BaseApi {
     required MessageId message,
   });
 
-  List<OutboxOutput> crateApiMemberMemberOutboxTick({
+  Uint8List crateApiMemberMemberOwnPrefix({required Member that});
+
+  void crateApiMemberMemberPersistDone({
+    required Member that,
+    required int monoMs,
+    int? unixS,
+    required bool ok,
+  });
+
+  MemberOutput? crateApiMemberMemberPollOutput({required Member that});
+
+  MemberTx? crateApiMemberMemberPollTransmit({
     required Member that,
     required int monoMs,
     int? unixS,
   });
 
-  void crateApiMemberMemberRemoveDepot({
+  void crateApiMemberMemberReplayHeard({
     required Member that,
-    required List<int> depot,
+    required List<int> payload,
+    required int received,
   });
 
-  List<OutboxOutput> crateApiMemberMemberRetry({
+  void crateApiMemberMemberReplayOwn({
+    required Member that,
+    required MessageId message,
+    required int senderTs,
+    required String text,
+    required int received,
+  });
+
+  void crateApiMemberMemberRestore({
+    required Member that,
+    required RecordKey key,
+    required List<int> value,
+  });
+
+  void crateApiMemberMemberRetry({
     required Member that,
     required int monoMs,
     int? unixS,
     required MessageId message,
   });
 
-  List<OutboxOutput> crateApiMemberMemberSend({
+  MessageId? crateApiMemberMemberSend({
     required Member that,
     required int monoMs,
     int? unixS,
     required String text,
   });
 
-  SenderStream crateApiMemberMemberStream({required Member that});
-
-  List<SyncOutput> crateApiMemberMemberSyncCompanionConnected({
+  void crateApiMemberMemberStart({
     required Member that,
-    required List<int> depot,
     required int monoMs,
+    int? unixS,
   });
 
-  List<SyncOutput> crateApiMemberMemberSyncEpochConfirmed({
+  MemberStatus crateApiMemberMemberStatus({required Member that});
+
+  SyncState? crateApiMemberMemberSyncState({
     required Member that,
     required List<int> depot,
+  });
+
+  void crateApiMemberMemberTick({
+    required Member that,
     required int monoMs,
-    required int epoch,
-    required int depotTime,
+    int? unixS,
   });
 
-  List<SyncOutput> crateApiMemberMemberSyncFetchOlder({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-  });
-
-  List<Uint8List> crateApiMemberMemberSyncLacking({
-    required Member that,
-    required List<int> depot,
-  });
-
-  int? crateApiMemberMemberSyncNextDeadline({
-    required Member that,
-    required List<int> depot,
-  });
-
-  List<SyncOutput> crateApiMemberMemberSyncPacketHeld({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-    required List<int> hash,
-  });
-
-  List<SyncOutput> crateApiMemberMemberSyncRawHeard({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-    required List<int> raw,
-  });
-
-  Uint8List crateApiMemberMemberSyncRecord({
-    required Member that,
-    required List<int> depot,
-  });
-
-  void crateApiMemberMemberSyncRestore({
-    required Member that,
-    required List<int> depot,
-    required List<int> record,
-  });
-
-  List<SyncOutput> crateApiMemberMemberSyncSequenceGap({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-    required StreamKey stream,
-  });
-
-  SyncState crateApiMemberMemberSyncState({
-    required Member that,
-    required List<int> depot,
-  });
-
-  List<SyncOutput> crateApiMemberMemberSyncTick({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-  });
-
-  List<OutboxOutput> crateApiMemberMemberTransmitted({
+  void crateApiMemberMemberTransmitted({
     required Member that,
     required int monoMs,
     int? unixS,
     required int handle,
   });
+
+  List<ViewItem> crateApiMemberMemberViewItems({required Member that});
 
   MkRng crateApiRngMkRngOs();
 
@@ -367,6 +347,8 @@ abstract class MeshkeepCoreApi extends BaseApi {
     required String eventName,
     required MkRng rng,
   });
+
+  int crateApiStoreHistoryEntriesKept();
 
   Invite crateApiInviteInviteFromBytes({required List<int> bytes});
 
@@ -394,6 +376,23 @@ abstract class MeshkeepCoreApi extends BaseApi {
 
   RecordContent crateApiRecordRecordContentOfText({required String text});
 
+  Uint8List crateApiTestkitTestkitAnnouncement({
+    required List<int> secret,
+    required List<int> depot,
+    required int epoch,
+    required int counter,
+    required int depotTime,
+    required List<Uint8List> listed,
+  });
+
+  Uint8List crateApiTestkitTestkitEcho({required List<int> raw});
+
+  Uint8List crateApiTestkitTestkitSyncRecord({
+    required List<int> secret,
+    required List<int> depot,
+    required int epoch,
+  });
+
   void crateApiInviteValidateRegion({required String name});
 
   RustArcIncrementStrongCountFnType
@@ -403,6 +402,14 @@ abstract class MeshkeepCoreApi extends BaseApi {
   get rust_arc_decrement_strong_count_ChannelKeys;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_ChannelKeysPtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_ChannelStore;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_ChannelStore;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_ChannelStorePtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ChannelView;
@@ -691,6 +698,185 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  Future<void> crateApiStoreChannelStoreAppendHistory({
+    required ChannelStore that,
+    required HistoryEntry entry,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_history_entry(entry, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiStoreChannelStoreAppendHistoryConstMeta,
+        argValues: [that, entry],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreChannelStoreAppendHistoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "ChannelStore_append_history",
+        argNames: ["that", "entry"],
+      );
+
+  @override
+  Future<List<HistoryEntry>> crateApiStoreChannelStoreLoadHistory({
+    required ChannelStore that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_history_entry,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiStoreChannelStoreLoadHistoryConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreChannelStoreLoadHistoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "ChannelStore_load_history",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<List<StoredRecord>> crateApiStoreChannelStoreLoadRecords({
+    required ChannelStore that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_stored_record,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiStoreChannelStoreLoadRecordsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreChannelStoreLoadRecordsConstMeta =>
+      const TaskConstMeta(
+        debugName: "ChannelStore_load_records",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<ChannelStore> crateApiStoreChannelStoreOpen({required String path}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiStoreChannelStoreOpenConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreChannelStoreOpenConstMeta =>
+      const TaskConstMeta(debugName: "ChannelStore_open", argNames: ["path"]);
+
+  @override
+  Future<void> crateApiStoreChannelStoreWriteRecord({
+    required ChannelStore that,
+    required RecordKey key,
+    required List<int> value,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_record_key(key, serializer);
+          sse_encode_list_prim_u_8_loose(value, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiStoreChannelStoreWriteRecordConstMeta,
+        argValues: [that, key, value],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreChannelStoreWriteRecordConstMeta =>
+      const TaskConstMeta(
+        debugName: "ChannelStore_write_record",
+        argNames: ["that", "key", "value"],
+      );
+
+  @override
   void crateApiViewChannelViewInsertDecoded({
     required ChannelView that,
     required RecordHeaderFields header,
@@ -710,7 +896,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_list_prim_u_8_loose(digest, serializer);
           sse_encode_String(text, serializer);
           sse_encode_u_32(receivedUnixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -749,7 +935,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_u_32(senderTs, serializer);
           sse_encode_String(text, serializer);
           sse_encode_u_32(receivedUnixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -784,7 +970,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_box_autoadd_opened_record(opened, serializer);
           sse_encode_u_32(receivedUnixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -813,7 +999,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_view_item,
@@ -845,7 +1031,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_box_autoadd_stream_key(stream, serializer);
           sse_encode_u_32(through, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -870,7 +1056,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -901,7 +1087,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_bool(earlier, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -936,7 +1122,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_box_autoadd_message_id(id, serializer);
           sse_encode_opt_box_autoadd_outbox_state(state, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -962,7 +1148,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -983,9 +1169,10 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
-  void crateApiMemberMemberAddDepot({
+  void crateApiMemberMemberCompanionConnected({
     required Member that,
-    required List<int> depot,
+    required int monoMs,
+    int? unixS,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -995,53 +1182,25 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
+          sse_encode_opt_box_autoadd_u_32(unixS, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberAddDepotConstMeta,
-        argValues: [that, depot],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberAddDepotConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_add_depot",
-        argNames: ["that", "depot"],
-      );
-
-  @override
-  List<DepotEpoch> crateApiMemberMemberConfirmedEpochs({required Member that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_depot_epoch,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMemberMemberConfirmedEpochsConstMeta,
-        argValues: [that],
+        constMeta: kCrateApiMemberMemberCompanionConnectedConstMeta,
+        argValues: [that, monoMs, unixS],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMemberMemberConfirmedEpochsConstMeta =>
+  TaskConstMeta get kCrateApiMemberMemberCompanionConnectedConstMeta =>
       const TaskConstMeta(
-        debugName: "Member_confirmed_epochs",
-        argNames: ["that"],
+        debugName: "Member_companion_connected",
+        argNames: ["that", "monoMs", "unixS"],
       );
 
   @override
@@ -1054,7 +1213,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
@@ -1071,7 +1230,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "Member_depots", argNames: ["that"]);
 
   @override
-  List<OutboxOutput> crateApiMemberMemberDiscard({
+  void crateApiMemberMemberDiscard({
     required Member that,
     required int monoMs,
     int? unixS,
@@ -1088,10 +1247,10 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_box_autoadd_message_id(message, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_mk_error,
         ),
         constMeta: kCrateApiMemberMemberDiscardConstMeta,
@@ -1108,7 +1267,76 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
-  List<OutboxOutput> crateApiMemberMemberInviteChanged({
+  Uint16List crateApiMemberMemberEpochs({
+    required Member that,
+    required List<int> depot,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(depot, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_16_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiMemberMemberEpochsConstMeta,
+        argValues: [that, depot],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberEpochsConstMeta => const TaskConstMeta(
+    debugName: "Member_epochs",
+    argNames: ["that", "depot"],
+  );
+
+  @override
+  void crateApiMemberMemberFetchOlder({
+    required Member that,
+    required int monoMs,
+    int? unixS,
+    required List<int> depot,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
+          sse_encode_opt_box_autoadd_u_32(unixS, serializer);
+          sse_encode_list_prim_u_8_loose(depot, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiMemberMemberFetchOlderConstMeta,
+        argValues: [that, monoMs, unixS, depot],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberFetchOlderConstMeta =>
+      const TaskConstMeta(
+        debugName: "Member_fetch_older",
+        argNames: ["that", "monoMs", "unixS", "depot"],
+      );
+
+  @override
+  void crateApiMemberMemberInviteChanged({
     required Member that,
     required int monoMs,
     int? unixS,
@@ -1125,10 +1353,10 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_box_autoadd_invite_terms(terms, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_mk_error,
         ),
         constMeta: kCrateApiMemberMemberInviteChangedConstMeta,
@@ -1145,11 +1373,44 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  void crateApiMemberMemberMarkExpired({
+    required Member that,
+    required StreamKey stream,
+    required int through,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_stream_key(stream, serializer);
+          sse_encode_u_32(through, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiMemberMemberMarkExpiredConstMeta,
+        argValues: [that, stream, through],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberMarkExpiredConstMeta =>
+      const TaskConstMeta(
+        debugName: "Member_mark_expired",
+        argNames: ["that", "stream", "through"],
+      );
+
+  @override
   Member crateApiMemberMemberNew({
     required List<int> secret,
     required List<int> senderPrefix,
-    SenderStream? stream,
-    required List<int> avoidEpochs,
     required InviteTerms terms,
     required MkRng rng,
   }) {
@@ -1159,14 +1420,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(secret, serializer);
           sse_encode_list_prim_u_8_loose(senderPrefix, serializer);
-          sse_encode_opt_box_autoadd_sender_stream(stream, serializer);
-          sse_encode_list_prim_u_16_loose(avoidEpochs, serializer);
           sse_encode_box_autoadd_invite_terms(terms, serializer);
           sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1174,7 +1433,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           decodeErrorData: sse_decode_mk_error,
         ),
         constMeta: kCrateApiMemberMemberNewConstMeta,
-        argValues: [secret, senderPrefix, stream, avoidEpochs, terms, rng],
+        argValues: [secret, senderPrefix, terms, rng],
         apiImpl: this,
       ),
     );
@@ -1182,14 +1441,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   TaskConstMeta get kCrateApiMemberMemberNewConstMeta => const TaskConstMeta(
     debugName: "Member_new",
-    argNames: [
-      "secret",
-      "senderPrefix",
-      "stream",
-      "avoidEpochs",
-      "terms",
-      "rng",
-    ],
+    argNames: ["secret", "senderPrefix", "terms", "rng"],
   );
 
   @override
@@ -1202,7 +1454,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_CastedPrimitive_u_64,
@@ -1222,10 +1474,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
-  List<OutboxOutput> crateApiMemberMemberOutboxCompanionConnected({
+  void crateApiMemberMemberOnChannelRecord({
     required Member that,
     required int monoMs,
     int? unixS,
+    required List<int> record,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -1237,121 +1490,28 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+          sse_encode_list_prim_u_8_loose(record, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMemberMemberOutboxCompanionConnectedConstMeta,
-        argValues: [that, monoMs, unixS],
+        constMeta: kCrateApiMemberMemberOnChannelRecordConstMeta,
+        argValues: [that, monoMs, unixS, record],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMemberMemberOutboxCompanionConnectedConstMeta =>
+  TaskConstMeta get kCrateApiMemberMemberOnChannelRecordConstMeta =>
       const TaskConstMeta(
-        debugName: "Member_outbox_companion_connected",
-        argNames: ["that", "monoMs", "unixS"],
+        debugName: "Member_on_channel_record",
+        argNames: ["that", "monoMs", "unixS", "record"],
       );
 
   @override
-  List<OutboxOutput> crateApiMemberMemberOutboxEpochConfirmed({
-    required Member that,
-    required int monoMs,
-    int? unixS,
-    required List<int> depot,
-    required int epoch,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          sse_encode_opt_box_autoadd_u_32(unixS, serializer);
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_u_16(epoch, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberOutboxEpochConfirmedConstMeta,
-        argValues: [that, monoMs, unixS, depot, epoch],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberOutboxEpochConfirmedConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_outbox_epoch_confirmed",
-        argNames: ["that", "monoMs", "unixS", "depot", "epoch"],
-      );
-
-  @override
-  int crateApiMemberMemberOutboxLen({required Member that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiMemberMemberOutboxLenConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberOutboxLenConstMeta =>
-      const TaskConstMeta(debugName: "Member_outbox_len", argNames: ["that"]);
-
-  @override
-  int? crateApiMemberMemberOutboxNextDeadline({required Member that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_CastedPrimitive_u_64,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiMemberMemberOutboxNextDeadlineConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberOutboxNextDeadlineConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_outbox_next_deadline",
-        argNames: ["that"],
-      );
-
-  @override
-  List<OutboxOutput> crateApiMemberMemberOutboxRawHeard({
+  bool crateApiMemberMemberOnRx({
     required Member that,
     required int monoMs,
     int? unixS,
@@ -1368,156 +1528,23 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_list_prim_u_8_loose(raw, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
+          decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMemberMemberOutboxRawHeardConstMeta,
+        constMeta: kCrateApiMemberMemberOnRxConstMeta,
         argValues: [that, monoMs, unixS, raw],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMemberMemberOutboxRawHeardConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_outbox_raw_heard",
-        argNames: ["that", "monoMs", "unixS", "raw"],
-      );
-
-  @override
-  MessageId crateApiMemberMemberOutboxRestore({
-    required Member that,
-    required List<int> value,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(value, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_message_id,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberOutboxRestoreConstMeta,
-        argValues: [that, value],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberOutboxRestoreConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_outbox_restore",
-        argNames: ["that", "value"],
-      );
-
-  @override
-  void crateApiMemberMemberOutboxRestoreSnapshot({
-    required Member that,
-    required List<int> snapshot,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(snapshot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberOutboxRestoreSnapshotConstMeta,
-        argValues: [that, snapshot],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberOutboxRestoreSnapshotConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_outbox_restore_snapshot",
-        argNames: ["that", "snapshot"],
-      );
-
-  @override
-  Uint8List crateApiMemberMemberOutboxSnapshot({required Member that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiMemberMemberOutboxSnapshotConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberOutboxSnapshotConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_outbox_snapshot",
-        argNames: ["that"],
-      );
-
-  @override
-  List<OutboxOutput> crateApiMemberMemberOutboxStart({
-    required Member that,
-    required int monoMs,
-    int? unixS,
-    required List<DepotEpoch> epochs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          sse_encode_opt_box_autoadd_u_32(unixS, serializer);
-          sse_encode_list_depot_epoch(epochs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberOutboxStartConstMeta,
-        argValues: [that, monoMs, unixS, epochs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberOutboxStartConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_outbox_start",
-        argNames: ["that", "monoMs", "unixS", "epochs"],
-      );
+  TaskConstMeta get kCrateApiMemberMemberOnRxConstMeta => const TaskConstMeta(
+    debugName: "Member_on_rx",
+    argNames: ["that", "monoMs", "unixS", "raw"],
+  );
 
   @override
   OutboxState? crateApiMemberMemberOutboxState({
@@ -1553,7 +1580,96 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
-  List<OutboxOutput> crateApiMemberMemberOutboxTick({
+  Uint8List crateApiMemberMemberOwnPrefix({required Member that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiMemberMemberOwnPrefixConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberOwnPrefixConstMeta =>
+      const TaskConstMeta(debugName: "Member_own_prefix", argNames: ["that"]);
+
+  @override
+  void crateApiMemberMemberPersistDone({
+    required Member that,
+    required int monoMs,
+    int? unixS,
+    required bool ok,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
+          sse_encode_opt_box_autoadd_u_32(unixS, serializer);
+          sse_encode_bool(ok, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiMemberMemberPersistDoneConstMeta,
+        argValues: [that, monoMs, unixS, ok],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberPersistDoneConstMeta =>
+      const TaskConstMeta(
+        debugName: "Member_persist_done",
+        argNames: ["that", "monoMs", "unixS", "ok"],
+      );
+
+  @override
+  MemberOutput? crateApiMemberMemberPollOutput({required Member that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_member_output,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiMemberMemberPollOutputConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberPollOutputConstMeta =>
+      const TaskConstMeta(debugName: "Member_poll_output", argNames: ["that"]);
+
+  @override
+  MemberTx? crateApiMemberMemberPollTransmit({
     required Member that,
     required int monoMs,
     int? unixS,
@@ -1568,29 +1684,30 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
+          decodeSuccessData: sse_decode_opt_box_autoadd_member_tx,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMemberMemberOutboxTickConstMeta,
+        constMeta: kCrateApiMemberMemberPollTransmitConstMeta,
         argValues: [that, monoMs, unixS],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMemberMemberOutboxTickConstMeta =>
+  TaskConstMeta get kCrateApiMemberMemberPollTransmitConstMeta =>
       const TaskConstMeta(
-        debugName: "Member_outbox_tick",
+        debugName: "Member_poll_transmit",
         argNames: ["that", "monoMs", "unixS"],
       );
 
   @override
-  void crateApiMemberMemberRemoveDepot({
+  void crateApiMemberMemberReplayHeard({
     required Member that,
-    required List<int> depot,
+    required List<int> payload,
+    required int received,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -1600,28 +1717,103 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+          sse_encode_list_prim_u_8_loose(payload, serializer);
+          sse_encode_u_32(received, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_mk_error,
+          decodeErrorData: null,
         ),
-        constMeta: kCrateApiMemberMemberRemoveDepotConstMeta,
-        argValues: [that, depot],
+        constMeta: kCrateApiMemberMemberReplayHeardConstMeta,
+        argValues: [that, payload, received],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMemberMemberRemoveDepotConstMeta =>
+  TaskConstMeta get kCrateApiMemberMemberReplayHeardConstMeta =>
       const TaskConstMeta(
-        debugName: "Member_remove_depot",
-        argNames: ["that", "depot"],
+        debugName: "Member_replay_heard",
+        argNames: ["that", "payload", "received"],
       );
 
   @override
-  List<OutboxOutput> crateApiMemberMemberRetry({
+  void crateApiMemberMemberReplayOwn({
+    required Member that,
+    required MessageId message,
+    required int senderTs,
+    required String text,
+    required int received,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_message_id(message, serializer);
+          sse_encode_u_32(senderTs, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_u_32(received, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiMemberMemberReplayOwnConstMeta,
+        argValues: [that, message, senderTs, text, received],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberReplayOwnConstMeta =>
+      const TaskConstMeta(
+        debugName: "Member_replay_own",
+        argNames: ["that", "message", "senderTs", "text", "received"],
+      );
+
+  @override
+  void crateApiMemberMemberRestore({
+    required Member that,
+    required RecordKey key,
+    required List<int> value,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_box_autoadd_record_key(key, serializer);
+          sse_encode_list_prim_u_8_loose(value, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiMemberMemberRestoreConstMeta,
+        argValues: [that, key, value],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberRestoreConstMeta =>
+      const TaskConstMeta(
+        debugName: "Member_restore",
+        argNames: ["that", "key", "value"],
+      );
+
+  @override
+  void crateApiMemberMemberRetry({
     required Member that,
     required int monoMs,
     int? unixS,
@@ -1638,10 +1830,10 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_box_autoadd_message_id(message, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_mk_error,
         ),
         constMeta: kCrateApiMemberMemberRetryConstMeta,
@@ -1657,7 +1849,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   );
 
   @override
-  List<OutboxOutput> crateApiMemberMemberSend({
+  MessageId? crateApiMemberMemberSend({
     required Member that,
     required int monoMs,
     int? unixS,
@@ -1674,11 +1866,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
-          decodeErrorData: null,
+          decodeSuccessData: sse_decode_opt_box_autoadd_message_id,
+          decodeErrorData: sse_decode_mk_error,
         ),
         constMeta: kCrateApiMemberMemberSendConstMeta,
         argValues: [that, monoMs, unixS, text],
@@ -1693,7 +1885,41 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   );
 
   @override
-  SenderStream crateApiMemberMemberStream({required Member that}) {
+  void crateApiMemberMemberStart({
+    required Member that,
+    required int monoMs,
+    int? unixS,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
+          sse_encode_opt_box_autoadd_u_32(unixS, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiMemberMemberStartConstMeta,
+        argValues: [that, monoMs, unixS],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberStartConstMeta => const TaskConstMeta(
+    debugName: "Member_start",
+    argNames: ["that", "monoMs", "unixS"],
+  );
+
+  @override
+  MemberStatus crateApiMemberMemberStatus({required Member that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -1702,133 +1928,24 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_sender_stream,
+          decodeSuccessData: sse_decode_member_status,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiMemberMemberStreamConstMeta,
+        constMeta: kCrateApiMemberMemberStatusConstMeta,
         argValues: [that],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMemberMemberStreamConstMeta =>
-      const TaskConstMeta(debugName: "Member_stream", argNames: ["that"]);
+  TaskConstMeta get kCrateApiMemberMemberStatusConstMeta =>
+      const TaskConstMeta(debugName: "Member_status", argNames: ["that"]);
 
   @override
-  List<SyncOutput> crateApiMemberMemberSyncCompanionConnected({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_sync_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncCompanionConnectedConstMeta,
-        argValues: [that, depot, monoMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncCompanionConnectedConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_companion_connected",
-        argNames: ["that", "depot", "monoMs"],
-      );
-
-  @override
-  List<SyncOutput> crateApiMemberMemberSyncEpochConfirmed({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-    required int epoch,
-    required int depotTime,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          sse_encode_u_16(epoch, serializer);
-          sse_encode_u_32(depotTime, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_sync_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncEpochConfirmedConstMeta,
-        argValues: [that, depot, monoMs, epoch, depotTime],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncEpochConfirmedConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_epoch_confirmed",
-        argNames: ["that", "depot", "monoMs", "epoch", "depotTime"],
-      );
-
-  @override
-  List<SyncOutput> crateApiMemberMemberSyncFetchOlder({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_sync_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncFetchOlderConstMeta,
-        argValues: [that, depot, monoMs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncFetchOlderConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_fetch_older",
-        argNames: ["that", "depot", "monoMs"],
-      );
-
-  @override
-  List<Uint8List> crateApiMemberMemberSyncLacking({
+  SyncState? crateApiMemberMemberSyncState({
     required Member that,
     required List<int> depot,
   }) {
@@ -1841,255 +1958,10 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncLackingConstMeta,
-        argValues: [that, depot],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncLackingConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_lacking",
-        argNames: ["that", "depot"],
-      );
-
-  @override
-  int? crateApiMemberMemberSyncNextDeadline({
-    required Member that,
-    required List<int> depot,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_CastedPrimitive_u_64,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncNextDeadlineConstMeta,
-        argValues: [that, depot],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncNextDeadlineConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_next_deadline",
-        argNames: ["that", "depot"],
-      );
-
-  @override
-  List<SyncOutput> crateApiMemberMemberSyncPacketHeld({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-    required List<int> hash,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          sse_encode_list_prim_u_8_loose(hash, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_sync_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncPacketHeldConstMeta,
-        argValues: [that, depot, monoMs, hash],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncPacketHeldConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_packet_held",
-        argNames: ["that", "depot", "monoMs", "hash"],
-      );
-
-  @override
-  List<SyncOutput> crateApiMemberMemberSyncRawHeard({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-    required List<int> raw,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          sse_encode_list_prim_u_8_loose(raw, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_sync_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncRawHeardConstMeta,
-        argValues: [that, depot, monoMs, raw],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncRawHeardConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_raw_heard",
-        argNames: ["that", "depot", "monoMs", "raw"],
-      );
-
-  @override
-  Uint8List crateApiMemberMemberSyncRecord({
-    required Member that,
-    required List<int> depot,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncRecordConstMeta,
-        argValues: [that, depot],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncRecordConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_record",
-        argNames: ["that", "depot"],
-      );
-
-  @override
-  void crateApiMemberMemberSyncRestore({
-    required Member that,
-    required List<int> depot,
-    required List<int> record,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncRestoreConstMeta,
-        argValues: [that, depot, record],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncRestoreConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_restore",
-        argNames: ["that", "depot", "record"],
-      );
-
-  @override
-  List<SyncOutput> crateApiMemberMemberSyncSequenceGap({
-    required Member that,
-    required List<int> depot,
-    required int monoMs,
-    required StreamKey stream,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          sse_encode_box_autoadd_stream_key(stream, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_sync_output,
-          decodeErrorData: sse_decode_mk_error,
-        ),
-        constMeta: kCrateApiMemberMemberSyncSequenceGapConstMeta,
-        argValues: [that, depot, monoMs, stream],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiMemberMemberSyncSequenceGapConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_sequence_gap",
-        argNames: ["that", "depot", "monoMs", "stream"],
-      );
-
-  @override
-  SyncState crateApiMemberMemberSyncState({
-    required Member that,
-    required List<int> depot,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
-            that,
-            serializer,
-          );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_sync_state,
+          decodeSuccessData: sse_decode_opt_box_autoadd_sync_state,
           decodeErrorData: sse_decode_mk_error,
         ),
         constMeta: kCrateApiMemberMemberSyncStateConstMeta,
@@ -2106,10 +1978,10 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
-  List<SyncOutput> crateApiMemberMemberSyncTick({
+  void crateApiMemberMemberTick({
     required Member that,
-    required List<int> depot,
     required int monoMs,
+    int? unixS,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -2119,29 +1991,28 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          sse_encode_list_prim_u_8_loose(depot, serializer);
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+          sse_encode_opt_box_autoadd_u_32(unixS, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_sync_output,
-          decodeErrorData: sse_decode_mk_error,
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
         ),
-        constMeta: kCrateApiMemberMemberSyncTickConstMeta,
-        argValues: [that, depot, monoMs],
+        constMeta: kCrateApiMemberMemberTickConstMeta,
+        argValues: [that, monoMs, unixS],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiMemberMemberSyncTickConstMeta =>
-      const TaskConstMeta(
-        debugName: "Member_sync_tick",
-        argNames: ["that", "depot", "monoMs"],
-      );
+  TaskConstMeta get kCrateApiMemberMemberTickConstMeta => const TaskConstMeta(
+    debugName: "Member_tick",
+    argNames: ["that", "monoMs", "unixS"],
+  );
 
   @override
-  List<OutboxOutput> crateApiMemberMemberTransmitted({
+  void crateApiMemberMemberTransmitted({
     required Member that,
     required int monoMs,
     int? unixS,
@@ -2158,10 +2029,10 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_u_32(handle, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_outbox_output,
+          decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiMemberMemberTransmittedConstMeta,
@@ -2178,12 +2049,38 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  List<ViewItem> crateApiMemberMemberViewItems({required Member that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_view_item,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiMemberMemberViewItemsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberViewItemsConstMeta =>
+      const TaskConstMeta(debugName: "Member_view_items", argNames: ["that"]);
+
+  @override
   MkRng crateApiRngMkRngOs() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2207,7 +2104,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_CastedPrimitive_u_64(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2231,7 +2128,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2254,7 +2151,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(secret, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_8,
@@ -2284,7 +2181,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2304,13 +2201,35 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  int crateApiStoreHistoryEntriesKept() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiStoreHistoryEntriesKeptConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreHistoryEntriesKeptConstMeta =>
+      const TaskConstMeta(debugName: "history_entries_kept", argNames: []);
+
+  @override
   Invite crateApiInviteInviteFromBytes({required List<int> bytes}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -2337,7 +2256,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
           sse_encode_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2367,7 +2286,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(newer, serializer);
           sse_encode_box_autoadd_invite(older, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -2393,7 +2312,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite_terms,
@@ -2416,7 +2335,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2442,7 +2361,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2465,7 +2384,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -2490,7 +2409,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_record_header_fields,
@@ -2516,7 +2435,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_record_content,
@@ -2536,13 +2455,113 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  Uint8List crateApiTestkitTestkitAnnouncement({
+    required List<int> secret,
+    required List<int> depot,
+    required int epoch,
+    required int counter,
+    required int depotTime,
+    required List<Uint8List> listed,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(secret, serializer);
+          sse_encode_list_prim_u_8_loose(depot, serializer);
+          sse_encode_u_16(epoch, serializer);
+          sse_encode_u_32(counter, serializer);
+          sse_encode_u_32(depotTime, serializer);
+          sse_encode_list_list_prim_u_8_strict(listed, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitAnnouncementConstMeta,
+        argValues: [secret, depot, epoch, counter, depotTime, listed],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitAnnouncementConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_announcement",
+        argNames: [
+          "secret",
+          "depot",
+          "epoch",
+          "counter",
+          "depotTime",
+          "listed",
+        ],
+      );
+
+  @override
+  Uint8List crateApiTestkitTestkitEcho({required List<int> raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(raw, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitEchoConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitEchoConstMeta =>
+      const TaskConstMeta(debugName: "testkit_echo", argNames: ["raw"]);
+
+  @override
+  Uint8List crateApiTestkitTestkitSyncRecord({
+    required List<int> secret,
+    required List<int> depot,
+    required int epoch,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(secret, serializer);
+          sse_encode_list_prim_u_8_loose(depot, serializer);
+          sse_encode_u_16(epoch, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitSyncRecordConstMeta,
+        argValues: [secret, depot, epoch],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitSyncRecordConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_sync_record",
+        argNames: ["secret", "depot", "epoch"],
+      );
+
+  @override
   void crateApiInviteValidateRegion({required String name}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2565,6 +2584,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   RustArcDecrementStrongCountFnType
   get rust_arc_decrement_strong_count_ChannelKeys => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_ChannelStore => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_ChannelStore => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_ChannelView => wire
@@ -2600,6 +2627,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ChannelStore
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   ChannelView
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     dynamic raw,
@@ -2624,6 +2660,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return MkRngImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ChannelStore
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -2663,6 +2708,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ChannelStore
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   ChannelView
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     dynamic raw,
@@ -2695,6 +2749,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ChannelKeysImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ChannelStore
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -2743,6 +2806,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  HistoryEntry dco_decode_box_autoadd_history_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_history_entry(raw);
+  }
+
+  @protected
   Invite dco_decode_box_autoadd_invite(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_invite(raw);
@@ -2752,6 +2821,24 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   InviteTerms dco_decode_box_autoadd_invite_terms(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_invite_terms(raw);
+  }
+
+  @protected
+  MemberEvent dco_decode_box_autoadd_member_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_member_event(raw);
+  }
+
+  @protected
+  MemberOutput dco_decode_box_autoadd_member_output(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_member_output(raw);
+  }
+
+  @protected
+  MemberTx dco_decode_box_autoadd_member_tx(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_member_tx(raw);
   }
 
   @protected
@@ -2785,21 +2872,27 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RecordKey dco_decode_box_autoadd_record_key(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_record_key(raw);
+  }
+
+  @protected
   Refusal dco_decode_box_autoadd_refusal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_refusal(raw);
   }
 
   @protected
-  SenderStream dco_decode_box_autoadd_sender_stream(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_sender_stream(raw);
-  }
-
-  @protected
   StreamKey dco_decode_box_autoadd_stream_key(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_stream_key(raw);
+  }
+
+  @protected
+  SyncState dco_decode_box_autoadd_sync_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_sync_state(raw);
   }
 
   @protected
@@ -2821,15 +2914,26 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  DepotEpoch dco_decode_depot_epoch(dynamic raw) {
+  HistoryEntry dco_decode_history_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return DepotEpoch(
-      depot: dco_decode_list_prim_u_8_strict(arr[0]),
-      epoch: dco_decode_u_16(arr[1]),
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return HistoryEntry(
+      kind: dco_decode_history_kind(arr[0]),
+      payload: dco_decode_opt_list_prim_u_8_strict(arr[1]),
+      received: dco_decode_opt_box_autoadd_u_32(arr[2]),
+      message: dco_decode_opt_box_autoadd_message_id(arr[3]),
+      senderTs: dco_decode_opt_box_autoadd_u_32(arr[4]),
+      text: dco_decode_opt_String(arr[5]),
+      state: dco_decode_opt_box_autoadd_outbox_state(arr[6]),
     );
+  }
+
+  @protected
+  HistoryKind dco_decode_history_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return HistoryKind.values[raw as int];
   }
 
   @protected
@@ -2870,27 +2974,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  List<DepotEpoch> dco_decode_list_depot_epoch(dynamic raw) {
+  List<HistoryEntry> dco_decode_list_history_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_depot_epoch).toList();
+    return (raw as List<dynamic>).map(dco_decode_history_entry).toList();
   }
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_list_prim_u_8_strict).toList();
-  }
-
-  @protected
-  List<OutboxOutput> dco_decode_list_outbox_output(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_outbox_output).toList();
-  }
-
-  @protected
-  List<int> dco_decode_list_prim_u_16_loose(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as List<int>;
   }
 
   @protected
@@ -2912,15 +3004,96 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  List<SyncOutput> dco_decode_list_sync_output(dynamic raw) {
+  List<StoredRecord> dco_decode_list_stored_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_sync_output).toList();
+    return (raw as List<dynamic>).map(dco_decode_stored_record).toList();
   }
 
   @protected
   List<ViewItem> dco_decode_list_view_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_view_item).toList();
+  }
+
+  @protected
+  MemberEvent dco_decode_member_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return MemberEvent(
+      kind: dco_decode_member_event_kind(arr[0]),
+      message: dco_decode_opt_box_autoadd_message_id(arr[1]),
+      senderTs: dco_decode_opt_box_autoadd_u_32(arr[2]),
+      text: dco_decode_opt_String(arr[3]),
+      state: dco_decode_opt_box_autoadd_outbox_state(arr[4]),
+      refusal: dco_decode_opt_box_autoadd_refusal(arr[5]),
+      depot: dco_decode_opt_list_prim_u_8_strict(arr[6]),
+      payload: dco_decode_opt_list_prim_u_8_strict(arr[7]),
+      received: dco_decode_opt_box_autoadd_u_32(arr[8]),
+      stream: dco_decode_opt_box_autoadd_stream_key(arr[9]),
+      sequence: dco_decode_opt_box_autoadd_u_32(arr[10]),
+      inviteVersion: dco_decode_opt_box_autoadd_u_16(arr[11]),
+      validUntil: dco_decode_opt_box_autoadd_u_32(arr[12]),
+      depots: dco_decode_opt_list_list_prim_u_8_strict(arr[13]),
+      unix: dco_decode_opt_box_autoadd_u_32(arr[14]),
+    );
+  }
+
+  @protected
+  MemberEventKind dco_decode_member_event_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return MemberEventKind.values[raw as int];
+  }
+
+  @protected
+  MemberOutput dco_decode_member_output(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return MemberOutput(
+      kind: dco_decode_member_output_kind(arr[0]),
+      key: dco_decode_opt_box_autoadd_record_key(arr[1]),
+      value: dco_decode_opt_list_prim_u_8_strict(arr[2]),
+      event: dco_decode_opt_box_autoadd_member_event(arr[3]),
+    );
+  }
+
+  @protected
+  MemberOutputKind dco_decode_member_output_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return MemberOutputKind.values[raw as int];
+  }
+
+  @protected
+  MemberStatus dco_decode_member_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return MemberStatus(
+      started: dco_decode_bool(arr[0]),
+      storageFault: dco_decode_bool(arr[1]),
+      outputsWaiting: dco_decode_u_32(arr[2]),
+      txWaiting: dco_decode_u_32(arr[3]),
+      unsaved: dco_decode_u_32(arr[4]),
+      outboxMessages: dco_decode_u_32(arr[5]),
+      txDropped: dco_decode_u_32(arr[6]),
+      eventsDropped: dco_decode_u_32(arr[7]),
+    );
+  }
+
+  @protected
+  MemberTx dco_decode_member_tx(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MemberTx(
+      raw: dco_decode_list_prim_u_8_strict(arr[0]),
+      handle: dco_decode_opt_box_autoadd_u_32(arr[1]),
+    );
   }
 
   @protected
@@ -2983,6 +3156,24 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  MemberEvent? dco_decode_opt_box_autoadd_member_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_member_event(raw);
+  }
+
+  @protected
+  MemberOutput? dco_decode_opt_box_autoadd_member_output(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_member_output(raw);
+  }
+
+  @protected
+  MemberTx? dco_decode_opt_box_autoadd_member_tx(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_member_tx(raw);
+  }
+
+  @protected
   MessageId? dco_decode_opt_box_autoadd_message_id(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_message_id(raw);
@@ -3001,21 +3192,27 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RecordKey? dco_decode_opt_box_autoadd_record_key(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_record_key(raw);
+  }
+
+  @protected
   Refusal? dco_decode_opt_box_autoadd_refusal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_refusal(raw);
   }
 
   @protected
-  SenderStream? dco_decode_opt_box_autoadd_sender_stream(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_sender_stream(raw);
-  }
-
-  @protected
   StreamKey? dco_decode_opt_box_autoadd_stream_key(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_stream_key(raw);
+  }
+
+  @protected
+  SyncState? dco_decode_opt_box_autoadd_sync_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_sync_state(raw);
   }
 
   @protected
@@ -3040,33 +3237,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
-  }
-
-  @protected
-  OutboxOutput dco_decode_outbox_output(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
-    return OutboxOutput(
-      kind: dco_decode_outbox_output_kind(arr[0]),
-      handle: dco_decode_opt_box_autoadd_u_32(arr[1]),
-      raw: dco_decode_opt_list_prim_u_8_strict(arr[2]),
-      message: dco_decode_opt_box_autoadd_message_id(arr[3]),
-      state: dco_decode_opt_box_autoadd_outbox_state(arr[4]),
-      depot: dco_decode_opt_list_prim_u_8_strict(arr[5]),
-      value: dco_decode_opt_list_prim_u_8_strict(arr[6]),
-      refusal: dco_decode_opt_box_autoadd_refusal(arr[7]),
-      stream: dco_decode_opt_box_autoadd_sender_stream(arr[8]),
-      epoch: dco_decode_opt_box_autoadd_u_16(arr[9]),
-      depotTime: dco_decode_opt_box_autoadd_u_32(arr[10]),
-    );
-  }
-
-  @protected
-  OutboxOutputKind dco_decode_outbox_output_kind(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return OutboxOutputKind.values[raw as int];
   }
 
   @protected
@@ -3125,20 +3295,32 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RecordKey dco_decode_record_key(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RecordKey(
+      class_: dco_decode_u_8(arr[0]),
+      id: dco_decode_list_prim_u_8_strict(arr[1]),
+    );
+  }
+
+  @protected
   Refusal dco_decode_refusal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return Refusal.values[raw as int];
   }
 
   @protected
-  SenderStream dco_decode_sender_stream(dynamic raw) {
+  StoredRecord dco_decode_stored_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 2)
       throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return SenderStream(
-      epoch: dco_decode_u_16(arr[0]),
-      nextSequence: dco_decode_u_32(arr[1]),
+    return StoredRecord(
+      key: dco_decode_record_key(arr[0]),
+      value: dco_decode_list_prim_u_8_strict(arr[1]),
     );
   }
 
@@ -3152,30 +3334,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       senderPrefix: dco_decode_list_prim_u_8_strict(arr[0]),
       senderEpoch: dco_decode_u_16(arr[1]),
     );
-  }
-
-  @protected
-  SyncOutput dco_decode_sync_output(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
-    return SyncOutput(
-      kind: dco_decode_sync_output_kind(arr[0]),
-      depot: dco_decode_list_prim_u_8_strict(arr[1]),
-      raw: dco_decode_opt_list_prim_u_8_strict(arr[2]),
-      payload: dco_decode_opt_list_prim_u_8_strict(arr[3]),
-      epoch: dco_decode_opt_box_autoadd_u_16(arr[4]),
-      checkedAtMs: dco_decode_opt_CastedPrimitive_u_64(arr[5]),
-      prefixes: dco_decode_opt_list_list_prim_u_8_strict(arr[6]),
-      value: dco_decode_opt_list_prim_u_8_strict(arr[7]),
-    );
-  }
-
-  @protected
-  SyncOutputKind dco_decode_sync_output_kind(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return SyncOutputKind.values[raw as int];
   }
 
   @protected
@@ -3263,6 +3421,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ChannelStore
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   ChannelView
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     SseDeserializer deserializer,
@@ -3293,6 +3463,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return MkRngImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ChannelStore
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -3347,6 +3529,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ChannelStore
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   ChannelView
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     SseDeserializer deserializer,
@@ -3384,6 +3578,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return ChannelKeysImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ChannelStore
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ChannelStoreImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -3445,6 +3651,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  HistoryEntry sse_decode_box_autoadd_history_entry(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_history_entry(deserializer));
+  }
+
+  @protected
   Invite sse_decode_box_autoadd_invite(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_invite(deserializer));
@@ -3456,6 +3670,28 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_invite_terms(deserializer));
+  }
+
+  @protected
+  MemberEvent sse_decode_box_autoadd_member_event(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_member_event(deserializer));
+  }
+
+  @protected
+  MemberOutput sse_decode_box_autoadd_member_output(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_member_output(deserializer));
+  }
+
+  @protected
+  MemberTx sse_decode_box_autoadd_member_tx(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_member_tx(deserializer));
   }
 
   @protected
@@ -3497,23 +3733,27 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RecordKey sse_decode_box_autoadd_record_key(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_record_key(deserializer));
+  }
+
+  @protected
   Refusal sse_decode_box_autoadd_refusal(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_refusal(deserializer));
   }
 
   @protected
-  SenderStream sse_decode_box_autoadd_sender_stream(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_sender_stream(deserializer));
-  }
-
-  @protected
   StreamKey sse_decode_box_autoadd_stream_key(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_stream_key(deserializer));
+  }
+
+  @protected
+  SyncState sse_decode_box_autoadd_sync_state(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_sync_state(deserializer));
   }
 
   @protected
@@ -3536,11 +3776,31 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  DepotEpoch sse_decode_depot_epoch(SseDeserializer deserializer) {
+  HistoryEntry sse_decode_history_entry(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_depot = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_epoch = sse_decode_u_16(deserializer);
-    return DepotEpoch(depot: var_depot, epoch: var_epoch);
+    var var_kind = sse_decode_history_kind(deserializer);
+    var var_payload = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_received = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_message = sse_decode_opt_box_autoadd_message_id(deserializer);
+    var var_senderTs = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_state = sse_decode_opt_box_autoadd_outbox_state(deserializer);
+    return HistoryEntry(
+      kind: var_kind,
+      payload: var_payload,
+      received: var_received,
+      message: var_message,
+      senderTs: var_senderTs,
+      text: var_text,
+      state: var_state,
+    );
+  }
+
+  @protected
+  HistoryKind sse_decode_history_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return HistoryKind.values[inner];
   }
 
   @protected
@@ -3586,13 +3846,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  List<DepotEpoch> sse_decode_list_depot_epoch(SseDeserializer deserializer) {
+  List<HistoryEntry> sse_decode_list_history_entry(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <DepotEpoch>[];
+    var ans_ = <HistoryEntry>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_depot_epoch(deserializer));
+      ans_.add(sse_decode_history_entry(deserializer));
     }
     return ans_;
   }
@@ -3609,27 +3871,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       ans_.add(sse_decode_list_prim_u_8_strict(deserializer));
     }
     return ans_;
-  }
-
-  @protected
-  List<OutboxOutput> sse_decode_list_outbox_output(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <OutboxOutput>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_outbox_output(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<int> sse_decode_list_prim_u_16_loose(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var len_ = sse_decode_i_32(deserializer);
-    return deserializer.buffer.getUint16List(len_);
   }
 
   @protected
@@ -3654,13 +3895,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  List<SyncOutput> sse_decode_list_sync_output(SseDeserializer deserializer) {
+  List<StoredRecord> sse_decode_list_stored_record(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <SyncOutput>[];
+    var ans_ = <StoredRecord>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_sync_output(deserializer));
+      ans_.add(sse_decode_stored_record(deserializer));
     }
     return ans_;
   }
@@ -3675,6 +3918,103 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       ans_.add(sse_decode_view_item(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  MemberEvent sse_decode_member_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_member_event_kind(deserializer);
+    var var_message = sse_decode_opt_box_autoadd_message_id(deserializer);
+    var var_senderTs = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_state = sse_decode_opt_box_autoadd_outbox_state(deserializer);
+    var var_refusal = sse_decode_opt_box_autoadd_refusal(deserializer);
+    var var_depot = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_payload = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_received = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_stream = sse_decode_opt_box_autoadd_stream_key(deserializer);
+    var var_sequence = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_inviteVersion = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_validUntil = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_depots = sse_decode_opt_list_list_prim_u_8_strict(deserializer);
+    var var_unix = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return MemberEvent(
+      kind: var_kind,
+      message: var_message,
+      senderTs: var_senderTs,
+      text: var_text,
+      state: var_state,
+      refusal: var_refusal,
+      depot: var_depot,
+      payload: var_payload,
+      received: var_received,
+      stream: var_stream,
+      sequence: var_sequence,
+      inviteVersion: var_inviteVersion,
+      validUntil: var_validUntil,
+      depots: var_depots,
+      unix: var_unix,
+    );
+  }
+
+  @protected
+  MemberEventKind sse_decode_member_event_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return MemberEventKind.values[inner];
+  }
+
+  @protected
+  MemberOutput sse_decode_member_output(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_member_output_kind(deserializer);
+    var var_key = sse_decode_opt_box_autoadd_record_key(deserializer);
+    var var_value = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_event = sse_decode_opt_box_autoadd_member_event(deserializer);
+    return MemberOutput(
+      kind: var_kind,
+      key: var_key,
+      value: var_value,
+      event: var_event,
+    );
+  }
+
+  @protected
+  MemberOutputKind sse_decode_member_output_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return MemberOutputKind.values[inner];
+  }
+
+  @protected
+  MemberStatus sse_decode_member_status(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_started = sse_decode_bool(deserializer);
+    var var_storageFault = sse_decode_bool(deserializer);
+    var var_outputsWaiting = sse_decode_u_32(deserializer);
+    var var_txWaiting = sse_decode_u_32(deserializer);
+    var var_unsaved = sse_decode_u_32(deserializer);
+    var var_outboxMessages = sse_decode_u_32(deserializer);
+    var var_txDropped = sse_decode_u_32(deserializer);
+    var var_eventsDropped = sse_decode_u_32(deserializer);
+    return MemberStatus(
+      started: var_started,
+      storageFault: var_storageFault,
+      outputsWaiting: var_outputsWaiting,
+      txWaiting: var_txWaiting,
+      unsaved: var_unsaved,
+      outboxMessages: var_outboxMessages,
+      txDropped: var_txDropped,
+      eventsDropped: var_eventsDropped,
+    );
+  }
+
+  @protected
+  MemberTx sse_decode_member_tx(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_raw = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_handle = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return MemberTx(raw: var_raw, handle: var_handle);
   }
 
   @protected
@@ -3751,6 +4091,43 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  MemberEvent? sse_decode_opt_box_autoadd_member_event(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_member_event(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  MemberOutput? sse_decode_opt_box_autoadd_member_output(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_member_output(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  MemberTx? sse_decode_opt_box_autoadd_member_tx(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_member_tx(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   MessageId? sse_decode_opt_box_autoadd_message_id(
     SseDeserializer deserializer,
   ) {
@@ -3790,24 +4167,24 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  Refusal? sse_decode_opt_box_autoadd_refusal(SseDeserializer deserializer) {
+  RecordKey? sse_decode_opt_box_autoadd_record_key(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_refusal(deserializer));
+      return (sse_decode_box_autoadd_record_key(deserializer));
     } else {
       return null;
     }
   }
 
   @protected
-  SenderStream? sse_decode_opt_box_autoadd_sender_stream(
-    SseDeserializer deserializer,
-  ) {
+  Refusal? sse_decode_opt_box_autoadd_refusal(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_sender_stream(deserializer));
+      return (sse_decode_box_autoadd_refusal(deserializer));
     } else {
       return null;
     }
@@ -3821,6 +4198,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_stream_key(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  SyncState? sse_decode_opt_box_autoadd_sync_state(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_sync_state(deserializer));
     } else {
       return null;
     }
@@ -3870,42 +4260,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     } else {
       return null;
     }
-  }
-
-  @protected
-  OutboxOutput sse_decode_outbox_output(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_kind = sse_decode_outbox_output_kind(deserializer);
-    var var_handle = sse_decode_opt_box_autoadd_u_32(deserializer);
-    var var_raw = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    var var_message = sse_decode_opt_box_autoadd_message_id(deserializer);
-    var var_state = sse_decode_opt_box_autoadd_outbox_state(deserializer);
-    var var_depot = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    var var_value = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    var var_refusal = sse_decode_opt_box_autoadd_refusal(deserializer);
-    var var_stream = sse_decode_opt_box_autoadd_sender_stream(deserializer);
-    var var_epoch = sse_decode_opt_box_autoadd_u_16(deserializer);
-    var var_depotTime = sse_decode_opt_box_autoadd_u_32(deserializer);
-    return OutboxOutput(
-      kind: var_kind,
-      handle: var_handle,
-      raw: var_raw,
-      message: var_message,
-      state: var_state,
-      depot: var_depot,
-      value: var_value,
-      refusal: var_refusal,
-      stream: var_stream,
-      epoch: var_epoch,
-      depotTime: var_depotTime,
-    );
-  }
-
-  @protected
-  OutboxOutputKind sse_decode_outbox_output_kind(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return OutboxOutputKind.values[inner];
   }
 
   @protected
@@ -3977,6 +4331,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RecordKey sse_decode_record_key(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_class_ = sse_decode_u_8(deserializer);
+    var var_id = sse_decode_list_prim_u_8_strict(deserializer);
+    return RecordKey(class_: var_class_, id: var_id);
+  }
+
+  @protected
   Refusal sse_decode_refusal(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -3984,11 +4346,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  SenderStream sse_decode_sender_stream(SseDeserializer deserializer) {
+  StoredRecord sse_decode_stored_record(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_epoch = sse_decode_u_16(deserializer);
-    var var_nextSequence = sse_decode_u_32(deserializer);
-    return SenderStream(epoch: var_epoch, nextSequence: var_nextSequence);
+    var var_key = sse_decode_record_key(deserializer);
+    var var_value = sse_decode_list_prim_u_8_strict(deserializer);
+    return StoredRecord(key: var_key, value: var_value);
   }
 
   @protected
@@ -4000,36 +4362,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       senderPrefix: var_senderPrefix,
       senderEpoch: var_senderEpoch,
     );
-  }
-
-  @protected
-  SyncOutput sse_decode_sync_output(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_kind = sse_decode_sync_output_kind(deserializer);
-    var var_depot = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_raw = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    var var_payload = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    var var_epoch = sse_decode_opt_box_autoadd_u_16(deserializer);
-    var var_checkedAtMs = sse_decode_opt_CastedPrimitive_u_64(deserializer);
-    var var_prefixes = sse_decode_opt_list_list_prim_u_8_strict(deserializer);
-    var var_value = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    return SyncOutput(
-      kind: var_kind,
-      depot: var_depot,
-      raw: var_raw,
-      payload: var_payload,
-      epoch: var_epoch,
-      checkedAtMs: var_checkedAtMs,
-      prefixes: var_prefixes,
-      value: var_value,
-    );
-  }
-
-  @protected
-  SyncOutputKind sse_decode_sync_output_kind(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return SyncOutputKind.values[inner];
   }
 
   @protected
@@ -4131,6 +4463,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ChannelStoreImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     ChannelView self,
     SseSerializer serializer,
@@ -4164,6 +4509,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as MkRngImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ChannelStoreImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -4222,6 +4580,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ChannelStoreImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     ChannelView self,
     SseSerializer serializer,
@@ -4261,6 +4632,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as ChannelKeysImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
+    ChannelStore self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ChannelStoreImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -4323,6 +4707,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_history_entry(
+    HistoryEntry self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_history_entry(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_invite(Invite self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_invite(self, serializer);
@@ -4335,6 +4728,33 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_invite_terms(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_member_event(
+    MemberEvent self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_member_event(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_member_output(
+    MemberOutput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_member_output(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_member_tx(
+    MemberTx self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_member_tx(self, serializer);
   }
 
   @protected
@@ -4383,18 +4803,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  void sse_encode_box_autoadd_refusal(Refusal self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_refusal(self, serializer);
-  }
-
-  @protected
-  void sse_encode_box_autoadd_sender_stream(
-    SenderStream self,
+  void sse_encode_box_autoadd_record_key(
+    RecordKey self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_sender_stream(self, serializer);
+    sse_encode_record_key(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_refusal(Refusal self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_refusal(self, serializer);
   }
 
   @protected
@@ -4404,6 +4824,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_stream_key(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_sync_state(
+    SyncState self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_sync_state(self, serializer);
   }
 
   @protected
@@ -4425,10 +4854,21 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  void sse_encode_depot_epoch(DepotEpoch self, SseSerializer serializer) {
+  void sse_encode_history_entry(HistoryEntry self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_prim_u_8_strict(self.depot, serializer);
-    sse_encode_u_16(self.epoch, serializer);
+    sse_encode_history_kind(self.kind, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.payload, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.received, serializer);
+    sse_encode_opt_box_autoadd_message_id(self.message, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.senderTs, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_box_autoadd_outbox_state(self.state, serializer);
+  }
+
+  @protected
+  void sse_encode_history_kind(HistoryKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -4459,14 +4899,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  void sse_encode_list_depot_epoch(
-    List<DepotEpoch> self,
+  void sse_encode_list_history_entry(
+    List<HistoryEntry> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
-      sse_encode_depot_epoch(item, serializer);
+      sse_encode_history_entry(item, serializer);
     }
   }
 
@@ -4480,30 +4920,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     for (final item in self) {
       sse_encode_list_prim_u_8_strict(item, serializer);
     }
-  }
-
-  @protected
-  void sse_encode_list_outbox_output(
-    List<OutboxOutput> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_outbox_output(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_prim_u_16_loose(
-    List<int> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    serializer.buffer.putUint16List(
-      self is Uint16List ? self : Uint16List.fromList(self),
-    );
   }
 
   @protected
@@ -4539,14 +4955,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  void sse_encode_list_sync_output(
-    List<SyncOutput> self,
+  void sse_encode_list_stored_record(
+    List<StoredRecord> self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
-      sse_encode_sync_output(item, serializer);
+      sse_encode_stored_record(item, serializer);
     }
   }
 
@@ -4560,6 +4976,73 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     for (final item in self) {
       sse_encode_view_item(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_member_event(MemberEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_member_event_kind(self.kind, serializer);
+    sse_encode_opt_box_autoadd_message_id(self.message, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.senderTs, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_box_autoadd_outbox_state(self.state, serializer);
+    sse_encode_opt_box_autoadd_refusal(self.refusal, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.depot, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.payload, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.received, serializer);
+    sse_encode_opt_box_autoadd_stream_key(self.stream, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.sequence, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.inviteVersion, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.validUntil, serializer);
+    sse_encode_opt_list_list_prim_u_8_strict(self.depots, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.unix, serializer);
+  }
+
+  @protected
+  void sse_encode_member_event_kind(
+    MemberEventKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_member_output(MemberOutput self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_member_output_kind(self.kind, serializer);
+    sse_encode_opt_box_autoadd_record_key(self.key, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.value, serializer);
+    sse_encode_opt_box_autoadd_member_event(self.event, serializer);
+  }
+
+  @protected
+  void sse_encode_member_output_kind(
+    MemberOutputKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_member_status(MemberStatus self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.started, serializer);
+    sse_encode_bool(self.storageFault, serializer);
+    sse_encode_u_32(self.outputsWaiting, serializer);
+    sse_encode_u_32(self.txWaiting, serializer);
+    sse_encode_u_32(self.unsaved, serializer);
+    sse_encode_u_32(self.outboxMessages, serializer);
+    sse_encode_u_32(self.txDropped, serializer);
+    sse_encode_u_32(self.eventsDropped, serializer);
+  }
+
+  @protected
+  void sse_encode_member_tx(MemberTx self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.raw, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.handle, serializer);
   }
 
   @protected
@@ -4622,6 +5105,45 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_member_event(
+    MemberEvent? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_member_event(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_member_output(
+    MemberOutput? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_member_output(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_member_tx(
+    MemberTx? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_member_tx(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_message_id(
     MessageId? self,
     SseSerializer serializer,
@@ -4661,6 +5183,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_record_key(
+    RecordKey? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_record_key(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_refusal(
     Refusal? self,
     SseSerializer serializer,
@@ -4674,19 +5209,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_sender_stream(
-    SenderStream? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_sender_stream(self, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_opt_box_autoadd_stream_key(
     StreamKey? self,
     SseSerializer serializer,
@@ -4696,6 +5218,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_stream_key(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_sync_state(
+    SyncState? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_sync_state(self, serializer);
     }
   }
 
@@ -4746,31 +5281,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
-  void sse_encode_outbox_output(OutboxOutput self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_outbox_output_kind(self.kind, serializer);
-    sse_encode_opt_box_autoadd_u_32(self.handle, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.raw, serializer);
-    sse_encode_opt_box_autoadd_message_id(self.message, serializer);
-    sse_encode_opt_box_autoadd_outbox_state(self.state, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.depot, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.value, serializer);
-    sse_encode_opt_box_autoadd_refusal(self.refusal, serializer);
-    sse_encode_opt_box_autoadd_sender_stream(self.stream, serializer);
-    sse_encode_opt_box_autoadd_u_16(self.epoch, serializer);
-    sse_encode_opt_box_autoadd_u_32(self.depotTime, serializer);
-  }
-
-  @protected
-  void sse_encode_outbox_output_kind(
-    OutboxOutputKind self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
   void sse_encode_outbox_state(OutboxState self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_outbox_state_kind(self.kind, serializer);
@@ -4817,16 +5327,23 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_record_key(RecordKey self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self.class_, serializer);
+    sse_encode_list_prim_u_8_strict(self.id, serializer);
+  }
+
+  @protected
   void sse_encode_refusal(Refusal self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
 
   @protected
-  void sse_encode_sender_stream(SenderStream self, SseSerializer serializer) {
+  void sse_encode_stored_record(StoredRecord self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_16(self.epoch, serializer);
-    sse_encode_u_32(self.nextSequence, serializer);
+    sse_encode_record_key(self.key, serializer);
+    sse_encode_list_prim_u_8_strict(self.value, serializer);
   }
 
   @protected
@@ -4834,28 +5351,6 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.senderPrefix, serializer);
     sse_encode_u_16(self.senderEpoch, serializer);
-  }
-
-  @protected
-  void sse_encode_sync_output(SyncOutput self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_sync_output_kind(self.kind, serializer);
-    sse_encode_list_prim_u_8_strict(self.depot, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.raw, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.payload, serializer);
-    sse_encode_opt_box_autoadd_u_16(self.epoch, serializer);
-    sse_encode_opt_CastedPrimitive_u_64(self.checkedAtMs, serializer);
-    sse_encode_opt_list_list_prim_u_8_strict(self.prefixes, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.value, serializer);
-  }
-
-  @protected
-  void sse_encode_sync_output_kind(
-    SyncOutputKind self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -4992,6 +5487,53 @@ class ChannelKeysImpl extends RustOpaque implements ChannelKeys {
 }
 
 @sealed
+class ChannelStoreImpl extends RustOpaque implements ChannelStore {
+  // Not to be used by end users
+  ChannelStoreImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  ChannelStoreImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        MeshkeepCore.instance.api.rust_arc_increment_strong_count_ChannelStore,
+    rustArcDecrementStrongCount:
+        MeshkeepCore.instance.api.rust_arc_decrement_strong_count_ChannelStore,
+    rustArcDecrementStrongCountPtr: MeshkeepCore
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_ChannelStorePtr,
+  );
+
+  /// Appends one history entry, durably, before returning.
+  Future<void> appendHistory({required HistoryEntry entry}) => MeshkeepCore
+      .instance
+      .api
+      .crateApiStoreChannelStoreAppendHistory(that: this, entry: entry);
+
+  /// The history, oldest first, at most `HISTORY_ENTRIES_KEPT` entries.
+  Future<List<HistoryEntry>> loadHistory() => MeshkeepCore.instance.api
+      .crateApiStoreChannelStoreLoadHistory(that: this);
+
+  /// Every stored record.
+  Future<List<StoredRecord>> loadRecords() => MeshkeepCore.instance.api
+      .crateApiStoreChannelStoreLoadRecords(that: this);
+
+  /// Stores `value` under `key`, durably, before returning; an empty value
+  /// deletes the record.
+  Future<void> writeRecord({
+    required RecordKey key,
+    required List<int> value,
+  }) => MeshkeepCore.instance.api.crateApiStoreChannelStoreWriteRecord(
+    that: this,
+    key: key,
+    value: value,
+  );
+}
+
+@sealed
 class ChannelViewImpl extends RustOpaque implements ChannelView {
   // Not to be used by end users
   ChannelViewImpl.frbInternalDcoDecode(List<dynamic> wire)
@@ -5094,34 +5636,45 @@ class MemberImpl extends RustOpaque implements Member {
         MeshkeepCore.instance.api.rust_arc_decrement_strong_count_MemberPtr,
   );
 
-  /// Starts member sync with a depot, if not already running.
-  void addDepot({required List<int> depot}) => MeshkeepCore.instance.api
-      .crateApiMemberMemberAddDepot(that: this, depot: depot);
+  /// The companion connected or rebooted.
+  void companionConnected({required int monoMs, int? unixS}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberCompanionConnected(
+        that: this,
+        monoMs: monoMs,
+        unixS: unixS,
+      );
 
-  /// Epochs member sync has confirmed, per depot, oldest first: what
-  /// `outbox_start` takes.
-  List<DepotEpoch> confirmedEpochs() =>
-      MeshkeepCore.instance.api.crateApiMemberMemberConfirmedEpochs(that: this);
-
-  /// Depots with member sync running, 4 bytes each.
+  /// Pinned depots, in invite order, 4 bytes each.
   List<Uint8List> depots() =>
       MeshkeepCore.instance.api.crateApiMemberMemberDepots(that: this);
 
   /// The user discards a message that is not Stored.
-  List<OutboxOutput> discard({
+  void discard({required int monoMs, int? unixS, required MessageId message}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberDiscard(
+        that: this,
+        monoMs: monoMs,
+        unixS: unixS,
+        message: message,
+      );
+
+  /// Epochs confirmed for a depot, current last.
+  Uint16List epochs({required List<int> depot}) => MeshkeepCore.instance.api
+      .crateApiMemberMemberEpochs(that: this, depot: depot);
+
+  /// The user asks for older history from a depot.
+  void fetchOlder({
     required int monoMs,
     int? unixS,
-    required MessageId message,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberDiscard(
+    required List<int> depot,
+  }) => MeshkeepCore.instance.api.crateApiMemberMemberFetchOlder(
     that: this,
     monoMs: monoMs,
     unixS: unixS,
-    message: message,
+    depot: depot,
   );
 
-  /// A new invite version for the outbox. Member sync for added or removed
-  /// depots is the host's call: `add_depot`, `remove_depot`.
-  List<OutboxOutput> inviteChanged({
+  /// A new invite version is held.
+  void inviteChanged({
     required int monoMs,
     int? unixS,
     required InviteTerms terms,
@@ -5132,249 +5685,155 @@ class MemberImpl extends RustOpaque implements Member {
     terms: terms,
   );
 
-  /// The earliest deadline of the outbox and every member sync.
+  /// Marks gaps of `stream` at or below `through` as expired.
+  void markExpired({required StreamKey stream, required int through}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberMarkExpired(
+        that: this,
+        stream: stream,
+        through: through,
+      );
+
+  /// The earliest monotonic time a call is needed, if ever.
   int? nextDeadline() =>
       MeshkeepCore.instance.api.crateApiMemberMemberNextDeadline(that: this);
 
-  /// The companion connected or rebooted.
-  List<OutboxOutput> outboxCompanionConnected({
+  /// A channel record a stock companion decrypted and queued
+  /// (`RESP_CODE_CHANNEL_DATA_RECV` data of this channel's data type).
+  void onChannelRecord({
     required int monoMs,
     int? unixS,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberOutboxCompanionConnected(
+    required List<int> record,
+  }) => MeshkeepCore.instance.api.crateApiMemberMemberOnChannelRecord(
     that: this,
     monoMs: monoMs,
     unixS: unixS,
+    record: record,
   );
 
-  /// Member sync confirmed an epoch for a depot.
-  List<OutboxOutput> outboxEpochConfirmed({
-    required int monoMs,
-    int? unixS,
-    required List<int> depot,
-    required int epoch,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberOutboxEpochConfirmed(
-    that: this,
-    monoMs: monoMs,
-    unixS: unixS,
-    depot: depot,
-    epoch: epoch,
-  );
-
-  /// Messages held.
-  int outboxLen() =>
-      MeshkeepCore.instance.api.crateApiMemberMemberOutboxLen(that: this);
-
-  /// When the outbox next needs a call, if ever.
-  int? outboxNextDeadline() => MeshkeepCore.instance.api
-      .crateApiMemberMemberOutboxNextDeadline(that: this);
-
-  /// Any raw packet the radio decoded. A packet that does not decode is
-  /// ignored and gives no outputs.
-  List<OutboxOutput> outboxRawHeard({
-    required int monoMs,
-    int? unixS,
-    required List<int> raw,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberOutboxRawHeard(
-    that: this,
-    monoMs: monoMs,
-    unixS: unixS,
-    raw: raw,
-  );
-
-  /// Rebuilds a message from a record an outbox `Persist` carried. Call
-  /// for every stored record before `outbox_start`.
-  MessageId outboxRestore({required List<int> value}) => MeshkeepCore
-      .instance
-      .api
-      .crateApiMemberMemberOutboxRestore(that: this, value: value);
-
-  /// Replaces the outbox with one rebuilt from `outbox_snapshot`.
-  void outboxRestoreSnapshot({required List<int> snapshot}) =>
-      MeshkeepCore.instance.api.crateApiMemberMemberOutboxRestoreSnapshot(
+  /// Every raw packet the radio decoded (`PUSH_CODE_LOG_RX_DATA`). Never
+  /// throws; true when it decoded as a raw packet.
+  bool onRx({required int monoMs, int? unixS, required List<int> raw}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberOnRx(
         that: this,
-        snapshot: snapshot,
+        monoMs: monoMs,
+        unixS: unixS,
+        raw: raw,
       );
 
-  /// The outbox's whole in-memory state, timers included. Restore with
-  /// `outbox_restore_snapshot` in the same boot.
-  Uint8List outboxSnapshot() =>
-      MeshkeepCore.instance.api.crateApiMemberMemberOutboxSnapshot(that: this);
-
-  /// Arms the timers of restored messages. `epochs` are those member sync
-  /// has confirmed (see `confirmed_epochs`).
-  List<OutboxOutput> outboxStart({
-    required int monoMs,
-    int? unixS,
-    required List<DepotEpoch> epochs,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberOutboxStart(
-    that: this,
-    monoMs: monoMs,
-    unixS: unixS,
-    epochs: epochs,
-  );
-
-  /// The state of a message the outbox holds.
+  /// The outbox state of one of this member's messages.
   OutboxState? outboxState({required MessageId message}) => MeshkeepCore
       .instance
       .api
       .crateApiMemberMemberOutboxState(that: this, message: message);
 
-  /// Runs the outbox's due timers.
-  List<OutboxOutput> outboxTick({required int monoMs, int? unixS}) =>
-      MeshkeepCore.instance.api.crateApiMemberMemberOutboxTick(
+  /// This member's sender prefix, 4 bytes.
+  Uint8List ownPrefix() =>
+      MeshkeepCore.instance.api.crateApiMemberMemberOwnPrefix(that: this);
+
+  /// Answers the last `Persist`: `ok` only once the record is durable.
+  void persistDone({required int monoMs, int? unixS, required bool ok}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberPersistDone(
+        that: this,
+        monoMs: monoMs,
+        unixS: unixS,
+        ok: ok,
+      );
+
+  /// The next output, in order. After a `Persist` nothing more comes until
+  /// `persist_done`.
+  MemberOutput? pollOutput() =>
+      MeshkeepCore.instance.api.crateApiMemberMemberPollOutput(that: this);
+
+  /// The next packet for the radio, if one may go now.
+  MemberTx? pollTransmit({required int monoMs, int? unixS}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberPollTransmit(
         that: this,
         monoMs: monoMs,
         unixS: unixS,
       );
 
-  /// Stops member sync with a depot.
-  void removeDepot({required List<int> depot}) => MeshkeepCore.instance.api
-      .crateApiMemberMemberRemoveDepot(that: this, depot: depot);
+  /// Gives back a channel packet kept from a `Heard` event. Fills the view
+  /// only.
+  void replayHeard({required List<int> payload, required int received}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberReplayHeard(
+        that: this,
+        payload: payload,
+        received: received,
+      );
+
+  /// Gives back one of this member's messages kept from a `Queued` event.
+  /// Fills the view only.
+  void replayOwn({
+    required MessageId message,
+    required int senderTs,
+    required String text,
+    required int received,
+  }) => MeshkeepCore.instance.api.crateApiMemberMemberReplayOwn(
+    that: this,
+    message: message,
+    senderTs: senderTs,
+    text: text,
+    received: received,
+  );
+
+  /// Gives back one stored record, before `start`. A record of a newer
+  /// format throws `UnknownVersion`: keep it, and `start` then refuses. A
+  /// damaged record throws and the member starts without it.
+  void restore({required RecordKey key, required List<int> value}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberRestore(
+        that: this,
+        key: key,
+        value: value,
+      );
 
   /// The user taps "Try again" on a held message.
-  List<OutboxOutput> retry({
-    required int monoMs,
-    int? unixS,
-    required MessageId message,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberRetry(
-    that: this,
-    monoMs: monoMs,
-    unixS: unixS,
-    message: message,
-  );
-
-  /// The user sends a text.
-  List<OutboxOutput> send({
-    required int monoMs,
-    int? unixS,
-    required String text,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberSend(
-    that: this,
-    monoMs: monoMs,
-    unixS: unixS,
-    text: text,
-  );
-
-  /// The sender stream, for the host to persist.
-  SenderStream stream() =>
-      MeshkeepCore.instance.api.crateApiMemberMemberStream(that: this);
-
-  /// The companion connected or rebooted.
-  List<SyncOutput> syncCompanionConnected({
-    required List<int> depot,
-    required int monoMs,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberSyncCompanionConnected(
-    that: this,
-    depot: depot,
-    monoMs: monoMs,
-  );
-
-  /// The outbox confirmed an epoch of this depot, with its depot time.
-  List<SyncOutput> syncEpochConfirmed({
-    required List<int> depot,
-    required int monoMs,
-    required int epoch,
-    required int depotTime,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberSyncEpochConfirmed(
-    that: this,
-    depot: depot,
-    monoMs: monoMs,
-    epoch: epoch,
-    depotTime: depotTime,
-  );
-
-  /// The user asks for older history from this depot.
-  List<SyncOutput> syncFetchOlder({
-    required List<int> depot,
-    required int monoMs,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberSyncFetchOlder(
-    that: this,
-    depot: depot,
-    monoMs: monoMs,
-  );
-
-  /// Prefixes still lacking from a depot, 4 bytes each.
-  List<Uint8List> syncLacking({required List<int> depot}) => MeshkeepCore
-      .instance
-      .api
-      .crateApiMemberMemberSyncLacking(that: this, depot: depot);
-
-  /// When a depot's member sync next needs a call, if ever.
-  int? syncNextDeadline({required List<int> depot}) => MeshkeepCore.instance.api
-      .crateApiMemberMemberSyncNextDeadline(that: this, depot: depot);
-
-  /// The member holds the packet with this 8-byte content hash.
-  List<SyncOutput> syncPacketHeld({
-    required List<int> depot,
-    required int monoMs,
-    required List<int> hash,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberSyncPacketHeld(
-    that: this,
-    depot: depot,
-    monoMs: monoMs,
-    hash: hash,
-  );
-
-  /// Any raw packet the radio decoded, for one depot's member sync. A
-  /// packet that does not decode is ignored.
-  List<SyncOutput> syncRawHeard({
-    required List<int> depot,
-    required int monoMs,
-    required List<int> raw,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberSyncRawHeard(
-    that: this,
-    depot: depot,
-    monoMs: monoMs,
-    raw: raw,
-  );
-
-  /// The record for a depot's member sync.
-  Uint8List syncRecord({required List<int> depot}) => MeshkeepCore.instance.api
-      .crateApiMemberMemberSyncRecord(that: this, depot: depot);
-
-  /// Restarts a depot's member sync from the record its last `Persist`
-  /// carried.
-  void syncRestore({required List<int> depot, required List<int> record}) =>
-      MeshkeepCore.instance.api.crateApiMemberMemberSyncRestore(
+  void retry({required int monoMs, int? unixS, required MessageId message}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberRetry(
         that: this,
-        depot: depot,
-        record: record,
+        monoMs: monoMs,
+        unixS: unixS,
+        message: message,
       );
 
-  /// A sequence gap within 32 in a stream.
-  List<SyncOutput> syncSequenceGap({
-    required List<int> depot,
-    required int monoMs,
-    required StreamKey stream,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberSyncSequenceGap(
-    that: this,
-    depot: depot,
-    monoMs: monoMs,
-    stream: stream,
-  );
+  /// Queues a text. Returns its id, or none when refused (a `Refused`
+  /// event says why).
+  MessageId? send({required int monoMs, int? unixS, required String text}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberSend(
+        that: this,
+        monoMs: monoMs,
+        unixS: unixS,
+        text: text,
+      );
 
-  SyncState syncState({required List<int> depot}) => MeshkeepCore.instance.api
+  /// Starts from the restored records and arms every timer. Throws
+  /// `UnknownVersion`, writing nothing, if a restored record was of a newer
+  /// format.
+  void start({required int monoMs, int? unixS}) => MeshkeepCore.instance.api
+      .crateApiMemberMemberStart(that: this, monoMs: monoMs, unixS: unixS);
+
+  MemberStatus status() =>
+      MeshkeepCore.instance.api.crateApiMemberMemberStatus(that: this);
+
+  SyncState? syncState({required List<int> depot}) => MeshkeepCore.instance.api
       .crateApiMemberMemberSyncState(that: this, depot: depot);
 
-  /// Runs a depot's due timers.
-  List<SyncOutput> syncTick({required List<int> depot, required int monoMs}) =>
-      MeshkeepCore.instance.api.crateApiMemberMemberSyncTick(
+  /// Runs every timer that is due, record retries included.
+  void tick({required int monoMs, int? unixS}) => MeshkeepCore.instance.api
+      .crateApiMemberMemberTick(that: this, monoMs: monoMs, unixS: unixS);
+
+  /// Meshkeep firmware reports an outbox packet sent. A stock companion
+  /// never does: the own flood heard repeated confirms it instead.
+  void transmitted({required int monoMs, int? unixS, required int handle}) =>
+      MeshkeepCore.instance.api.crateApiMemberMemberTransmitted(
         that: this,
-        depot: depot,
         monoMs: monoMs,
+        unixS: unixS,
+        handle: handle,
       );
 
-  /// Meshkeep firmware reports that a `Transmit` went on air.
-  List<OutboxOutput> transmitted({
-    required int monoMs,
-    int? unixS,
-    required int handle,
-  }) => MeshkeepCore.instance.api.crateApiMemberMemberTransmitted(
-    that: this,
-    monoMs: monoMs,
-    unixS: unixS,
-    handle: handle,
-  );
+  /// The channel in display order.
+  List<ViewItem> viewItems() =>
+      MeshkeepCore.instance.api.crateApiMemberMemberViewItems(that: this);
 }
 
 @sealed

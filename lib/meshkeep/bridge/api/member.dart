@@ -8,289 +8,378 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'rng.dart';
 import 'types.dart';
+import 'view.dart';
 
-// These functions are ignored because they are not marked as `pub`: `add_depot_id`, `empty`, `outbox_input`, `outbox_out`, `region`, `sync_index`, `sync_input`, `sync_out`, `sync_state`, `wall`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `empty`, `event_to`, `key_from`, `key_to`, `now`, `output_to`, `refusal_to`, `sync_state`, `terms_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Member>>
 abstract class Member implements RustOpaqueInterface {
-  /// Starts member sync with a depot, if not already running.
-  void addDepot({required List<int> depot});
+  /// The companion connected or rebooted.
+  void companionConnected({required int monoMs, int? unixS});
 
-  /// Epochs member sync has confirmed, per depot, oldest first: what
-  /// `outbox_start` takes.
-  List<DepotEpoch> confirmedEpochs();
-
-  /// Depots with member sync running, 4 bytes each.
+  /// Pinned depots, in invite order, 4 bytes each.
   List<Uint8List> depots();
 
   /// The user discards a message that is not Stored.
-  List<OutboxOutput> discard({
-    required int monoMs,
-    int? unixS,
-    required MessageId message,
-  });
+  void discard({required int monoMs, int? unixS, required MessageId message});
 
-  /// A new invite version for the outbox. Member sync for added or removed
-  /// depots is the host's call: `add_depot`, `remove_depot`.
-  List<OutboxOutput> inviteChanged({
+  /// Epochs confirmed for a depot, current last.
+  Uint16List epochs({required List<int> depot});
+
+  /// The user asks for older history from a depot.
+  void fetchOlder({required int monoMs, int? unixS, required List<int> depot});
+
+  /// A new invite version is held.
+  void inviteChanged({
     required int monoMs,
     int? unixS,
     required InviteTerms terms,
   });
 
+  /// Marks gaps of `stream` at or below `through` as expired.
+  void markExpired({required StreamKey stream, required int through});
+
   /// A member of the channel with this 16-byte secret, sending as
-  /// `sender_prefix` (the first 4 bytes of its MeshCore public key).
-  ///
-  /// `stream` is the sender stream last persisted; with none a new one is
-  /// made with an epoch not in `avoid_epochs`. A member sync starts for
-  /// each depot in `terms`. `rng` is the random source for the life of
-  /// this member: `MkRng.os()` in the app, `MkRng.seeded` in tests. It
-  /// is consumed.
+  /// `sender_prefix` (the first 4 bytes of its MeshCore public key), under
+  /// `terms`. Not started: `restore` each stored record, then `start`.
+  /// `rng` is the random source for the life of this member: `MkRng.os()`
+  /// in the app, `MkRng.seeded` in tests. It is consumed.
   factory Member({
     required List<int> secret,
     required List<int> senderPrefix,
-    SenderStream? stream,
-    required List<int> avoidEpochs,
     required InviteTerms terms,
     required MkRng rng,
   }) => MeshkeepCore.instance.api.crateApiMemberMemberNew(
     secret: secret,
     senderPrefix: senderPrefix,
-    stream: stream,
-    avoidEpochs: avoidEpochs,
     terms: terms,
     rng: rng,
   );
 
-  /// The earliest deadline of the outbox and every member sync.
+  /// The earliest monotonic time a call is needed, if ever.
   int? nextDeadline();
 
-  /// The companion connected or rebooted.
-  List<OutboxOutput> outboxCompanionConnected({
+  /// A channel record a stock companion decrypted and queued
+  /// (`RESP_CODE_CHANNEL_DATA_RECV` data of this channel's data type).
+  void onChannelRecord({
     required int monoMs,
     int? unixS,
+    required List<int> record,
   });
 
-  /// Member sync confirmed an epoch for a depot.
-  List<OutboxOutput> outboxEpochConfirmed({
-    required int monoMs,
-    int? unixS,
-    required List<int> depot,
-    required int epoch,
-  });
+  /// Every raw packet the radio decoded (`PUSH_CODE_LOG_RX_DATA`). Never
+  /// throws; true when it decoded as a raw packet.
+  bool onRx({required int monoMs, int? unixS, required List<int> raw});
 
-  /// Messages held.
-  int outboxLen();
-
-  /// When the outbox next needs a call, if ever.
-  int? outboxNextDeadline();
-
-  /// Any raw packet the radio decoded. A packet that does not decode is
-  /// ignored and gives no outputs.
-  List<OutboxOutput> outboxRawHeard({
-    required int monoMs,
-    int? unixS,
-    required List<int> raw,
-  });
-
-  /// Rebuilds a message from a record an outbox `Persist` carried. Call
-  /// for every stored record before `outbox_start`.
-  MessageId outboxRestore({required List<int> value});
-
-  /// Replaces the outbox with one rebuilt from `outbox_snapshot`.
-  void outboxRestoreSnapshot({required List<int> snapshot});
-
-  /// The outbox's whole in-memory state, timers included. Restore with
-  /// `outbox_restore_snapshot` in the same boot.
-  Uint8List outboxSnapshot();
-
-  /// Arms the timers of restored messages. `epochs` are those member sync
-  /// has confirmed (see `confirmed_epochs`).
-  List<OutboxOutput> outboxStart({
-    required int monoMs,
-    int? unixS,
-    required List<DepotEpoch> epochs,
-  });
-
-  /// The state of a message the outbox holds.
+  /// The outbox state of one of this member's messages.
   OutboxState? outboxState({required MessageId message});
 
-  /// Runs the outbox's due timers.
-  List<OutboxOutput> outboxTick({required int monoMs, int? unixS});
+  /// This member's sender prefix, 4 bytes.
+  Uint8List ownPrefix();
 
-  /// Stops member sync with a depot.
-  void removeDepot({required List<int> depot});
+  /// Answers the last `Persist`: `ok` only once the record is durable.
+  void persistDone({required int monoMs, int? unixS, required bool ok});
+
+  /// The next output, in order. After a `Persist` nothing more comes until
+  /// `persist_done`.
+  MemberOutput? pollOutput();
+
+  /// The next packet for the radio, if one may go now.
+  MemberTx? pollTransmit({required int monoMs, int? unixS});
+
+  /// Gives back a channel packet kept from a `Heard` event. Fills the view
+  /// only.
+  void replayHeard({required List<int> payload, required int received});
+
+  /// Gives back one of this member's messages kept from a `Queued` event.
+  /// Fills the view only.
+  void replayOwn({
+    required MessageId message,
+    required int senderTs,
+    required String text,
+    required int received,
+  });
+
+  /// Gives back one stored record, before `start`. A record of a newer
+  /// format throws `UnknownVersion`: keep it, and `start` then refuses. A
+  /// damaged record throws and the member starts without it.
+  void restore({required RecordKey key, required List<int> value});
 
   /// The user taps "Try again" on a held message.
-  List<OutboxOutput> retry({
-    required int monoMs,
-    int? unixS,
-    required MessageId message,
-  });
+  void retry({required int monoMs, int? unixS, required MessageId message});
 
-  /// The user sends a text.
-  List<OutboxOutput> send({
-    required int monoMs,
-    int? unixS,
-    required String text,
-  });
+  /// Queues a text. Returns its id, or none when refused (a `Refused`
+  /// event says why).
+  MessageId? send({required int monoMs, int? unixS, required String text});
 
-  /// The sender stream, for the host to persist.
-  SenderStream stream();
+  /// Starts from the restored records and arms every timer. Throws
+  /// `UnknownVersion`, writing nothing, if a restored record was of a newer
+  /// format.
+  void start({required int monoMs, int? unixS});
 
-  /// The companion connected or rebooted.
-  List<SyncOutput> syncCompanionConnected({
-    required List<int> depot,
-    required int monoMs,
-  });
+  MemberStatus status();
 
-  /// The outbox confirmed an epoch of this depot, with its depot time.
-  List<SyncOutput> syncEpochConfirmed({
-    required List<int> depot,
-    required int monoMs,
-    required int epoch,
-    required int depotTime,
-  });
+  SyncState? syncState({required List<int> depot});
 
-  /// The user asks for older history from this depot.
-  List<SyncOutput> syncFetchOlder({
-    required List<int> depot,
-    required int monoMs,
-  });
+  /// Runs every timer that is due, record retries included.
+  void tick({required int monoMs, int? unixS});
 
-  /// Prefixes still lacking from a depot, 4 bytes each.
-  List<Uint8List> syncLacking({required List<int> depot});
+  /// Meshkeep firmware reports an outbox packet sent. A stock companion
+  /// never does: the own flood heard repeated confirms it instead.
+  void transmitted({required int monoMs, int? unixS, required int handle});
 
-  /// When a depot's member sync next needs a call, if ever.
-  int? syncNextDeadline({required List<int> depot});
-
-  /// The member holds the packet with this 8-byte content hash.
-  List<SyncOutput> syncPacketHeld({
-    required List<int> depot,
-    required int monoMs,
-    required List<int> hash,
-  });
-
-  /// Any raw packet the radio decoded, for one depot's member sync. A
-  /// packet that does not decode is ignored.
-  List<SyncOutput> syncRawHeard({
-    required List<int> depot,
-    required int monoMs,
-    required List<int> raw,
-  });
-
-  /// The record for a depot's member sync.
-  Uint8List syncRecord({required List<int> depot});
-
-  /// Restarts a depot's member sync from the record its last `Persist`
-  /// carried.
-  void syncRestore({required List<int> depot, required List<int> record});
-
-  /// A sequence gap within 32 in a stream.
-  List<SyncOutput> syncSequenceGap({
-    required List<int> depot,
-    required int monoMs,
-    required StreamKey stream,
-  });
-
-  SyncState syncState({required List<int> depot});
-
-  /// Runs a depot's due timers.
-  List<SyncOutput> syncTick({required List<int> depot, required int monoMs});
-
-  /// Meshkeep firmware reports that a `Transmit` went on air.
-  List<OutboxOutput> transmitted({
-    required int monoMs,
-    int? unixS,
-    required int handle,
-  });
+  /// The channel in display order.
+  List<ViewItem> viewItems();
 }
 
-/// What the outbox asks of its host, in order. Only the fields of `kind`
-/// are set.
-class OutboxOutput {
-  final OutboxOutputKind kind;
-  final int? handle;
-  final Uint8List? raw;
+/// What the user interface is told. Only the fields of `kind` are set.
+class MemberEvent {
+  final MemberEventKind kind;
   final MessageId? message;
+  final int? senderTs;
+  final String? text;
   final OutboxState? state;
-  final Uint8List? depot;
-  final Uint8List? value;
   final Refusal? refusal;
-  final SenderStream? stream;
-  final int? epoch;
-  final int? depotTime;
 
-  const OutboxOutput({
+  /// 4 bytes.
+  final Uint8List? depot;
+  final Uint8List? payload;
+  final int? received;
+  final StreamKey? stream;
+  final int? sequence;
+  final int? inviteVersion;
+  final int? validUntil;
+
+  /// 4 bytes each.
+  final List<Uint8List>? depots;
+  final int? unix;
+
+  const MemberEvent({
     required this.kind,
-    this.handle,
-    this.raw,
     this.message,
+    this.senderTs,
+    this.text,
     this.state,
-    this.depot,
-    this.value,
     this.refusal,
+    this.depot,
+    this.payload,
+    this.received,
     this.stream,
-    this.epoch,
-    this.depotTime,
+    this.sequence,
+    this.inviteVersion,
+    this.validUntil,
+    this.depots,
+    this.unix,
   });
 
   @override
   int get hashCode =>
       kind.hashCode ^
-      handle.hashCode ^
-      const DeepCollectionEquality().hash(raw) ^
       message.hashCode ^
+      senderTs.hashCode ^
+      text.hashCode ^
       state.hashCode ^
-      const DeepCollectionEquality().hash(depot) ^
-      const DeepCollectionEquality().hash(value) ^
       refusal.hashCode ^
+      const DeepCollectionEquality().hash(depot) ^
+      const DeepCollectionEquality().hash(payload) ^
+      received.hashCode ^
       stream.hashCode ^
-      epoch.hashCode ^
-      depotTime.hashCode;
+      sequence.hashCode ^
+      inviteVersion.hashCode ^
+      validUntil.hashCode ^
+      const DeepCollectionEquality().hash(depots) ^
+      unix.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is OutboxOutput &&
+      other is MemberEvent &&
           runtimeType == other.runtimeType &&
           kind == other.kind &&
-          handle == other.handle &&
-          const DeepCollectionEquality().equals(raw, other.raw) &&
           message == other.message &&
+          senderTs == other.senderTs &&
+          text == other.text &&
           state == other.state &&
-          const DeepCollectionEquality().equals(depot, other.depot) &&
-          const DeepCollectionEquality().equals(value, other.value) &&
           refusal == other.refusal &&
+          const DeepCollectionEquality().equals(depot, other.depot) &&
+          const DeepCollectionEquality().equals(payload, other.payload) &&
+          received == other.received &&
           stream == other.stream &&
-          epoch == other.epoch &&
-          depotTime == other.depotTime;
+          sequence == other.sequence &&
+          inviteVersion == other.inviteVersion &&
+          validUntil == other.validUntil &&
+          const DeepCollectionEquality().equals(depots, other.depots) &&
+          unix == other.unix;
 }
 
-enum OutboxOutputKind {
-  /// Put `raw` on air. Meshkeep firmware answers `transmitted(handle)`.
-  transmit,
+enum MemberEventKind {
+  /// One of this member's messages was queued: `message`, `sender_ts`,
+  /// `text`.
+  queued,
 
-  /// `message` changed to `state`.
+  /// One of this member's messages changed: `message`, `state`.
   state,
+
+  /// A send was refused: `refusal`.
+  refused,
 
   /// Show that `depot` is not storing.
   depotNotStoring,
 
-  /// Store `value` for `message` durably before the transmits after it;
-  /// an empty value deletes the record.
+  /// A channel packet heard for the first time: `payload`, `received`.
+  /// Keep it for history and give it back with `replay_heard`.
+  heard,
+
+  /// A new message from another member: `message`, `sender_ts`, `text`.
+  message,
+
+  /// `sequence` of `stream` is missing.
+  gap,
+
+  /// An invite update arrived: `invite_version`, `valid_until`, `depots`.
+  inviteUpdate,
+
+  /// Up to date with `depot`, as of `unix` when the wall clock is known.
+  checkedAt,
+
+  /// The fourth attempt at a record write failed.
+  storageFault,
+
+  /// Every record write that faulted has since succeeded.
+  storageRecovered,
+}
+
+/// What the host is asked to do, in order. Only the fields of `kind` are
+/// set.
+class MemberOutput {
+  final MemberOutputKind kind;
+  final RecordKey? key;
+  final Uint8List? value;
+  final MemberEvent? event;
+
+  const MemberOutput({required this.kind, this.key, this.value, this.event});
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      key.hashCode ^
+      const DeepCollectionEquality().hash(value) ^
+      event.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MemberOutput &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          key == other.key &&
+          const DeepCollectionEquality().equals(value, other.value) &&
+          event == other.event;
+}
+
+enum MemberOutputKind {
+  /// Store `value` under `key`; an empty value deletes the record. Answer
+  /// with `persist_done`.
   persist,
 
-  /// A send was refused for `refusal`.
-  refused,
+  /// Tell the user interface `event`.
+  event,
+}
 
-  /// Store `stream` durably before the transmits after it.
-  persistStream,
+/// Counters and flags.
+class MemberStatus {
+  final bool started;
+  final bool storageFault;
+  final int outputsWaiting;
+  final int txWaiting;
 
-  /// A new `epoch` of `depot` is confirmed, with `depot_time`: pass it to
-  /// that depot's member sync.
-  epochConfirmed,
+  /// Record writes not yet durable: queued, in flight or failed.
+  final int unsaved;
+  final int outboxMessages;
+  final int txDropped;
+  final int eventsDropped;
+
+  const MemberStatus({
+    required this.started,
+    required this.storageFault,
+    required this.outputsWaiting,
+    required this.txWaiting,
+    required this.unsaved,
+    required this.outboxMessages,
+    required this.txDropped,
+    required this.eventsDropped,
+  });
+
+  @override
+  int get hashCode =>
+      started.hashCode ^
+      storageFault.hashCode ^
+      outputsWaiting.hashCode ^
+      txWaiting.hashCode ^
+      unsaved.hashCode ^
+      outboxMessages.hashCode ^
+      txDropped.hashCode ^
+      eventsDropped.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MemberStatus &&
+          runtimeType == other.runtimeType &&
+          started == other.started &&
+          storageFault == other.storageFault &&
+          outputsWaiting == other.outputsWaiting &&
+          txWaiting == other.txWaiting &&
+          unsaved == other.unsaved &&
+          outboxMessages == other.outboxMessages &&
+          txDropped == other.txDropped &&
+          eventsDropped == other.eventsDropped;
+}
+
+/// A packet for the radio.
+class MemberTx {
+  /// The raw packet, as `CMD_SEND_RAW_PACKET` takes it.
+  final Uint8List raw;
+
+  /// For outbox packets on Meshkeep firmware, answered by `transmitted`.
+  final int? handle;
+
+  const MemberTx({required this.raw, this.handle});
+
+  @override
+  int get hashCode =>
+      const DeepCollectionEquality().hash(raw) ^ handle.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MemberTx &&
+          runtimeType == other.runtimeType &&
+          const DeepCollectionEquality().equals(raw, other.raw) &&
+          handle == other.handle;
+}
+
+/// A record's key: `class` and a 16-byte `id`. Store records under both.
+class RecordKey {
+  /// 1 sender stream, 2 outbox message, 3 member sync with one depot.
+  final int class_;
+
+  /// 16 bytes.
+  final Uint8List id;
+
+  const RecordKey({required this.class_, required this.id});
+
+  @override
+  int get hashCode => class_.hashCode ^ const DeepCollectionEquality().hash(id);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecordKey &&
+          runtimeType == other.runtimeType &&
+          class_ == other.class_ &&
+          const DeepCollectionEquality().equals(id, other.id);
 }
 
 /// Why a send was refused.
@@ -301,83 +390,11 @@ enum Refusal {
   /// The outbox is full.
   full,
 
-  /// The sender stream has no sequence numbers left; make a new stream.
+  /// The sender stream has no sequence numbers left.
   streamSpent,
 }
 
-/// What member sync asks of its host, in order. `depot` is always set;
-/// otherwise only the fields of `kind` are.
-class SyncOutput {
-  final SyncOutputKind kind;
-  final Uint8List depot;
-  final Uint8List? raw;
-  final Uint8List? payload;
-  final int? epoch;
-  final int? checkedAtMs;
-
-  /// 4 bytes each.
-  final List<Uint8List>? prefixes;
-  final Uint8List? value;
-
-  const SyncOutput({
-    required this.kind,
-    required this.depot,
-    this.raw,
-    this.payload,
-    this.epoch,
-    this.checkedAtMs,
-    this.prefixes,
-    this.value,
-  });
-
-  @override
-  int get hashCode =>
-      kind.hashCode ^
-      const DeepCollectionEquality().hash(depot) ^
-      const DeepCollectionEquality().hash(raw) ^
-      const DeepCollectionEquality().hash(payload) ^
-      epoch.hashCode ^
-      checkedAtMs.hashCode ^
-      const DeepCollectionEquality().hash(prefixes) ^
-      const DeepCollectionEquality().hash(value);
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SyncOutput &&
-          runtimeType == other.runtimeType &&
-          kind == other.kind &&
-          const DeepCollectionEquality().equals(depot, other.depot) &&
-          const DeepCollectionEquality().equals(raw, other.raw) &&
-          const DeepCollectionEquality().equals(payload, other.payload) &&
-          epoch == other.epoch &&
-          checkedAtMs == other.checkedAtMs &&
-          const DeepCollectionEquality().equals(prefixes, other.prefixes) &&
-          const DeepCollectionEquality().equals(value, other.value);
-}
-
-enum SyncOutputKind {
-  /// Put `raw` on air.
-  transmit,
-
-  /// A channel packet `payload` recovered from a replay or push, checked.
-  /// Handle it as a received packet.
-  deliver,
-
-  /// A new `epoch` is confirmed for the depot: tell the outbox.
-  epochConfirmed,
-
-  /// Up to date with the depot as of `checked_at_ms`.
-  checkedAt,
-
-  /// An accepted announcement and the `prefixes` it lists.
-  announcement,
-
-  /// Store `value` durably for this depot, replacing the last.
-  persist,
-}
-
-/// Member sync's state, as in the spec's table.
+/// Member sync's state with one depot, as in the spec's table.
 enum SyncState {
   unknown,
   idle,
