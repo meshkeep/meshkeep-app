@@ -1,0 +1,457 @@
+// Meshkeep: the one Meshkeep channel the app is in. Joins from an invite,
+// owns the running channel, keeps the results log. The screens read this and
+// call it; the core and the engine do the protocol.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+
+import '../bridge/api/invite.dart';
+import '../bridge/api/member.dart';
+import '../bridge/api/rng.dart';
+import '../bridge/api/types.dart';
+import '../bridge/api/view.dart';
+import '../engine/channel_engine.dart';
+import '../engine/channel_runner.dart';
+import '../engine/clock.dart';
+import '../engine/record_store.dart';
+import '../export/export_log.dart';
+import '../invite/invite_preview.dart';
+import 'core_version.dart';
+import 'hidden_channels.dart';
+import 'host.dart';
+import 'session_store.dart';
+import 'strings.dart';
+
+/// The longest text the channel carries.
+const int maxTextBytes = 101;
+
+/// A message heard within this long of its sender time counts as received
+/// live; later, as catch-up.
+const int liveWindowS = 120;
+
+/// Builds the running channel for [terms]. Tests give a fake.
+typedef RunnerFactory =
+    ChannelRunner Function({
+      required MeshkeepHost host,
+      required MeshkeepRecordStore records,
+      required Invite invite,
+      required InviteTerms terms,
+      required Uint8List senderPrefix,
+      required String slotName,
+    });
+
+/// `MK ` plus the event name, cut to 31 UTF-8 bytes on a character boundary.
+String meshkeepSlotName(String eventName) {
+  var out = 'MK ';
+  var bytes = 3;
+  for (final r in eventName.runes) {
+    final ch = String.fromCharCode(r);
+    final n = utf8.encode(ch).length;
+    if (bytes + n > 31) break;
+    out += ch;
+    bytes += n;
+  }
+  return out;
+}
+
+/// An invite's terms with the flood scope the companion would use for its
+/// own floods (the invite's own region is not used in the field test).
+InviteTerms scopedTerms(Invite invite, Uint8List? scopeKey) {
+  final t = inviteTerms(invite: invite);
+  return InviteTerms(
+    depots: t.depots,
+    validFrom: t.validFrom,
+    validUntil: t.validUntil,
+    regionKey: scopeKey,
+  );
+}
+
+class ExportFile {
+  const ExportFile(this.name, this.content);
+
+  final String name;
+  final String content;
+}
+
+class MeshkeepSession extends ChangeNotifier {
+  MeshkeepSession({
+    required this.host,
+    required this.clock,
+    required this.store,
+    required this.makeRunner,
+  });
+
+  final MeshkeepHost host;
+  final EngineClock clock;
+  final MeshkeepSessionStore store;
+  final RunnerFactory makeRunner;
+
+  Invite? _invite;
+  ChannelRunner? _runner;
+  StreamSubscription<MemberEvent>? _events;
+  StreamSubscription<bool>? _readiness;
+  ExportLog _log = ExportLog();
+  List<ViewItem> _items = const [];
+  Set<String> _gaps = {};
+  String? _notice;
+  int? _checkedAt;
+  bool _starting = false;
+  bool _initialised = false;
+  Uint8List? _scopeSent;
+
+  /// The channel joined, or null.
+  Invite? get invite => _invite;
+
+  bool get joined => _invite != null;
+
+  String? get eventName => _invite?.eventName;
+
+  /// One line for the user: the last refusal or fault. Null when none.
+  String? get notice => _notice;
+
+  /// The channel in display order.
+  List<ViewItem> get items => _items;
+
+  /// Unix seconds of the last check with a depot, if any.
+  int? get checkedAtUnix => _checkedAt;
+
+  bool get running => _runner != null;
+
+  /// What the core is told is the companion's flood scope now.
+  Uint8List? get scopeKey => host.scopeKey;
+
+  /// Loads the stored invite and results log and follows the connection.
+  /// Call once.
+  Future<void> init() async {
+    if (_initialised) return;
+    _initialised = true;
+    _log = ExportLog(await store.loadLog());
+    final text = await store.loadInvite();
+    final p = text == null ? null : previewInvite(text);
+    if (p != null) {
+      _invite = p.invite;
+      MeshkeepHidden.hide(p.invite.secret);
+    }
+    _readiness = host.link.readiness.listen(_onReadiness);
+    host.changes.addListener(_hostChanged);
+    if (host.link.isReady) _row('companion_connected');
+    notifyListeners();
+    unawaited(_maybeStart());
+  }
+
+  /// Checks [text] without joining.
+  InvitePreview? preview(String text) => previewInvite(text);
+
+  /// Joins the channel in [text]. False, with [notice] set, when it does not.
+  Future<bool> join(String text) async {
+    final p = previewInvite(text);
+    if (p == null) return _refuse(MkText.notAnInvite);
+    if (_invite != null) return _refuse(MkText.alreadyJoined);
+    if (!host.link.isReady || host.ownKey == null) {
+      return _refuse(MkText.connectFirst);
+    }
+    if (pickSlot(host.link, p.invite.secret).index == null) {
+      return _refuse(noFreeSlotMessage);
+    }
+    await store.saveInvite(p.text);
+    _invite = p.invite;
+    _notice = null;
+    MeshkeepHidden.hide(p.invite.secret);
+    notifyListeners();
+    await _maybeStart();
+    return true;
+  }
+
+  /// Leaves the channel: clears its companion slot and forgets it. False,
+  /// with [notice] set, when the radio is not connected.
+  Future<bool> leave() async {
+    final inv = _invite;
+    if (inv == null) return true;
+    if (!host.link.isReady) return _refuse(MkText.connectToLeave);
+    final slot = _runner?.slot ?? pickSlot(host.link, inv.secret).index;
+    await _stop();
+    // Only the slot that holds this channel is cleared.
+    for (final s in host.link.slots) {
+      if (s.index == slot && _same(s.secret, inv.secret)) {
+        await host.link.setSlot(s.index, '', Uint8List(16));
+      }
+    }
+    await store.clear();
+    MeshkeepHidden.show(inv.secret);
+    _invite = null;
+    _items = const [];
+    _gaps = {};
+    _checkedAt = null;
+    _notice = null;
+    _log = ExportLog();
+    notifyListeners();
+    return true;
+  }
+
+  /// Sends [text]. Returns the one-line reason when it is refused.
+  String? send(String text) {
+    final r = _runner;
+    if (r == null || text.isEmpty) return null;
+    if (utf8.encode(text).length > maxTextBytes) {
+      return _setNotice(MkText.tooLong);
+    }
+    _notice = null;
+    r.send(text);
+    return null;
+  }
+
+  void retry(MessageId id) => _runner?.retry(id);
+
+  /// Asks every depot for older messages.
+  void catchUp() {
+    final inv = _invite;
+    final r = _runner;
+    if (inv == null || r == null) return;
+    for (final d in inv.depots) {
+      r.fetchOlder(d);
+    }
+  }
+
+  /// Completes once every input so far has been handled.
+  Future<void> settled() async => _runner?.settled();
+
+  bool isOwn(ViewItem i) {
+    final key = host.ownKey;
+    final id = i.id;
+    if (key == null || id == null) return false;
+    for (var n = 0; n < id.senderPrefix.length && n < 4; n++) {
+      if (id.senderPrefix[n] != key[n]) return false;
+    }
+    return true;
+  }
+
+  /// The results log as a file.
+  ExportFile exportFile() => ExportFile(
+    exportFileName(host.deviceName, clock.unixS ?? 0),
+    _log.render(coreVersion: meshkeepCoreVersion),
+  );
+
+  /// Message rows as written so far.
+  List<String> get logLines => List.unmodifiable(_log.lines);
+
+  // ---- internals ----
+
+  bool _refuse(String line) {
+    _notice = line;
+    notifyListeners();
+    return false;
+  }
+
+  String _setNotice(String line) {
+    _notice = line;
+    notifyListeners();
+    return line;
+  }
+
+  void _hostChanged() {
+    unawaited(_maybeStart());
+    final r = _runner;
+    final inv = _invite;
+    if (r == null || inv == null) return;
+    final k = host.scopeKey;
+    if (!_sameNullable(k, _scopeSent)) {
+      _scopeSent = k;
+      r.inviteChanged(scopedTerms(inv, k));
+    }
+  }
+
+  void _onReadiness(bool ready) {
+    _row(ready ? 'companion_connected' : 'companion_disconnected');
+    unawaited(_maybeStart());
+  }
+
+  Future<void> _maybeStart() async {
+    final inv = _invite;
+    final key = host.ownKey;
+    if (inv == null || _runner != null || _starting) return;
+    if (key == null || !host.link.isReady) return;
+    _starting = true;
+    try {
+      final name = '${hexOf(key.sublist(0, 4))}-'
+          '${hexOf(inv.secret.sublist(0, 4))}';
+      final records = await store.openRecords(name);
+      _scopeSent = host.scopeKey;
+      final r = makeRunner(
+        host: host,
+        records: records,
+        invite: inv,
+        terms: scopedTerms(inv, _scopeSent),
+        senderPrefix: Uint8List.fromList(key.sublist(0, 4)),
+        slotName: meshkeepSlotName(inv.eventName),
+      );
+      _events = r.events.listen(_onEvent);
+      _runner = r;
+      await r.start();
+      _refresh();
+      notifyListeners();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _stop() async {
+    final r = _runner;
+    _runner = null;
+    await _events?.cancel();
+    _events = null;
+    await r?.dispose();
+  }
+
+  void _onEvent(MemberEvent e) {
+    final r = _runner;
+    switch (e.kind) {
+      case MemberEventKind.queued:
+        _row('sent', message: e.message, state: 'queued', depots: 0);
+      case MemberEventKind.state:
+        final s = e.state!;
+        _row(
+          'state',
+          message: e.message,
+          state: s.expired ? 'expired' : s.kind.name,
+          depots: s.storedDepots,
+        );
+      case MemberEventKind.message:
+        final ts = e.senderTs;
+        final now = clock.unixS;
+        final live = ts != null && now != null && now - ts <= liveWindowS;
+        final rx = live ? r?.lastRx : null;
+        _row(
+          'received',
+          message: e.message,
+          how: live ? 'live' : 'catch-up',
+          snr: rx?.snr,
+          rssi: rx?.rssi,
+        );
+      case MemberEventKind.gap:
+        if (e.stream != null && e.sequence != null) {
+          _row('gap', idText: streamSequenceText(e.stream!, e.sequence!));
+        }
+      case MemberEventKind.refused:
+        _notice = switch (e.refusal) {
+          Refusal.tooLong => MkText.tooLong,
+          Refusal.full => MkText.outboxFull,
+          Refusal.streamSpent => MkText.streamSpent,
+          null => _notice,
+        };
+      case MemberEventKind.checkedAt:
+        _checkedAt = e.unix ?? _checkedAt;
+      case MemberEventKind.depotNotStoring:
+        if (e.depot != null) {
+          _notice = MkText.depotNotStoring(hexOf(e.depot!));
+        }
+      case MemberEventKind.storageFault:
+        _notice = MkText.storageFault;
+      case MemberEventKind.storageRecovered:
+        _notice = null;
+      case MemberEventKind.heard:
+      case MemberEventKind.inviteUpdate:
+        break;
+    }
+    _refresh();
+    notifyListeners();
+  }
+
+  /// Takes the view from the runner and logs each gap that has gone.
+  void _refresh() {
+    final r = _runner;
+    if (r == null) return;
+    _items = r.viewItems();
+    final now = <String>{};
+    for (final i in _items) {
+      final s = i.stream;
+      final from = i.gapFrom;
+      final to = i.gapTo;
+      if (i.kind != ViewItemKind.gap || s == null || from == null || to == null) {
+        continue;
+      }
+      for (var q = from; q <= to && q - from < 1000; q++) {
+        now.add(streamSequenceText(s, q));
+      }
+    }
+    for (final g in _gaps.difference(now)) {
+      _row('gap_filled', idText: g);
+    }
+    _gaps = now;
+  }
+
+  void _row(
+    String event, {
+    MessageId? message,
+    String? idText,
+    String? state,
+    int? depots,
+    String? how,
+    double? snr,
+    int? rssi,
+  }) {
+    final line = _log.add(
+      unixS: clock.unixS,
+      monoMs: clock.monoMs,
+      event: event,
+      message: message,
+      messageId: idText,
+      state: state,
+      depotCount: depots,
+      howReceived: how,
+      snr: snr,
+      rssi: rssi,
+    );
+    unawaited(
+      store.appendLog(line).catchError((Object _) {
+        // The row stays in memory and in the next export.
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _readiness?.cancel();
+    _events?.cancel();
+    host.changes.removeListener(_hostChanged);
+    unawaited(_runner?.dispose());
+    super.dispose();
+  }
+
+  static bool _same(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _sameNullable(Uint8List? a, Uint8List? b) =>
+      (a == null && b == null) || (a != null && b != null && _same(a, b));
+}
+
+typedef MkRngMaker = MkRng Function();
+
+/// The runner the app uses: the channel engine over the companion link.
+RunnerFactory engineRunnerFactory(EngineClock clock, MkRngMaker rng) =>
+    ({
+      required host,
+      required records,
+      required invite,
+      required terms,
+      required senderPrefix,
+      required slotName,
+    }) => EngineRunner(
+      MeshkeepChannelEngine(
+        link: host.link,
+        clock: clock,
+        store: records,
+        secret: invite.secret,
+        senderPrefix: senderPrefix,
+        terms: terms,
+        slotName: slotName,
+        rng: rng,
+      ),
+    );

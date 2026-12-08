@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../helpers/snack_bar_builder.dart';
 import '../l10n/l10n.dart';
+import '../meshkeep/ui/core_version.dart';
 import '../theme/mesh_theme.dart';
 import '../widgets/adaptive_app_bar_title.dart';
 import '../widgets/mesh_nav_tile.dart';
@@ -101,6 +102,13 @@ class _AboutScreenState extends State<AboutScreen> {
                           const SizedBox(height: 2),
                           Text(
                             version,
+                            style: MeshTheme.mono(
+                              fontSize: 14,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            meshkeepCoreVersion,
                             style: MeshTheme.mono(
                               fontSize: 14,
                               color: scheme.onSurfaceVariant,
