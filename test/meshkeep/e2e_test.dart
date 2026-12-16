@@ -3,9 +3,11 @@
 // clock. No radio, no sleeps, no real waits: time moves only when the test
 // moves it.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/testkit.dart';
@@ -54,17 +56,59 @@ class MeshRadio extends FakeCompanion {
     }
   }
 
-  /// The radio hears [raw] on air, if a companion is connected.
+  /// True for a companion that queues channel data while no app is
+  /// connected, as the real one does for a channel held in a slot.
+  bool queuesOffline = false;
+
+  /// The slot holding the channel, for queued frames.
+  int queueSlot = 1;
+
+  /// Channel data frames queued while no app was connected.
+  final List<Uint8List> offlineQueue = [];
+
+  /// The radio hears [raw] on air: the app gets it if a companion is
+  /// connected, else the companion may queue the channel data.
   void hearOnAir(Uint8List raw) {
-    if (ready) hear(raw);
+    if (ready) {
+      hear(raw);
+    } else if (queuesOffline && isFlood(raw)) {
+      final record = ChannelKeys.fromSecret(secret: secret)
+          .unseal(payload: testkitPayload(raw: raw));
+      offlineQueue.add(
+        Uint8List.fromList([
+          mkRespChannelDataRecv, 24, 0, 0, queueSlot, 2, //
+          mkChannelDataType & 0xff, mkChannelDataType >> 8, record.length,
+          ...record,
+        ]),
+      );
+    }
+  }
+
+  /// The connector drains the queue to the app, as it does once the
+  /// channels are read.
+  void drainOfflineQueue() {
+    final frames = List.of(offlineQueue);
+    offlineQueue.clear();
+    frames.forEach(push);
+  }
+}
+
+/// A store whose first read can be held.
+class GatedStore extends MemoryStore {
+  Completer<void>? loadGate;
+
+  @override
+  Future<Map<RecordKey, Uint8List>> loadRecords() async {
+    await loadGate?.future;
+    return super.loadRecords();
   }
 }
 
 /// A member: an engine on a fake companion, with its own store.
 class Node {
-  Node(this.name, this.mesh, Uint8List prefix, int seed)
+  Node(this.name, this.mesh, Uint8List prefix, int seed, {MemoryStore? store})
     : radio = MeshRadio(name, mesh),
-      store = MemoryStore() {
+      store = store ?? MemoryStore() {
     store.companion = radio;
     engine = MeshkeepChannelEngine(
       link: radio,
@@ -112,8 +156,14 @@ class Mesh {
   /// Decides which packets are lost.
   Loss? loss;
 
-  Node add(String name, List<int> prefix, int seed) =>
-      nodes[name] = Node(name, this, Uint8List.fromList(prefix), seed);
+  Node add(String name, List<int> prefix, int seed, {MemoryStore? store}) =>
+      nodes[name] = Node(
+        name,
+        this,
+        Uint8List.fromList(prefix),
+        seed,
+        store: store,
+      );
 
   /// Starts every engine and connects every companion.
   Future<void> startAll() async {
@@ -279,5 +329,62 @@ void main() {
     await mesh.run(25 * minute);
     expect(sender.state(id).kind, OutboxStateKind.held);
     expect(sender.radio.floods, hasLength(1));
+  });
+
+  test('records queued on the companion while away reach the engine once, '
+      'however early the companion drains', () async {
+    final mesh = Mesh();
+    final sender = mesh.add('A', [0xa1, 0x02, 0x03, 0x04], seedSender);
+    final store = GatedStore();
+    final receiver = mesh.add(
+      'B',
+      [0xb1, 0x02, 0x03, 0x04],
+      seedReceiver,
+      store: store,
+    );
+    receiver.radio.queuesOffline = true;
+    receiver.radio.slotMap[receiver.radio.queueSlot] = CompanionSlot(
+      index: receiver.radio.queueSlot,
+      name: 'Marshals',
+      secret: secret,
+    );
+    await sender.engine.start();
+    await sender.engine.settled();
+    sender.radio.connect();
+    await sender.engine.settled();
+
+    sender.engine.send('Water at 12');
+    sender.engine.send('Runner 212 through');
+    await mesh.run(2 * minute);
+    expect(receiver.radio.offlineQueue, hasLength(2));
+
+    // The app opens. The companion drains while the engine still loads.
+    store.loadGate = Completer<void>();
+    final starting = receiver.engine.start();
+    receiver.radio.connect();
+    receiver.radio.drainOfflineQueue();
+    store.loadGate!.complete();
+    await starting;
+    await receiver.engine.settled();
+
+    expect(
+      receiver.received.map((e) => e.text),
+      unorderedEquals(['Water at 12', 'Runner 212 through']),
+    );
+    expect(
+      receiver.received.map((e) => e.source),
+      everyElement(ReceiveSource.companionQueue),
+    );
+
+    // The depot holds both too: its copies add nothing.
+    await mesh.run(10 * minute);
+    expect(receiver.received, hasLength(2));
+    expect(
+      receiver.engine
+          .viewItems()
+          .where((i) => i.kind == ViewItemKind.message)
+          .map((i) => i.text),
+      unorderedEquals(['Water at 12', 'Runner 212 through']),
+    );
   });
 }

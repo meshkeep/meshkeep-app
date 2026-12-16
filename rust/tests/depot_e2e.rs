@@ -3,13 +3,14 @@
 
 use std::collections::BTreeMap;
 
+use meshkeep_bridge::api::keys::ChannelKeys;
 use meshkeep_bridge::api::member::{
     Member, MemberEvent, MemberEventKind, MemberOutputKind, ReceiveSource, RecordKey,
 };
 use meshkeep_bridge::api::rng::MkRng;
 use meshkeep_bridge::api::testkit::{
     testkit_depot_new, testkit_depot_next_deadline, testkit_depot_on_raw, testkit_depot_tick,
-    testkit_echo, TestkitDepot,
+    testkit_echo, testkit_payload, TestkitDepot,
 };
 use meshkeep_bridge::api::types::{InviteTerms, MessageId, OutboxStateKind};
 
@@ -26,6 +27,7 @@ struct Node {
     store: BTreeMap<(u8, Vec<u8>), Vec<u8>>,
     events: Vec<MemberEvent>,
     floods: usize,
+    flooded: Vec<Vec<u8>>,
     up: bool,
 }
 
@@ -56,6 +58,7 @@ fn node(prefix: u8, seed: u64, now: u64) -> Node {
         store: BTreeMap::new(),
         events: vec![],
         floods: 0,
+        flooded: vec![],
         up: false,
     }
 }
@@ -77,6 +80,7 @@ fn drain(n: &mut Node, now: u64) -> Vec<Vec<u8>> {
         while let Some(t) = n.m.poll_transmit(now, unix(now)) {
             if is_flood(&t.raw) {
                 n.floods += 1;
+                n.flooded.push(t.raw.clone());
             }
             sent.push(t.raw);
         }
@@ -279,4 +283,28 @@ fn no_depot_shows_waiting_then_no_depot_in_reach() {
     w.run(25 * MIN);
     assert_eq!(kind(&w, &id).0, OutboxStateKind::Held);
     assert_eq!(w.a.floods, 1);
+}
+
+#[test]
+fn a_flood_unseals_to_the_record_a_companion_would_queue() {
+    let mut w = World::new();
+    w.send("Checkpoint 4 clear");
+    w.run(5_000);
+    let payload = testkit_payload(w.a.flooded[0].clone()).unwrap();
+    let record = ChannelKeys::from_secret(SECRET.to_vec())
+        .unwrap()
+        .unseal(payload)
+        .unwrap();
+    // A member that never heard the flood takes it as companion queue data.
+    let mut late = node(0xc1, 3, w.now);
+    late.m.on_channel_record(w.now, unix(w.now), record.clone());
+    late.m.on_channel_record(w.now, unix(w.now), record);
+    drain(&mut late, w.now);
+    assert_eq!(
+        messages(&late),
+        vec![(
+            Some("Checkpoint 4 clear".into()),
+            Some(ReceiveSource::CompanionQueue)
+        )]
+    );
 }

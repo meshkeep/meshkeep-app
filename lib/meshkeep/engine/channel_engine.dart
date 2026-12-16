@@ -73,6 +73,9 @@ bool _sameBytes(Uint8List a, Uint8List b) {
   return true;
 }
 
+/// Channel data frames kept while the core starts.
+const int maxEarlyFrames = 1024;
+
 /// Waits before retrying a failed history write; the last repeats.
 const List<int> historyRetryMs = [1000, 10000, 60000, 600000];
 
@@ -119,6 +122,11 @@ class MeshkeepChannelEngine {
   MemberEvent? _pendingEvent;
   int _historyFailures = 0;
   EngineTimer? _historyTimer;
+  bool _listening = false;
+
+  /// Channel data heard before the core was started: the companion's offline
+  /// queue arrives while records and history load.
+  final List<Uint8List> _early = [];
 
   /// What the user interface is told, in the core's order.
   Stream<MemberEvent> get events => _events.stream;
@@ -142,6 +150,11 @@ class MeshkeepChannelEngine {
   /// follows the companion.
   Future<void> start() async {
     if (_member != null) return;
+    // Before any await: the companion drains its queue while this loads.
+    if (!_listening) {
+      _listening = true;
+      _subs.add(link.frames.listen(_onFrame));
+    }
     final m = Member(
       secret: secret,
       senderPrefix: senderPrefix,
@@ -176,6 +189,7 @@ class MeshkeepChannelEngine {
     } on MkError catch (e) {
       if (e.code == 'UnknownVersion') {
         _state = ChannelEngineState.needsNewerApp;
+        _early.clear();
         m.dispose();
         return;
       }
@@ -184,7 +198,9 @@ class MeshkeepChannelEngine {
     }
     _member = m;
     _state = ChannelEngineState.running;
-    _subs.add(link.frames.listen(_onFrame));
+    final early = List.of(_early);
+    _early.clear();
+    early.forEach(_onFrame);
     _subs.add(
       link.readiness.listen((ready) {
         if (ready) _onReady();
@@ -269,6 +285,12 @@ class MeshkeepChannelEngine {
 
   void _onFrame(Uint8List f) {
     if (f.isEmpty) return;
+    if (_member == null) {
+      if (f[0] == mkRespChannelDataRecv && _early.length < maxEarlyFrames) {
+        _early.add(Uint8List.fromList(f));
+      }
+      return;
+    }
     switch (f[0]) {
       case mkPushLogRxData:
         if (f.length > 3) {

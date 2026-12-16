@@ -9,6 +9,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `decode`, `keys`, `settle`
 
+/// The payload of the raw packet `raw`: what the companion decrypts and
+/// queues as channel data when it holds the channel in a slot.
+Uint8List testkitPayload({required List<int> raw}) =>
+    MeshkeepCore.instance.api.crateApiTestkitTestkitPayload(raw: raw);
+
 /// `raw` as heard after two repeaters passed it on: a flood with the same
 /// payload and a two-hop path.
 Uint8List testkitEcho({required List<int> raw}) =>

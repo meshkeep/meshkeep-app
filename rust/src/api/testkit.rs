@@ -29,6 +29,13 @@ fn decode(raw: &[u8]) -> Result<RawPacket, MkError> {
     Ok(RawPacket::decode(raw)?)
 }
 
+/// The payload of the raw packet `raw`: what the companion decrypts and
+/// queues as channel data when it holds the channel in a slot.
+#[frb(sync)]
+pub fn testkit_payload(raw: Vec<u8>) -> Result<Vec<u8>, MkError> {
+    Ok(decode(&raw)?.payload.to_vec())
+}
+
 /// `raw` as heard after two repeaters passed it on: a flood with the same
 /// payload and a two-hop path.
 #[frb(sync)]

@@ -75,7 +75,7 @@ class MeshkeepCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1994589983;
+  int get rustContentHash => -486971931;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -417,6 +417,8 @@ abstract class MeshkeepCoreApi extends BaseApi {
   });
 
   Uint8List crateApiTestkitTestkitEcho({required List<int> raw});
+
+  Uint8List crateApiTestkitTestkitPayload({required List<int> raw});
 
   Uint8List crateApiTestkitTestkitSyncRecord({
     required List<int> secret,
@@ -2764,6 +2766,29 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "testkit_echo", argNames: ["raw"]);
 
   @override
+  Uint8List crateApiTestkitTestkitPayload({required List<int> raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(raw, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitPayloadConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitPayloadConstMeta =>
+      const TaskConstMeta(debugName: "testkit_payload", argNames: ["raw"]);
+
+  @override
   Uint8List crateApiTestkitTestkitSyncRecord({
     required List<int> secret,
     required List<int> depot,
@@ -2776,7 +2801,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_list_prim_u_8_loose(secret, serializer);
           sse_encode_list_prim_u_8_loose(depot, serializer);
           sse_encode_u_16(epoch, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2802,7 +2827,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
