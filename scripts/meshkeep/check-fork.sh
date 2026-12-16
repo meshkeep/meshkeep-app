@@ -98,5 +98,17 @@ has pubspec.yaml '  flutter_rust_bridge: ' "flutter_rust_bridge dependency is go
 has pubspec.yaml '  flutter_rust_bridge_hooks: ' "flutter_rust_bridge_hooks dependency is gone"
 has hook/build.dart "cratePath: 'rust'" "build hook does not build rust/"
 
+# No seasonal content: no bundled theme assets, no preset list, no entry points.
+# The upstream holiday_* files stay in the tree unused; nothing else may use them.
+if grep -qE '^[[:space:]]*-[[:space:]]+assets/(themes/.*)?[[:space:]]*$' pubspec.yaml; then bad "theme assets are bundled (pubspec.yaml)"; fi
+lacks lib/models/custom_theme.dart 'holidayPresets' "holiday theme presets are back"
+lacks lib/models/custom_theme.dart '_HolidayIcons' "holiday theme icons are back"
+lacks lib/main.dart 'startDateWatch' "automatic holiday theme check is back in main.dart"
+lacks lib/screens/app_settings_screen.dart 'olidayAnimations' "holiday animations toggle is back in settings"
+lacks lib/screens/themes_screen.dart 'olidayAuto' "automatic holiday themes are back in the theme picker"
+seasonal_refs=$(grep -rlIE 'holiday_triggers\.dart|holiday_animations\.dart|holiday_schedule\.dart|HolidayTrigger|startDateWatch|autoHoliday' lib --include='*.dart' \
+  | grep -vxE 'lib/(helpers/holiday_triggers|widgets/holiday_animations|models/holiday_schedule|services/app_settings_service)\.dart' || true)
+[ -z "$seasonal_refs" ] || bad "seasonal code is used outside its own files: $(echo $seasonal_refs)"
+
 [ "$fail" = 0 ] && echo "ok: Meshkeep changes intact"
 exit "$fail"

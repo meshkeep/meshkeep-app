@@ -54,6 +54,14 @@ t "upstream workflow flow style on" .github/workflows/build.yml 's/on:\n  workfl
 t "meshkeep-ci pull_request added" .github/workflows/meshkeep-ci.yml 's/on:\n/on:\n  pull_request:\n/'
 t "meshkeep-upstream schedule added" .github/workflows/meshkeep-upstream.yml 's/  workflow_dispatch:/  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * 1"/'
 
+t "theme assets bundled again" pubspec.yaml 's/(    - assets\/fonts\/\n)/${1}    - assets\/themes\/christmas\/\n/'
+t "blanket assets entry in pubspec" pubspec.yaml 's/(    - assets\/fonts\/\n)/${1}    - assets\/\n/'
+t "holiday presets back" lib/models/custom_theme.dart 's/(static CustomTheme\? presetById)/static const List<CustomTheme> holidayPresets = [];\n  $1/'
+t "date watch back in main" lib/main.dart 's/(await appSettingsService\.loadSettings\(\);)/$1\n  appSettingsService.startDateWatch();/'
+t "holiday toggle back in settings" lib/screens/app_settings_screen.dart 's/(\n  Widget build)/\n  \/\/ appSettings_holidayAnimations\n$1/'
+t "holiday auto switch back in theme picker" lib/screens/themes_screen.dart 's/(\n  Widget build)/\n  \/\/ themes_holidayAutoSwitch\n$1/'
+t "chat screen uses the holiday watcher" lib/screens/chat_screen.dart 's/^/import "..\/widgets\/holiday_animations.dart";\n/'
+
 t "bridge dependency removed" pubspec.yaml 's/  flutter_rust_bridge: [^\n]*\n//'
 t "bridge hooks dependency removed" pubspec.yaml 's/  flutter_rust_bridge_hooks: [^\n]*\n//'
 

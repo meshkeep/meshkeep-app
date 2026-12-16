@@ -122,7 +122,7 @@ void main() {
     expect(node.increasedValue, '40%');
     expect(node.decreasedValue, '20%');
 
-    // Holiday presets use 0.35, between two steps of the slider.
+    // A fade between two steps of the slider.
     node = await pumpFade(0.35);
     expect(node.value, '35%');
     expect(node.increasedValue, '40%');

@@ -23,9 +23,7 @@ class ThemesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final settingsService = context.watch<AppSettingsService>();
-    // The theme actually showing, which may be an automatic holiday theme.
     final activeId = settingsService.activeCustomTheme?.id;
-    final autoHoliday = settingsService.autoHolidayTheme;
     final myThemes = settingsService.settings.customThemes;
 
     return Scaffold(
@@ -104,32 +102,6 @@ class ThemesScreen extends StatelessWidget {
             ),
             for (final preset in CustomTheme.presets)
               _presetTile(context, settingsService, preset, activeId),
-            SectionHeader(l10n.themes_holidays),
-            SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 4,
-              ),
-              secondary: const Icon(Icons.event_available_outlined, size: 24),
-              title: Text(l10n.themes_holidayAutoSwitch),
-              subtitle: Text(l10n.themes_holidayAutoSwitchSubtitle),
-              value: settingsService.settings.holidayAutoSwitch,
-              onChanged: settingsService.setHolidayAutoSwitch,
-            ),
-            if (autoHoliday != null)
-              _AutoHolidayNote(
-                l10n.themes_holidayAutoApplied(autoHoliday.name),
-              ),
-            for (final preset in CustomTheme.holidayPresets)
-              _presetTile(
-                context,
-                settingsService,
-                preset,
-                activeId,
-                subtitle: preset.id == autoHoliday?.id
-                    ? l10n.themes_holidayAutoAppliedTag
-                    : null,
-              ),
           ],
         ),
       ),
@@ -140,13 +112,11 @@ class ThemesScreen extends StatelessWidget {
     BuildContext context,
     AppSettingsService settingsService,
     CustomTheme preset,
-    String? activeId, {
-    String? subtitle,
-  }) {
+    String? activeId,
+  ) {
     final l10n = context.l10n;
     return _ThemeTile(
       name: preset.name,
-      subtitle: subtitle,
       background: preset.background,
       accent: preset.accent,
       preview: preset.icons.isEmpty
@@ -405,37 +375,6 @@ class ThemesScreen extends StatelessWidget {
     showDismissibleSnackBar(
       context,
       content: Text(context.l10n.themes_imported(stored.name)),
-    );
-  }
-}
-
-/// Explains that a holiday theme was switched on automatically and that the
-/// user's own theme returns afterwards.
-class _AutoHolidayNote extends StatelessWidget {
-  final String text;
-
-  const _AutoHolidayNote(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, size: 24, color: scheme.primary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

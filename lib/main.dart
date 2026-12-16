@@ -99,8 +99,6 @@ void main() async {
   // `appSettingsService.settings`, so this cannot stay where it used to be
   // (after the constructions) without those two starting out wrong.
   await appSettingsService.loadSettings();
-  // Re-check the automatic holiday theme when the date changes.
-  appSettingsService.startDateWatch();
   // Undo a review-mode session the app was killed in before it could exit.
   await endReviewModeSession(appSettingsService);
   final chatBackgroundService = ChatBackgroundService(appSettingsService);

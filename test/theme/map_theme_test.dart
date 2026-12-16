@@ -11,7 +11,7 @@ import 'package:meshcore_open/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  final custom = CustomTheme.holidayPresets.first;
+  final custom = CustomTheme.presets.first;
 
   test('stock themes keep the fixed map palette', () {
     for (final data in [MeshTheme.dark(), MeshTheme.light()]) {
