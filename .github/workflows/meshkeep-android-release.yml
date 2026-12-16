@@ -76,7 +76,7 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle.kts', 'android/settings.gradle.kts', 'android/app/build.gradle.kts', 'pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
-      - run: flutter pub get
+      # No separate pub get and no --no-pub: the build must regenerate the plugin registrant, or integration_test (a dev dependency) stays in it and the release compile fails.
       - name: Build the app bundle and APK
         env:
           BUILD_NAME: ${{ steps.version.outputs.name }}
@@ -94,7 +94,7 @@ jobs:
           PROPS
           fi
           # arm64-v8a only, matching abiFilters in android/app/build.gradle.kts.
-          args=(--release --no-pub --target-platform android-arm64 --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY")
+          args=(--release --target-platform android-arm64 --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY")
           flutter build appbundle "${args[@]}"
           flutter build apk "${args[@]}"
           rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
