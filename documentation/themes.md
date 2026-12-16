@@ -32,6 +32,8 @@ Themes you created or imported. Each has a menu with **Edit**, **Copy theme code
 
 Preset menus offer **Customize a copy** (opens the editor on a copy under "My themes") and **Copy theme code**. Presets themselves can't be edited.
 
+On web, JPEG XL pictures in themes made on other devices show only in browsers that can display JPEG XL, such as Chrome 155, Firefox 158 and Safari 17 or later. Other browsers, such as Edge, show the default icons and no background picture.
+
 ## Creating and Editing a Theme
 
 Tap **Create theme** (or **Edit** / **Customize a copy**) to open the editor. A live preview shows chat bubbles and a switch in the new colors.

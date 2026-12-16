@@ -55,14 +55,14 @@ void main() {
     );
   });
 
-  test('asset references survive JSON and share codes', () {
+  test('icon and background settings survive JSON and share codes', () {
     const theme = CustomTheme(
       id: 'custom_x',
       name: 'X',
       background: Color(0xFF101820),
       accent: Color(0xFF2090F0),
-      icons: {'map': ThemeIconOverride.asset('assets/themes/x/map.jxl')},
-      chatBackground: ChatBackground.asset('assets/themes/x/background.jxl'),
+      icons: {'map': ThemeIconOverride.icon('castle')},
+      chatBackground: ChatBackground.color(Color(0xFF203040)),
     );
     expect(CustomTheme.fromJson(theme.toJson()), theme);
     final copy = CustomTheme.fromShareCode(theme.toShareCode(), newId: 'x')!;
@@ -70,8 +70,9 @@ void main() {
     expect(copy.icons, theme.icons);
   });
 
-  test('shared codes cannot point outside the theme assets', () {
+  test('shared codes cannot name theme assets', () {
     for (final bad in [
+      'assets/themes/x/map.jxl',
       'assets/images/logo.png',
       'assets/themes/../fonts/Inter.ttf',
       'assets/themes/x/background.png',

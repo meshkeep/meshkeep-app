@@ -55,6 +55,7 @@ t "meshkeep-ci pull_request added" .github/workflows/meshkeep-ci.yml 's/on:\n/on
 t "meshkeep-upstream schedule added" .github/workflows/meshkeep-upstream.yml 's/  workflow_dispatch:/  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * 1"/'
 
 t "theme assets bundled again" pubspec.yaml 's/(    - assets\/fonts\/\n)/${1}    - assets\/themes\/christmas\/\n/'
+t "blanket assets entry in pubspec" pubspec.yaml 's/(    - assets\/fonts\/\n)/${1}    - assets\/\n/'
 t "holiday presets back" lib/models/custom_theme.dart 's/(static CustomTheme\? presetById)/static const List<CustomTheme> holidayPresets = [];\n  $1/'
 t "date watch back in main" lib/main.dart 's/(await appSettingsService\.loadSettings\(\);)/$1\n  appSettingsService.startDateWatch();/'
 t "holiday toggle back in settings" lib/screens/app_settings_screen.dart 's/(\n  Widget build)/\n  \/\/ appSettings_holidayAnimations\n$1/'

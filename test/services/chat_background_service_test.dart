@@ -49,7 +49,9 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await PrefsManager.initialize();
-    settings = AppSettingsService();
+    // A date with no holiday nearby, so no automatic holiday theme (and its
+    // chat background) gets in the way.
+    settings = AppSettingsService(clock: () => DateTime(2026, 7, 1));
     images = InMemoryChatBackgroundImageStore();
     service = ChatBackgroundService(settings, imageStore: images);
   });

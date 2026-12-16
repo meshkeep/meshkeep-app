@@ -44,7 +44,7 @@ void main() {
       });
       PrefsManager.reset();
       await PrefsManager.initialize();
-      final service = AppSettingsService();
+      final service = AppSettingsService(clock: () => DateTime(2026, 12, 25));
       await service.loadSettings();
       expect(service.activeCustomTheme, isNull, reason: word);
     }

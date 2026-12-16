@@ -157,13 +157,10 @@ ImageProvider? themePictureOf(ThemeIconOverride? override) {
 /// Folder holding the pictures of the built-in themes.
 const String kThemeAssetDir = 'assets/themes/';
 
-/// Whether [value] names a bundled theme picture. Shared codes may only
-/// point inside [kThemeAssetDir], and only at JPEG XL files.
-bool isThemeAssetPath(Object? value) =>
-    value is String &&
-    value.startsWith(kThemeAssetDir) &&
-    value.endsWith('.jxl') &&
-    !value.contains('..');
+/// Whether [value] names a bundled theme picture. Meshkeep bundles none (the
+/// seasonal themes were the only ones), so no path is accepted and a shared
+/// code that names one falls back to the default icon or background.
+bool isThemeAssetPath(Object? value) => false;
 
 /// Image provider for picture bytes: JPEG XL, WebP saved on web, or PNG/JPEG
 /// from themes made before pictures were stored as JPEG XL.

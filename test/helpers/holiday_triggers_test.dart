@@ -199,17 +199,13 @@ void main() {
     });
 
     testWidgets('respects the setting and reduced motion', (tester) async {
-      await settings.updateSettings(
-        settings.settings.copyWith(holidayAnimationsEnabled: false),
-      );
+      await settings.setHolidayAnimationsEnabled(false);
       var ctx = await host(tester);
       playHolidayAnimation(ctx, HolidayAnimation.newYear, origin: Offset.zero);
       await tester.pump();
       expect(find.byType(HolidayAnimationView), findsNothing);
 
-      await settings.updateSettings(
-        settings.settings.copyWith(holidayAnimationsEnabled: true),
-      );
+      await settings.setHolidayAnimationsEnabled(true);
       ctx = await host(tester, reduceMotion: true);
       playHolidayAnimation(ctx, HolidayAnimation.newYear, origin: Offset.zero);
       await tester.pump();
