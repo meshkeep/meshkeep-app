@@ -42,14 +42,11 @@ void main() {
     }
   });
 
-  test('text is IBM Plex Sans at the larger sizes, with ripple ink', () {
+  test('default font is IBM Plex Sans, ink is ripple', () {
     final t = MeshTheme.light();
     expect(MeshFonts.sans, 'IBM Plex Sans');
-    expect(t.textTheme.bodyLarge?.fontSize, 18);
-    expect(t.textTheme.bodyMedium?.fontSize, 16);
-    expect(t.textTheme.labelMedium?.fontSize, 14);
+    expect(t.textTheme.bodyMedium?.fontFamily, 'IBM Plex Sans');
     expect(t.splashFactory, InkRipple.splashFactory);
-    expect(t.visualDensity, VisualDensity.standard);
   });
 
   test('IBM Plex Sans is bundled with its licence', () {

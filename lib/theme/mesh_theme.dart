@@ -159,7 +159,7 @@ class MeshRadii {
   static const md = 16.0;
   static const lg = 18.0;
   static const xl = 18.0;
-  static const pill = 999.0;
+  static const pill = 12.0;
 }
 
 /// Map colors. The stock themes keep the map's own high-contrast palette;
@@ -224,7 +224,7 @@ class MeshBubbleTheme extends ThemeExtension<MeshBubbleTheme> {
     required this.meInk,
   });
 
-  /// The dark bubble. The built-in light and dark themes pass their own.
+  /// The dark bubble (peach on plum-rose). The light theme passes its own.
   static const standard = MeshBubbleTheme(
     me: MeshPalette.me,
     meBorder: MeshPalette.meBorder,
@@ -295,11 +295,7 @@ class MeshTheme {
     return _build(
       scheme,
       Brightness.dark,
-      MeshBubbleTheme(
-        me: MeshPalette.me,
-        meBorder: MeshPalette.meBorder,
-        meInk: MeshPalette.meInk,
-      ),
+      MeshBubbleTheme.standard,
       MeshIconTheme.none,
       MeshMapTheme.standard,
     );
@@ -417,36 +413,6 @@ class MeshTheme {
           fontFamily: MeshFonts.sans,
           fontFamilyFallback: MeshFonts.sansFallback,
         );
-    // Larger than Material's defaults, for reading at a glance outdoors.
-    TextStyle? type(
-      TextStyle? base,
-      double size,
-      double height,
-      FontWeight weight, {
-      double? tracking,
-    }) => base?.copyWith(
-      fontSize: size,
-      height: height / size,
-      fontWeight: weight,
-      letterSpacing: tracking,
-    );
-    final textTheme = baseText.copyWith(
-      titleLarge: type(
-        baseText.titleLarge,
-        22,
-        28,
-        FontWeight.w600,
-        tracking: -0.2,
-      ),
-      titleMedium: type(baseText.titleMedium, 18, 24, FontWeight.w600),
-      bodyLarge: type(baseText.bodyLarge, 18, 26, FontWeight.w400),
-      bodyMedium: type(baseText.bodyMedium, 16, 22, FontWeight.w400),
-      bodySmall: type(baseText.bodySmall, 14, 20, FontWeight.w400),
-      labelLarge: type(baseText.labelLarge, 15, 20, FontWeight.w600),
-      labelMedium: type(baseText.labelMedium, 14, 18, FontWeight.w500),
-      labelSmall: type(baseText.labelSmall, 13, 16, FontWeight.w500),
-    );
-
     // SettingsReveal uses surfaceContainerHighest, so inactive slider tracks and
     // drag bubbles need a distinct step toward onSurfaceVariant / inverseSurface
     // to stay legible inside both MeshCard and SettingsReveal.
@@ -475,8 +441,7 @@ class MeshTheme {
       canvasColor: scheme.surface,
       fontFamily: MeshFonts.sans,
       fontFamilyFallback: MeshFonts.sansFallback,
-      textTheme: textTheme,
-      visualDensity: VisualDensity.standard,
+      textTheme: baseText,
       dividerColor: scheme.outlineVariant,
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant,
@@ -493,7 +458,7 @@ class MeshTheme {
         titleTextStyle: TextStyle(
           fontFamily: MeshFonts.sans,
           fontFamilyFallback: MeshFonts.sansFallback,
-          fontSize: 22,
+          fontSize: 20,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.2,
           color: scheme.onSurface,
@@ -529,7 +494,7 @@ class MeshTheme {
         hoverElevation: 0,
         highlightElevation: 2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.md),
+          borderRadius: BorderRadius.circular(MeshRadii.pill),
         ),
         extendedTextStyle: const TextStyle(
           fontFamily: MeshFonts.sans,
@@ -543,7 +508,6 @@ class MeshTheme {
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
           elevation: 0,
-          minimumSize: const Size(64, 56),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeshRadii.sm),
@@ -552,7 +516,7 @@ class MeshTheme {
             fontFamily: MeshFonts.sans,
             fontFamilyFallback: MeshFonts.sansFallback,
             fontWeight: FontWeight.w600,
-            fontSize: 15,
+            fontSize: 14,
           ),
         ),
       ),
@@ -560,7 +524,6 @@ class MeshTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: scheme.onSurface,
           side: BorderSide(color: scheme.outline),
-          minimumSize: const Size(64, 48),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeshRadii.sm),
@@ -570,7 +533,6 @@ class MeshTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: scheme.primary,
-          minimumSize: const Size(64, 48),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeshRadii.sm),
@@ -609,7 +571,7 @@ class MeshTheme {
           color: scheme.onSurfaceVariant,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MeshRadii.xs),
+          borderRadius: BorderRadius.circular(MeshRadii.pill),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
@@ -675,6 +637,15 @@ class MeshTheme {
       ),
       iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
       splashFactory: InkRipple.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           selectedBackgroundColor: scheme.primary.withValues(alpha: 0.16),
@@ -759,7 +730,6 @@ class MeshTheme {
         style: FilledButton.styleFrom(
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
-          minimumSize: const Size(64, 56),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeshRadii.sm),
@@ -768,7 +738,7 @@ class MeshTheme {
             fontFamily: MeshFonts.sans,
             fontFamilyFallback: MeshFonts.sansFallback,
             fontWeight: FontWeight.w600,
-            fontSize: 15,
+            fontSize: 14,
           ),
         ),
       ),
