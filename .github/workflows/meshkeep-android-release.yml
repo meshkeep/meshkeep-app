@@ -1,0 +1,146 @@
+name: meshkeep-android-release
+
+# Release build of the Android app. Tags fieldtest-v* and manual runs only.
+# With the ANDROID_UPLOAD_* secrets set it signs an AAB and an APK, attaches the
+# APK to a GitHub Release (tag runs) and uploads the AAB to the Play internal
+# track (needs PLAY_SERVICE_ACCOUNT_JSON). Without them it builds unsigned and
+# skips signing, release and upload with a notice. Owner steps: docs/meshkeep/android-release.md.
+on:
+  push:
+    tags:
+      - 'fieldtest-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-release:
+    name: Android release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      MAP_TILE_KEY: ${{ secrets.MAP_TILE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      IS_TAG: ${{ github.ref_type == 'tag' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check signing inputs
+        id: ready
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::ANDROID_UPLOAD_KEYSTORE_B64, _PASSWORD, ANDROID_UPLOAD_KEY_ALIAS or _PASSWORD not set: building unsigned (debug key). No GitHub Release, no Play upload."
+          fi
+          if [ -n "$PLAY_JSON" ]; then
+            echo "play=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON not set: Play upload skipped."
+          fi
+      - name: Read the version from pubspec.yaml
+        id: version
+        run: |
+          name=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml | head -n1)
+          [ -n "$name" ] || { echo "::error::No version in pubspec.yaml"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+          cache-targets: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle.kts', 'android/settings.gradle.kts', 'android/app/build.gradle.kts', 'pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+      - run: flutter pub get
+      - name: Build the app bundle and APK
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.name }}
+          # Monotonic: the run number of this workflow. Play needs each upload above the last.
+          BUILD_NUMBER: ${{ github.run_number }}
+          SIGNED: ${{ steps.ready.outputs.signed }}
+        run: |
+          if [ "$SIGNED" = true ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            cat > android/key.properties <<PROPS
+          storeFile=$RUNNER_TEMP/upload.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          PROPS
+          fi
+          # arm64-v8a only, matching abiFilters in android/app/build.gradle.kts.
+          args=(--release --no-pub --target-platform android-arm64 --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY")
+          flutter build appbundle "${args[@]}"
+          flutter build apk "${args[@]}"
+          rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
+      - name: Name the files
+        id: files
+        run: |
+          mkdir out
+          v="${{ steps.version.outputs.name }}-${{ github.run_number }}"
+          suffix=""
+          [ "${{ steps.ready.outputs.signed }}" = true ] || suffix="-unsigned"
+          cp build/app/outputs/flutter-apk/app-release.apk "out/meshkeep-$v$suffix.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "out/meshkeep-$v$suffix.aab"
+          echo "apk=out/meshkeep-$v$suffix.apk" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meshkeep-android${{ steps.ready.outputs.signed != 'true' && '-unsigned' || '' }}
+          path: out
+      - name: Release notes from the tag message
+        if: env.IS_TAG == 'true'
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          mkdir -p whatsnew
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > whatsnew/notes.txt
+          if [ -z "$(tr -d '[:space:]' < whatsnew/notes.txt)" ]; then
+            echo "Meshkeep ${{ steps.version.outputs.name }}." > whatsnew/notes.txt
+          fi
+          # Play allows 500 characters.
+          head -c 500 whatsnew/notes.txt > whatsnew/whatsnew-en-GB
+      - name: GitHub Release with the signed APK
+        if: env.IS_TAG == 'true' && steps.ready.outputs.signed == 'true'
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${{ steps.files.outputs.apk }}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${{ steps.files.outputs.apk }}" --title "Meshkeep ${{ steps.version.outputs.name }} (${{ github.run_number }})" --notes-file whatsnew/notes.txt
+          fi
+      - uses: r0adkll/upload-google-play@v1
+        if: env.IS_TAG == 'true' && steps.ready.outputs.signed == 'true' && steps.ready.outputs.play == 'true'
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: m0lte.meshkeep
+          releaseFiles: out/*.aab
+          track: internal
+          status: completed
+          whatsNewDirectory: whatsnew
+      - name: Summary
+        run: |
+          {
+            echo "Version ${{ steps.version.outputs.name }}, build ${{ github.run_number }}."
+            echo "Signed: ${{ steps.ready.outputs.signed == 'true' }}. GitHub Release: ${{ env.IS_TAG == 'true' && steps.ready.outputs.signed == 'true' }}. Play internal: ${{ env.IS_TAG == 'true' && steps.ready.outputs.signed == 'true' && steps.ready.outputs.play == 'true' }}."
+          } >> "$GITHUB_STEP_SUMMARY"
