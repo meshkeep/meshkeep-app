@@ -10,7 +10,9 @@ Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of the
 - `meshkeep-ci.yml`, `meshkeep-ios.yml`, `meshkeep-upstream.yml` and `docs/meshkeep/` are ours; upstream does not touch them.
 - App name Meshkeep on every platform (iOS `CFBundleDisplayName` and `CFBundleName`, Android label, web title, desktop titles, installers).
 - iOS bundle ID `m0lte.meshkeep`. The Android application ID is still upstream's.
-- The Meshkeep icon on every platform.
+- The Meshkeep icon and splash on every platform, from `docs/brand/icons/` in meshkeep-spec (`scripts/meshkeep/icons.sha256`). The Android notification icon is a PNG set; upstream's `drawable/ic_stat_notification.xml` must not return (same resource name).
+- The Meshkeep look ([app-identity.md](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/brand/app-identity.md) in meshkeep-spec): values edited in place in `lib/theme/mesh_theme.dart` (`MeshPalette`, `MeshFonts.sans`, `MeshRadii`, both `ColorScheme` literals, the bubble colours passed by `light()` and `dark()`, ink ripple, type scale, button sizes) and `lib/main.dart` reading `chosenCustomTheme`. On a merge conflict in `mesh_theme.dart`, keep our values and take upstream's structure. `main.dart` also calls `registerPlexLicence()`.
+- IBM Plex Sans (SIL OFL 1.1) bundled in `assets/fonts/` with its licence, declared in `pubspec.yaml`. Do not subset or modify the files.
 - The affiliate banner is removed from the connect screen, and the unused node banner service and widget (DNS lookup) are deleted.
 - The network map is off: the opt-in prompt call and the settings section are removed, and `main.dart` builds the upload service with `allowed: false`, so nothing is collected or sent.
 - Android location permissions carry `maxSdkVersion="30"`: they are only needed for BLE scans on Android 11 and older.
@@ -20,7 +22,7 @@ Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of the
 - `test/screens/copy_messages_test.dart` is excluded in `meshkeep-ci.yml`. Drop the exclusion once upstream's copy is green.
 - The Rust core bridge ([bridge.md](bridge.md)): `flutter_rust_bridge` and `flutter_rust_bridge_hooks` in `pubspec.yaml`, the `integration_test` dev dependency, and `hook/build.dart`. If upstream adds its own root `hook/build.dart`, merge the two into one hook. `windows/CMakeLists.txt` installs `native_assets/windows/` unconditionally (upstream wraps it in `if(EXISTS)`, which drops native assets from a clean build).
 
-Meshkeep code lives in its own directories (`lib/meshkeep/`, `rust/`, `test/meshkeep/`, `hook/`, `integration_test/meshkeep_bridge_test.dart`); touch upstream files as little as possible.
+Meshkeep code lives in its own directories (`lib/meshkeep/` including `lib/meshkeep/brand/`, `rust/`, `test/meshkeep/`, `hook/`, `integration_test/meshkeep_bridge_test.dart`); touch upstream files as little as possible.
 
 ## Procedure
 
