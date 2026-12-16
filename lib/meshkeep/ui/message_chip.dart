@@ -69,6 +69,106 @@ IconData _icon(OutboxState s) {
   }
 }
 
+bool _isKeep(OutboxState s) =>
+    !s.expired &&
+    (s.kind == OutboxStateKind.stored || s.kind == OutboxStateKind.retired);
+
+/// The keep mark from the logo (docs/brand/logo.svg), the Stored glyph.
+class _KeepGlyph extends StatelessWidget {
+  const _KeepGlyph({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _KeepPainter(color),
+  );
+}
+
+class _KeepPainter extends CustomPainter {
+  _KeepPainter(this.color);
+
+  final Color color;
+
+  // The mark spans x 192..832, y 246..794 in the logo's 1024 units.
+  static Path _path() {
+    Path pill(double x, double y, double w) => Path()
+      ..moveTo(x, y)
+      ..arcToPoint(Offset(x, y + 58), radius: const Radius.circular(29), clockwise: false)
+      ..relativeLineTo(w, 0)
+      ..arcToPoint(Offset(x + w, y), radius: const Radius.circular(29), clockwise: false)
+      ..close();
+    const r = Radius.circular(94);
+    final body = Path()
+      ..moveTo(192, 246)
+      ..relativeLineTo(152, 0)
+      ..relativeLineTo(0, 102)
+      ..relativeLineTo(92, 0)
+      ..lineTo(436, 246)
+      ..relativeLineTo(152, 0)
+      ..relativeLineTo(0, 102)
+      ..relativeLineTo(92, 0)
+      ..lineTo(680, 246)
+      ..relativeLineTo(152, 0)
+      ..relativeLineTo(0, 345)
+      ..arcToPoint(const Offset(738, 685), radius: r)
+      ..lineTo(453, 685)
+      ..lineTo(296, 794)
+      ..lineTo(296, 685)
+      ..relativeLineTo(-10, 0)
+      ..arcToPoint(const Offset(192, 591), radius: r)
+      ..close();
+    return Path.combine(
+      PathOperation.difference,
+      Path.combine(PathOperation.difference, body, pill(341, 452, 342)),
+      pill(341, 555, 216),
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 640;
+    canvas
+      ..scale(k)
+      ..translate(-192, -(246 - (640 - 548) / 2));
+    canvas.drawPath(_path(), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_KeepPainter old) => old.color != color;
+}
+
+/// A dashed rounded-rectangle outline.
+class _DashedBorder extends CustomPainter {
+  _DashedBorder(this.color, this.radius);
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final rrect = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(0.75),
+      Radius.circular(radius),
+    );
+    for (final m in (Path()..addRRect(rrect)).computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 7) {
+        canvas.drawPath(m.extractPath(d, d + 4), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) =>
+      old.color != color || old.radius != radius;
+}
+
 /// A 28 dp chip showing [label] for [state].
 class MeshkeepStateChip extends StatelessWidget {
   const MeshkeepStateChip({super.key, required this.state, required this.label});
@@ -80,28 +180,43 @@ class MeshkeepStateChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final c = _colours(state, dark);
-    return Container(
-      height: 28,
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: c.fill,
-        border: Border.all(color: c.fill ?? c.ink, width: 1.5),
-        borderRadius: BorderRadius.circular(8),
-      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_icon(state), size: 16, color: c.ink),
+          if (_isKeep(state))
+            _KeepGlyph(size: 16, color: c.ink)
+          else
+            Icon(_icon(state), size: 16, color: c.ink),
           const SizedBox(width: 4),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            style: TextStyle(
               color: c.ink,
+              fontSize: 14,
+              height: 18 / 14,
+              fontWeight: FontWeight.w500,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
       ),
+    );
+    if (state.expired) {
+      return CustomPaint(
+        painter: _DashedBorder(c.ink, 8),
+        child: SizedBox(height: 28, child: content),
+      );
+    }
+    return Container(
+      height: 28,
+      decoration: BoxDecoration(
+        color: c.fill,
+        border: Border.all(color: c.fill ?? c.ink, width: 1.5),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: content,
     );
   }
 }

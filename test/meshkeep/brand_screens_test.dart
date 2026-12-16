@@ -100,6 +100,16 @@ void main() {
         own(2, 'Road closed at the ford', OutboxStateKind.waiting),
         own(3, 'Two more marshals to the finish', OutboxStateKind.held),
         own(4, 'Cones are down at 7', OutboxStateKind.queued),
+        ViewItem(
+          kind: ViewItemKind.message,
+          id: r.runner.id(5),
+          text: 'Spare radio at the start',
+          state: const OutboxState(
+            kind: OutboxStateKind.held,
+            storedDepots: 0,
+            expired: true,
+          ),
+        ),
       ]);
       r.runner.emit(
         const MemberEvent(kind: MemberEventKind.checkedAt, unix: e.wall0),

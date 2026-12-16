@@ -413,6 +413,7 @@ class MeshTheme {
           fontFamily: MeshFonts.sans,
           fontFamilyFallback: MeshFonts.sansFallback,
         );
+
     // SettingsReveal uses surfaceContainerHighest, so inactive slider tracks and
     // drag bubbles need a distinct step toward onSurfaceVariant / inverseSurface
     // to stay legible inside both MeshCard and SettingsReveal.
@@ -510,7 +511,7 @@ class MeshTheme {
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MeshRadii.sm),
+            borderRadius: BorderRadius.circular(MeshRadii.pill),
           ),
           textStyle: const TextStyle(
             fontFamily: MeshFonts.sans,
@@ -526,7 +527,7 @@ class MeshTheme {
           side: BorderSide(color: scheme.outline),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MeshRadii.sm),
+            borderRadius: BorderRadius.circular(MeshRadii.pill),
           ),
         ),
       ),
@@ -535,7 +536,7 @@ class MeshTheme {
           foregroundColor: scheme.primary,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MeshRadii.sm),
+            borderRadius: BorderRadius.circular(MeshRadii.pill),
           ),
         ),
       ),

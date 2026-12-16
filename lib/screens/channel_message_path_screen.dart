@@ -445,7 +445,7 @@ class _ChannelMessagePathScreenState extends State<ChannelMessagePathScreen> {
                         width: 22,
                         height: 22,
                         decoration: BoxDecoration(
-                          color: MeshPalette.blueDim,
+                          color: scheme.primary,
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: scheme.surfaceContainerLow,
@@ -457,8 +457,8 @@ class _ChannelMessagePathScreenState extends State<ChannelMessagePathScreen> {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             hop.index.toString(),
-                            style: const TextStyle(
-                              color: MeshPalette.ink,
+                            style: TextStyle(
+                              color: scheme.onPrimary,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),

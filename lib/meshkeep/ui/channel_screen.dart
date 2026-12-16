@@ -106,7 +106,10 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       MkText.checkedAt(formatLocalHhmm(checked)),
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 14,
+                        height: 20 / 14,
+                      ),
                     ),
                   ),
                 ),
@@ -127,7 +130,10 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       s.notice!,
-                      style: TextStyle(color: theme.colorScheme.error),
+                      style: TextStyle(
+                        color: theme.colorScheme.error,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
                 ),
@@ -222,6 +228,8 @@ class _ItemView extends StatelessWidget {
           child: Text(
             text,
             style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 14,
+              height: 20 / 14,
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -270,16 +278,29 @@ class _ItemView extends StatelessWidget {
           children: [
             Text(
               who,
-              style: theme.textTheme.labelLarge?.copyWith(color: ink),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: ink,
+                fontSize: 15,
+                height: 20 / 15,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             if (conflict)
               Text(
                 MkText.conflict,
-                style: theme.textTheme.labelMedium?.copyWith(color: ink),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             Text(
               item.text ?? '',
-              style: theme.textTheme.bodyLarge?.copyWith(color: ink),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: ink,
+                fontSize: 18,
+                height: 26 / 18,
+              ),
             ),
             if (state != null && stateText != null)
               Padding(

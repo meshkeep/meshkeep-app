@@ -171,7 +171,7 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   adaptive_icon_background: "#36283D"
   adaptive_icon_foreground: "assets/icons/ic_adaptive_foreground.png"
-  adaptive_icon_monochrome: "assets/icons/ic_adaptive_foreground.png"
+  adaptive_icon_monochrome: "assets/icons/ic_adaptive_monochrome.png"
   macos:
     generate: true
     image_path: "mesh-icon-macos.png"
