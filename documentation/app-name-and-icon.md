@@ -35,9 +35,10 @@ These look like names but identify the app, its data or its files. Changing one 
 | Identifier | Value | Used for |
 |---|---|---|
 | `pubspec.yaml` `name` | `meshcore_open` | Dart package name in every `package:` import |
-| Android `namespace`, `applicationId` (`android/app/build.gradle.kts`) | `com.meshcore.meshcore_open` | Play Store identity, updates, Kotlin package |
+| Android `namespace` (`android/app/build.gradle.kts`) | `com.meshcore.meshcore_open` | Kotlin package, `R` class |
+| Android `applicationId` (`android/app/build.gradle.kts`) | `m0lte.meshkeep` | Installed app identity, updates; Meshkeep's own, guarded by `check-fork.sh` |
 | iOS `PRODUCT_BUNDLE_IDENTIFIER` (`ios/Runner.xcodeproj/project.pbxproj`) | `com.monitormx.meshcoreopen` | App Store identity, app data |
-| macOS `PRODUCT_BUNDLE_IDENTIFIER` (`macos/Runner/Configs/AppInfo.xcconfig`) | `com.meshcore.meshcoreOpen` | Sandbox container with the saved data |
+| macOS `PRODUCT_BUNDLE_IDENTIFIER` (`macos/Runner/Configs/AppInfo.xcconfig`) | `m0lte.meshkeep` | Sandbox container with the saved data |
 | Windows and Linux `BINARY_NAME` (`windows/CMakeLists.txt`, `linux/CMakeLists.txt`) | `meshcore_open` | Executable name, AppImage `Exec` |
 | Windows CMake `project` (`windows/CMakeLists.txt`) | `meshcore_open` | Build project name |
 | `Runner.rc` `InternalName`, `OriginalFilename` | `meshcore_open`, `meshcore_open.exe` | Must match the executable |

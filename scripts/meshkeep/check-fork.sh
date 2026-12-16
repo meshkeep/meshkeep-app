@@ -69,6 +69,12 @@ n=$(grep -cF 'PRODUCT_BUNDLE_IDENTIFIER = m0lte.meshkeep;' "$pbx")
 [ "$n" = 3 ] || bad "expected 3 Runner bundle IDs m0lte.meshkeep, found $n ($pbx)"
 lacks "$pbx" 'PRODUCT_BUNDLE_IDENTIFIER = com.monitormx.meshcoreopen;' "a Runner bundle ID is back on upstream's"
 
+# Android installed app ID (the namespace stays upstream's on purpose).
+has android/app/build.gradle.kts 'applicationId = "m0lte.meshkeep"' "Android applicationId is not m0lte.meshkeep"
+lacks android/app/build.gradle.kts 'applicationId = "com.meshcore.meshcore_open"' "Android applicationId is back on upstream's"
+
+has macos/Runner/Configs/AppInfo.xcconfig 'PRODUCT_BUNDLE_IDENTIFIER = m0lte.meshkeep' "macOS bundle ID is not m0lte.meshkeep"
+
 # Encryption declaration.
 if ! tr -d '\n\t ' < ios/Runner/Info.plist | grep -q '<key>ITSAppUsesNonExemptEncryption</key><false/>'; then
   bad "ITSAppUsesNonExemptEncryption is not false (ios/Runner/Info.plist)"

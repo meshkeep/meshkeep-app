@@ -41,6 +41,8 @@ t "web build removed" .github/workflows/meshkeep-ci.yml 's/flutter build web/flu
 t "iOS CFBundleName reverted" ios/Runner/Info.plist 's/(<key>CFBundleName<\/key>\s*<string>)Meshkeep/${1}meshcore_open/'
 t "iOS display name reverted" ios/Runner/Info.plist 's/(<key>CFBundleDisplayName<\/key>\s*<string>)Meshkeep/${1}MeshCore Open/'
 t "one iOS bundle ID reverted" ios/Runner.xcodeproj/project.pbxproj 's/PRODUCT_BUNDLE_IDENTIFIER = m0lte\.meshkeep;/PRODUCT_BUNDLE_IDENTIFIER = com.monitormx.meshcoreopen;/'
+t "Android applicationId reverted" android/app/build.gradle.kts 's/applicationId = "m0lte\.meshkeep"/applicationId = "com.meshcore.meshcore_open"/'
+t "macOS bundle ID reverted" macos/Runner/Configs/AppInfo.xcconfig 's/PRODUCT_BUNDLE_IDENTIFIER = m0lte\.meshkeep/PRODUCT_BUNDLE_IDENTIFIER = com.meshcore.meshcoreOpen/'
 t "encryption key true" ios/Runner/Info.plist 's/(ITSAppUsesNonExemptEncryption<\/key>\s*)<false\/>/${1}<true\/>/'
 t "Android label reverted" android/app/src/main/AndroidManifest.xml 's/android:label="Meshkeep"/android:label="meshcore_open"/'
 t "web title reverted" web/index.html 's/<title>Meshkeep/<title>MeshCore Open/'
