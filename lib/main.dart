@@ -208,6 +208,7 @@ void main() async {
   final networkMapUploadService = NetworkMapUploadService(
     connector: connector,
     settings: appSettingsService,
+    allowed: false,
   );
   final chessService = ChessService(
     link: ConnectorChessLink(connector, settings: appSettingsService),

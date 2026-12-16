@@ -28,6 +28,18 @@ BookmarkedMessage _bookmark({
 }
 
 void main() {
+  test('export does not fetch ibb.co pages while link images are off', () async {
+    final previous = MessageUrlImageHelper.loadLinkImages.value;
+    MessageUrlImageHelper.loadLinkImages.value = false;
+    addTearDown(() => MessageUrlImageHelper.loadLinkImages.value = previous);
+
+    final imageUrl = await MessageUrlImageHelper.parse(
+      'https://ibb.co/abc123',
+      respectLoadSetting: false,
+    );
+    expect(imageUrl, isNull);
+  });
+
   test('exports grouped bookmarks oldest-to-newest with valid links', () async {
     final previousSetting = MessageUrlImageHelper.loadLinkImages.value;
     MessageUrlImageHelper.loadLinkImages.value = false;

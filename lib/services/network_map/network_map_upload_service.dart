@@ -161,6 +161,7 @@ class NetworkMapUploadService extends ChangeNotifier {
     required AppSettingsService settings,
     http.Client? client,
     this.baseUrl = networkMapBaseUrl,
+    this.allowed = true,
   }) : _connector = connector,
        _settings = settings,
        _client = client ?? http.Client() {
@@ -170,7 +171,11 @@ class NetworkMapUploadService extends ChangeNotifier {
     _sync();
   }
 
-  bool get enabled => _settings.settings.networkMapUploadEnabled;
+  /// Meshkeep builds pass false: nothing is ever collected or uploaded.
+  final bool allowed;
+
+  bool get enabled =>
+      allowed && _settings.settings.networkMapUploadEnabled;
 
   /// True while frames are being collected.
   bool get isActive => _frameSub != null;

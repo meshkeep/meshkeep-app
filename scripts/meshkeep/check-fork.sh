@@ -81,6 +81,16 @@ sha256sum --quiet -c scripts/meshkeep/icons.sha256 2>&1 | sed 's/^/FAIL: icon: /
 lacks lib/screens/connect_screen.dart 'GetNodeBanner' "affiliate banner is back on the connect screen"
 lacks lib/screens/connect_screen.dart 'get_node_banner' "affiliate banner is imported on the connect screen"
 
+# No third-party lookups: node banner DNS, network map prompt, section and upload.
+test ! -e lib/services/node_banner_service.dart || bad "node banner service is back (lib/services/node_banner_service.dart)"
+test ! -e lib/widgets/get_node_banner.dart || bad "node banner widget is back (lib/widgets/get_node_banner.dart)"
+lacks lib/screens/channels_screen.dart 'maybeShowNetworkMapOptInDialog' "network map prompt is back on the channels screen"
+lacks lib/screens/app_settings_screen.dart 'NetworkMapSettingsSection' "network map settings section is back"
+has lib/main.dart '    allowed: false,' "network map upload service is not disabled"
+has android/app/src/main/AndroidManifest.xml 'android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"' "fine location is not limited to Android 11 and older"
+has android/app/src/main/AndroidManifest.xml 'android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30"' "coarse location is not limited to Android 11 and older"
+has lib/helpers/message_url_image_helper.dart 'including for callers that skip the load setting' "ibb.co pages are fetched while link images are off"
+
 # Privacy defaults.
 has lib/models/app_settings.dart 'this.loadLinkImages = false,' "link images default is not off"
 has lib/models/app_settings.dart "json['load_link_images'] as bool? ?? false" "stored link images fallback is not off"
