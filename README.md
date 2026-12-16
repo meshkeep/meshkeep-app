@@ -1,6 +1,14 @@
-# MeshCore Open
+# Meshkeep app (fork of MeshCore Open)
 
-**meshkeep-app** is Meshkeep's fork of [MeshCore Open](https://github.com/zjs81/meshcore-open). The fork is adding Meshkeep private channels for event organisers, delivered over stock MeshCore repeaters. The design is in [meshkeep-spec](https://github.com/meshkeep/meshkeep-spec). Ordinary MeshCore channels and direct messages stay as upstream has them. This fork is not affiliated with the MeshCore team. It is licensed under the MIT licence, as upstream is (see [LICENSE](LICENSE)).
+Meshkeep adds guaranteed delivery to MeshCore private channels for event organisers. Guides for organisers and members: https://meshkeep.github.io/guides/. Design: https://github.com/meshkeep/meshkeep-spec.
+
+This repo is the Meshkeep app: a fork of [MeshCore Open](https://github.com/zjs81/meshcore-open) that adds Meshkeep private channels. Ordinary MeshCore channels and direct messages stay as upstream has them. This fork is not affiliated with the MeshCore team. It is licensed under the MIT licence, as upstream is (see [LICENSE](LICENSE)).
+
+Install links come from your organiser (TestFlight on iPhone, an APK on Android). The install links, Obtainium badge, `documentation/`, `TESTFLIGHT_GUIDE.md` and `docs/PRIVACY_POLICY.md` below describe MeshCore Open, not this app. Meshkeep developer notes are in [docs/meshkeep/](docs/meshkeep/). The app's privacy policy is https://meshkeep.github.io/privacy.html.
+
+---
+
+The rest of this README is the upstream MeshCore Open text.
 
 Open-source Flutter client for MeshCore LoRa mesh networking devices.
 
