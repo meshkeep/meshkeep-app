@@ -11,7 +11,10 @@ Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of the
 - App name Meshkeep on every platform (iOS `CFBundleDisplayName` and `CFBundleName`, Android label, web title, desktop titles, installers).
 - iOS bundle ID `m0lte.meshkeep`. The Android application ID is still upstream's.
 - The Meshkeep icon on every platform.
-- The affiliate banner is removed from the connect screen.
+- The affiliate banner is removed from the connect screen, and the unused node banner service and widget (DNS lookup) are deleted.
+- The network map is off: the opt-in prompt call and the settings section are removed, and `main.dart` builds the upload service with `allowed: false`, so nothing is collected or sent.
+- Android location permissions carry `maxSdkVersion="30"`: they are only needed for BLE scans on Android 11 and older.
+- Bookmark export does not fetch ibb.co share pages while link images are off.
 - Privacy defaults: link images and received GIFs are not loaded automatically, the GIF picker and Giphy key are gone, Stadia map tiles are used only when `MESHKEEP_MAP_TILE_KEY` is set (CI passes it from the `MAP_TILE_KEY` secret).
 - `ITSAppUsesNonExemptEncryption` is `false` in `ios/Runner/Info.plist`.
 - `test/screens/copy_messages_test.dart` is excluded in `meshkeep-ci.yml`. Drop the exclusion once upstream's copy is green.

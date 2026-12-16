@@ -94,6 +94,9 @@ class MessageUrlImageHelper {
 
     final ibbMatch = _ibbSharePattern.firstMatch(trimmed);
     if (ibbMatch != null) {
+      // Resolving a share page fetches it: never while link images are off,
+      // including for callers that skip the load setting (bookmark export).
+      if (!loadLinkImages.value) return null;
       return _extractFromUrl(
         _trimBoundary(ibbMatch.group(0)!),
         RegExp(

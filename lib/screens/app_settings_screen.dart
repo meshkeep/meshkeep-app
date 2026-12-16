@@ -19,7 +19,6 @@ import '../widgets/cyr2lat_profile_dialog.dart';
 import '../widgets/language_picker_sheet.dart';
 import '../widgets/mesh_nav_tile.dart';
 import '../widgets/mesh_ui.dart';
-import '../widgets/network_map_settings_section.dart';
 import '../models/send_attempt_plan.dart';
 import '../widgets/settings_reveal.dart';
 import '../widgets/sync_progress_overlay.dart';
@@ -112,13 +111,6 @@ class AppSettingsScreen extends StatelessWidget {
               MeshCard(
                 padding: EdgeInsets.zero,
                 child: _settingsCard(_buildMapContent),
-              ),
-
-              // NETWORK MAP
-              SectionHeader(context.l10n.networkMap_settingsSection),
-              const MeshCard(
-                padding: EdgeInsets.zero,
-                child: NetworkMapSettingsSection(),
               ),
 
               // TRANSLATION (non-web only)
