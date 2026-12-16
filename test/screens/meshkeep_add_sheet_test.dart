@@ -178,6 +178,10 @@ void main() {
   tearDown(() => debugSetMeshkeepSession(null));
 
   Future<Rig> pump(WidgetTester tester) async {
+    // Tall enough that every row of the Add Channel sheet is on screen.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await _seed({'Alpha': 0});
     final rig = Rig();
     await rig.up();
