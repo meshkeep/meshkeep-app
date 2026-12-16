@@ -11,19 +11,27 @@ import 'strings.dart';
 typedef InviteScanner = Future<String?> Function(BuildContext context);
 
 class MeshkeepJoinScreen extends StatefulWidget {
-  const MeshkeepJoinScreen({super.key, required this.session, this.scanner});
+  const MeshkeepJoinScreen({
+    super.key,
+    required this.session,
+    this.scanner,
+    this.initialInvite,
+  });
 
   final MeshkeepSession session;
 
   /// Null hides the scan button.
   final InviteScanner? scanner;
 
+  /// Invite text to start with, for a code read elsewhere.
+  final String? initialInvite;
+
   @override
   State<MeshkeepJoinScreen> createState() => _MeshkeepJoinScreenState();
 }
 
 class _MeshkeepJoinScreenState extends State<MeshkeepJoinScreen> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initialInvite);
   String? _error;
   bool _busy = false;
 

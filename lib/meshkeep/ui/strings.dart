@@ -15,6 +15,7 @@ abstract final class MkText {
   static const String alreadyJoined = 'Leave the current channel first.';
   static const String connectToLeave = 'Connect the radio to leave.';
   static const String entryJoin = 'Join a Meshkeep channel';
+  static const String entryJoinDesc = 'Paste or scan an invite.';
   static const String send = 'Send';
   static const String messageHint = 'Message';
   static const String tooLong = 'Over 101 bytes. Shorten the text.';

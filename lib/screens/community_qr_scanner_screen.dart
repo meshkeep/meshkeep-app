@@ -9,6 +9,7 @@ import '../connector/meshcore_connector.dart';
 import '../helpers/snack_bar_builder.dart';
 import '../helpers/utf8_length_limiter.dart';
 import '../l10n/l10n.dart';
+import '../meshkeep/ui/entry.dart';
 import '../models/community.dart';
 import '../storage/community_store.dart';
 import '../theme/mesh_theme.dart';
@@ -27,6 +28,8 @@ import '../widgets/qr_scanner_widget.dart';
 /// After scanning an official channel QR code
 /// (`meshcore://channel/add?name=…&secret=…`), the user can add that
 /// channel to a free slot on the device.
+bool _isMeshkeepInvite(String data) => data.trim().startsWith('MESHKEEP:');
+
 class CommunityQrScannerScreen extends StatefulWidget {
   const CommunityQrScannerScreen({super.key});
 
@@ -69,7 +72,8 @@ class _CommunityQrScannerScreenState extends State<CommunityQrScannerScreen> {
           : QrScannerWidget(
               onScanned: (data) => _handleScannedData(context, data),
               validator: (data) =>
-                  (Community.isValidQrData(data) ||
+                  (_isMeshkeepInvite(data) ||
+                      Community.isValidQrData(data) ||
                       parseChannelQr(data) != null) &&
                   !_isRecentlyCancelled(data),
               onValidationFailed: (data) {
@@ -96,6 +100,12 @@ class _CommunityQrScannerScreenState extends State<CommunityQrScannerScreen> {
     var leaving = false;
 
     try {
+      if (_isMeshkeepInvite(data)) {
+        // Hand over to the Meshkeep join flow in place of this screen.
+        leaving = true;
+        await openMeshkeepJoin(context, invite: data.trim(), replace: true);
+        return;
+      }
       final channel = parseChannelQr(data);
       if (channel != null) {
         if (context.mounted) {
