@@ -18,6 +18,7 @@ import 'connector/meshcore_connector.dart';
 import 'games/chess/chess_link.dart';
 import 'games/chess/chess_service.dart';
 import 'helpers/message_url_image_helper.dart';
+import 'meshkeep/brand/font_licence.dart';
 import 'models/image_codec_support.dart';
 import 'screens/connect_screen.dart';
 import 'services/image_chunk_transport.dart';
@@ -345,6 +346,7 @@ class ImageStreamReassembler extends ImageReassembler {
 }
 
 void _registerThirdPartyLicenses() {
+  registerPlexLicence();
   LicenseRegistry.addLicense(() async* {
     yield const LicenseEntryWithLineBreaks(
       <String>['Open-Meteo Elevation API Data'],
@@ -523,7 +525,7 @@ class _MeshCoreAppState extends State<MeshCoreApp> with WidgetsBindingObserver {
       ],
       child: Consumer<AppSettingsService>(
         builder: (context, settingsService, child) {
-          final customTheme = settingsService.activeCustomTheme;
+          final customTheme = settingsService.chosenCustomTheme;
           return MaterialApp(
             navigatorKey: _navigatorKey,
             title: 'Meshkeep',

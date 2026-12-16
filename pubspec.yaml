@@ -145,6 +145,15 @@ flutter:
     - assets/fonts/
 
   fonts:
+    - family: IBM Plex Sans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-Regular.ttf
+        - asset: assets/fonts/IBMPlexSans-Italic.ttf
+          style: italic
+        - asset: assets/fonts/IBMPlexSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSans-SemiBold.ttf
+          weight: 600
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf
@@ -162,6 +171,7 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   adaptive_icon_background: "#36283D"
   adaptive_icon_foreground: "assets/icons/ic_adaptive_foreground.png"
+  adaptive_icon_monochrome: "assets/icons/ic_adaptive_monochrome.png"
   macos:
     generate: true
     image_path: "mesh-icon-macos.png"

@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../bridge/api/types.dart';
 import '../bridge/api/view.dart';
+import '../../theme/mesh_theme.dart';
 import '../export/export_log.dart';
+import 'message_chip.dart';
 import 'session.dart';
 import 'strings.dart';
 
@@ -104,7 +106,10 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       MkText.checkedAt(formatLocalHhmm(checked)),
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 14,
+                        height: 20 / 14,
+                      ),
                     ),
                   ),
                 ),
@@ -125,7 +130,10 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       s.notice!,
-                      style: TextStyle(color: theme.colorScheme.error),
+                      style: TextStyle(
+                        color: theme.colorScheme.error,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
                 ),
@@ -146,9 +154,17 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                           onSubmitted: (_) => _send(),
                         ),
                       ),
-                      IconButton(
+                      const SizedBox(width: 8),
+                      IconButton.filled(
                         tooltip: MkText.send,
                         onPressed: _send,
+                        style: IconButton.styleFrom(
+                          foregroundColor: theme.colorScheme.onPrimary,
+                          minimumSize: const Size(56, 56),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(MeshRadii.md),
+                          ),
+                        ),
                         icon: const Icon(Icons.send),
                       ),
                     ],
@@ -212,6 +228,8 @@ class _ItemView extends StatelessWidget {
           child: Text(
             text,
             style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 14,
+              height: 20 / 14,
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -231,33 +249,83 @@ class _ItemView extends StatelessWidget {
     final stateText = state == null ? null : MkText.state(state);
     final held = state?.kind == OutboxStateKind.held && state?.expired != true;
     final conflict = item.kind == ViewItemKind.conflict;
+    final scheme = theme.colorScheme;
+    final mine = MeshBubbleTheme.of(context);
+    const round = Radius.circular(18);
+    const tight = Radius.circular(4);
+    final fill = own ? mine.me : scheme.surfaceContainerHigh;
+    final ink = own ? mine.meInk : scheme.onSurface;
     return Align(
       alignment: own ? Alignment.centerRight : Alignment.centerLeft,
-      child: Card(
+      child: Container(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width * 0.86,
+        ),
         margin: const EdgeInsets.symmetric(vertical: 4),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(who, style: theme.textTheme.labelSmall),
-              if (conflict)
-                Text(MkText.conflict, style: theme.textTheme.labelSmall),
-              Text(item.text ?? ''),
-              if (stateText != null)
-                Row(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: BoxDecoration(
+          color: fill,
+          border: Border.all(color: own ? mine.meBorder : scheme.outlineVariant),
+          borderRadius: BorderRadius.only(
+            topLeft: round,
+            topRight: round,
+            bottomLeft: own ? round : tight,
+            bottomRight: own ? tight : round,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              who,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: ink,
+                fontSize: 15,
+                height: 20 / 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (conflict)
+              Text(
+                MkText.conflict,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            Text(
+              item.text ?? '',
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: ink,
+                fontSize: 18,
+                height: 26 / 18,
+              ),
+            ),
+            if (state != null && stateText != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(stateText, style: theme.textTheme.bodySmall),
+                    MeshkeepStateChip(state: state, label: stateText),
                     if (held && id != null)
-                      TextButton(
-                        onPressed: () => session.retry(id),
-                        child: const Text(MkText.tryAgain),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: ink,
+                            side: BorderSide(color: ink),
+                            minimumSize: const Size(64, 56),
+                          ),
+                          onPressed: () => session.retry(id),
+                          child: const Text(MkText.tryAgain),
+                        ),
                       ),
                   ],
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

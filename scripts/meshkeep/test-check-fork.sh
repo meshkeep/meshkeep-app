@@ -64,6 +64,31 @@ t "holiday toggle back in settings" lib/screens/app_settings_screen.dart 's/(\n 
 t "holiday auto switch back in theme picker" lib/screens/themes_screen.dart 's/(\n  Widget build)/\n  \/\/ themes_holidayAutoSwitch\n$1/'
 t "chat screen uses the holiday watcher" lib/screens/chat_screen.dart 's/^/import "..\/widgets\/holiday_animations.dart";\n/'
 
+t "holiday theme back in main" lib/main.dart 's/settingsService\.chosenCustomTheme;/settingsService.activeCustomTheme;/'
+t "upstream slate surface back" lib/theme/mesh_theme.dart 's/static const bg = Color\(0xFF1A1320\);/static const bg = Color(0xFF0B1220);/'
+t "upstream blue accent back" lib/theme/mesh_theme.dart 's/static const blue = Color\(0xFFFFB39B\);/static const blue = Color(0xFF0EA5E9);/'
+t "light primary reverted" lib/theme/mesh_theme.dart 's/primary: Color\(0xFF36283D\),/primary: Color(0xFF2F6EA8),/'
+t "ink sparkle back" lib/theme/mesh_theme.dart 's/InkRipple\.splashFactory/InkSparkle.splashFactory/'
+t "font reverted to Inter" lib/theme/mesh_theme.dart "s/'IBM Plex Sans'/'Inter'/"
+t "font family removed from pubspec" pubspec.yaml 's/    - family: IBM Plex Sans/    - family: Plex/'
+t "font file unlisted" pubspec.yaml 's/assets\/fonts\/IBMPlexSans-SemiBold\.ttf/assets\/fonts\/Other.ttf/'
+t "font licence not registered" lib/main.dart 's/registerPlexLicence\(\);//'
+t "adaptive icon inset back" android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml 's/<foreground android:drawable="[^"]*"\/>/<foreground><inset android:drawable="\@drawable\/ic_launcher_foreground" android:inset="16%" \/><\/foreground>/'
+t "monochrome layer removed" android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml 's/<monochrome[^>]*>//'
+t "Android 12 splash removed" android/app/src/main/res/values-v31/styles.xml 's/windowSplashScreenBackground/windowSplashX/'
+t "launch background white" android/app/src/main/res/drawable/launch_background.xml 's/\@drawable\/splash_icon/\@android:color\/white/'
+t "iOS launch screen white" ios/Runner/Base.lproj/LaunchScreen.storyboard 's/red="0\.21176470588235294" green="0\.15686274509803921" blue="0\.23921568627450981"/red="1" green="1" blue="1"/'
+t "web manifest theme colour reverted" web/manifest.json 's/"theme_color": "#36283D"/"theme_color": "#0B1220"/'
+t "web theme-color reverted" web/index.html 's/content="#FBF8FB"/content="#F4F6F8"/'
+_m() { printf '<vector/>' > android/app/src/main/res/drawable/ic_stat_notification.xml; }
+MUT=_m regress "upstream notification icon vector back" android/app/src/main/res/drawable/ic_stat_notification.xml
+_m() { printf 'x' >> android/app/src/main/res/drawable-xxxhdpi/ic_launcher_monochrome.png; }
+MUT=_m regress "monochrome icon changed" android/app/src/main/res/drawable-xxxhdpi/ic_launcher_monochrome.png
+_m() { rm -f assets/fonts/IBMPlexSans-OFL.txt; }
+MUT=_m regress "font licence removed" assets/fonts/IBMPlexSans-OFL.txt
+_m() { rm -f assets/fonts/IBMPlexSans-Medium.ttf; }
+MUT=_m regress "font file removed" assets/fonts/IBMPlexSans-Medium.ttf
+
 t "bridge dependency removed" pubspec.yaml 's/  flutter_rust_bridge: [^\n]*\n//'
 t "bridge hooks dependency removed" pubspec.yaml 's/  flutter_rust_bridge_hooks: [^\n]*\n//'
 

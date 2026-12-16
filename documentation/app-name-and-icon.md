@@ -52,32 +52,20 @@ These look like names but identify the app, its data or its files. Changing one 
 
 ## Icon
 
-| Platform | Files | Made from |
+The full set is rendered in meshkeep-spec (`docs/brand/icons/`, from `docs/brand/logo.svg` by `render.py`) and copied here as is. Do not run `flutter_launcher_icons`: it would rewrite the Android adaptive icon with an inset and drop the monochrome layer. `scripts/meshkeep/icons.sha256` records every file; regenerate it after changing an icon.
+
+| Platform | Files | From the set |
 |---|---|---|
-| Android | `android/app/src/main/res/mipmap-*/ic_launcher.png` | `mesh-icon.png` |
-| Android | `android/app/src/main/res/drawable-*/ic_launcher_foreground.png`, background colour in `values/colors.xml` (`#36283D`) | `assets/icons/ic_adaptive_foreground.png` (adaptive icon: the mark on transparent, inside the safe zone) |
-| Android | `android/app/src/main/res/drawable/ic_stat_notification.xml` | Not generated: white on transparent vector |
-| iOS | `ios/Runner/Assets.xcassets/AppIcon.appiconset/` | `assets/icons/ic_foreground.png` |
-| macOS | `macos/Runner/Assets.xcassets/AppIcon.appiconset/` | `mesh-icon-macos.png` |
-| Windows | `windows/runner/resources/app_icon.ico` (256 px) | `mesh-icon.png` |
-| Linux | AppImage icon, installed by `scripts/build_appimage.sh` | `mesh-icon.png` |
-| Linux | Window icon on X11, loaded by `linux/runner/my_application.cc` | `assets/images/mesh-icon.png` in the bundle |
-| Web | `web/favicon.png`, `web/icons/Icon-192.png`, `web/icons/Icon-512.png` | `mesh-icon.png` |
-| Web | `web/icons/Icon-maskable-192.png`, `web/icons/Icon-maskable-512.png` (also the Apple touch icon) | `assets/icons/ic_foreground.png` |
-| In app | `assets/images/mesh-icon.png` (About page, community QR code) | Copy of `mesh-icon.png` |
-| Store | `metadata/en-US/images/icon.png` (512 px) | `mesh-icon.png` |
+| Android | `res/mipmap-*/ic_launcher.png`, `ic_launcher_round.png` | `android/mipmap-*` |
+| Android | `res/drawable-*/ic_launcher_foreground.png`, `ic_launcher_monochrome.png`, `ic_stat_notification.png`, `splash_icon.png`; background colour in `values/colors.xml` (`#36283D`) | `android/drawable-*` |
+| Android | `res/mipmap-anydpi-v26/ic_launcher.xml` (no inset, monochrome layer), `values-v31/styles.xml` and `values-night-v31/styles.xml` (Android 12 splash), `drawable/` and `drawable-v21/launch_background.xml` (older splash) | by hand |
+| iOS | `ios/Runner/Assets.xcassets/AppIcon.appiconset/`, `LaunchImage.imageset/`; `LaunchScreen.storyboard` background `#36283D` | `ios/` |
+| macOS | `macos/Runner/Assets.xcassets/AppIcon.appiconset/` | `macos/` |
+| Windows | `windows/runner/resources/app_icon.ico` | `windows/app_icon.ico` |
+| Linux | Window icon on X11 and the AppImage icon | `assets/images/mesh-icon.png` and `mesh-icon.png`, both `linux/meshkeep-512.png` |
+| Web | `web/favicon.png`, `web/icons/*` (including `apple-touch-icon.png`) | `web/` |
+| Source images | `mesh-icon.png`, `mesh-icon-macos.png`, `assets/icons/ic_foreground.png`, `assets/icons/ic_adaptive_foreground.png` | `linux/meshkeep-512.png`, `macos/app_icon_1024.png`, `ios/Icon-App-1024x1024@1x.png`, `android/drawable-xxxhdpi/ic_launcher_foreground.png` |
+| Store | `metadata/en-US/images/icon.png` | `android/play-store-512.png` |
 | Store | `metadata/en-US/images/featureGraphic.png` | The Meshkeep wordmark on a light background, see Shown name |
 
-iOS fills transparent pixels in (`remove_alpha_ios`) and rounds the corners itself, so its icon uses the full-bleed `ic_foreground.png`. `mesh-icon.png` is the same full-bleed Meshkeep mark (`docs/brand/logo.svg` in meshkeep-spec), peach on plum, so every platform shows the same square. The mark is the only artwork: render each size from that SVG with `rsvg-convert` at the exact pixel size.
-
-`mesh-icon-macos.png` is `assets/icons/ic_foreground.png` in Apple's macOS icon layout: a 1024 px canvas with an 824 px rounded square (corner radius 185.4 px, 100 px margin) and a shadow of black at 30%, 20 px blur, 10 px down. Recent macOS versions put an icon that does not fill this shape inside a grey rounded square.
-
 Windows and Linux notifications have no icon set: `WindowsInitializationSettings` has no `iconPath` and `LinuxInitializationSettings` no `defaultIcon` in `lib/services/notification_service.dart`.
-
-Android, iOS, macOS and Windows icons come from `flutter_launcher_icons` (config in `pubspec.yaml`). From the repository root:
-
-```bash
-dart run flutter_launcher_icons
-```
-
-This rewrites the icons and the `Contents.json` files of all four platforms. Commit only the icon images of the platforms whose source image changed, and keep the existing `Contents.json` files. The web, Linux, in-app and store icons are copied or resized by hand.

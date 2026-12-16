@@ -83,6 +83,51 @@ fi
 # Icon: committed files must match the recorded hashes.
 sha256sum --quiet -c scripts/meshkeep/icons.sha256 2>&1 | sed 's/^/FAIL: icon: /' | grep . && fail=1
 
+# Visual identity (meshkeep-spec docs/brand/app-identity.md): the default theme
+# is Meshkeep's, no upstream icon or splash ships, the font is bundled.
+has lib/main.dart 'settingsService.chosenCustomTheme;' "main.dart does not use the chosen theme (holiday themes would switch on)"
+lacks lib/main.dart 'settingsService.activeCustomTheme' "main.dart uses the automatic holiday theme"
+has lib/theme/mesh_theme.dart 'static const bg = Color(0xFF1A1320);' "dark surface is not Meshkeep plum"
+has lib/theme/mesh_theme.dart 'static const lightBg = Color(0xFFFBF8FB);' "light surface is not Meshkeep's"
+has lib/theme/mesh_theme.dart 'primary: Color(0xFF36283D),' "light primary is not plum"
+has lib/theme/mesh_theme.dart 'primary: Color(0xFFFFB39B),' "dark primary is not peach"
+has lib/theme/mesh_theme.dart 'static const meBorder = Color(0xFF8E6470);' "dark own-bubble colours are not Meshkeep's"
+lacks lib/theme/mesh_theme.dart 'static const bg = Color(0xFF0B1220);' "upstream slate surface is back"
+lacks lib/theme/mesh_theme.dart 'static const blue = Color(0xFF0EA5E9);' "upstream sky-blue accent is back"
+lacks lib/theme/mesh_theme.dart 'InkSparkle' "upstream ink sparkle is back"
+has lib/theme/mesh_theme.dart "static const sans = 'IBM Plex Sans';" "default font is not IBM Plex Sans"
+has pubspec.yaml '    - family: IBM Plex Sans' "IBM Plex Sans is not declared in pubspec.yaml"
+for w in Regular Italic Medium SemiBold; do
+  has pubspec.yaml "assets/fonts/IBMPlexSans-$w.ttf" "IBM Plex Sans $w is not listed in pubspec.yaml"
+  test -s "assets/fonts/IBMPlexSans-$w.ttf" || bad "IBM Plex Sans $w font file is missing (assets/fonts/IBMPlexSans-$w.ttf)"
+done
+has assets/fonts/IBMPlexSans-OFL.txt 'SIL OPEN FONT LICENSE Version 1.1' "IBM Plex Sans licence file is missing or not the OFL"
+has lib/main.dart 'registerPlexLicence();' "IBM Plex Sans licence is not listed in the app's licences"
+has lib/meshkeep/brand/font_licence.dart 'assets/fonts/IBMPlexSans-OFL.txt' "licence registration does not read the OFL file"
+# Icons: every platform file is in icons.sha256 (checked above), and the old
+# template pieces stay out.
+for f in android/app/src/main/res/drawable-xxxhdpi/ic_launcher_monochrome.png \
+  android/app/src/main/res/drawable-xxxhdpi/splash_icon.png \
+  android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png \
+  web/icons/apple-touch-icon.png windows/runner/resources/app_icon.ico; do
+  grep -qF -- " $f" scripts/meshkeep/icons.sha256 || bad "icon is not recorded in icons.sha256 ($f)"
+done
+test ! -e android/app/src/main/res/drawable/ic_stat_notification.xml || bad "upstream notification icon vector is back (android/app/src/main/res/drawable/ic_stat_notification.xml)"
+has android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml '<monochrome android:drawable="@drawable/ic_launcher_monochrome"/>' "adaptive icon has no monochrome layer"
+lacks android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml '<inset' "adaptive icon foreground is inset again"
+has android/app/src/main/res/values-v31/styles.xml 'windowSplashScreenBackground' "Android 12 splash is missing"
+has android/app/src/main/res/values-night-v31/styles.xml 'windowSplashScreenBackground' "Android 12 night splash is missing"
+has android/app/src/main/res/drawable/launch_background.xml '@drawable/splash_icon' "launch background has no mark"
+has android/app/src/main/res/drawable-v21/launch_background.xml '@drawable/splash_icon' "launch background (v21) has no mark"
+if ! tr -d '\n\t ' < ios/Runner/Base.lproj/LaunchScreen.storyboard | grep -q 'red="0.21176470588235294"green="0.15686274509803921"blue="0.23921568627450981"'; then
+  bad "iOS launch screen is not plum (ios/Runner/Base.lproj/LaunchScreen.storyboard)"
+fi
+has web/manifest.json '"theme_color": "#36283D"' "web manifest theme colour is not plum"
+has web/manifest.json '"background_color": "#36283D"' "web manifest background colour is not plum"
+has web/index.html 'content="#FBF8FB"' "web light theme-color is not Meshkeep's"
+has web/index.html 'content="#1A1320"' "web dark theme-color is not Meshkeep's"
+has web/index.html 'background: #36283D;' "web loading background is not plum"
+
 # Affiliate banner off the connect screen.
 lacks lib/screens/connect_screen.dart 'GetNodeBanner' "affiliate banner is back on the connect screen"
 lacks lib/screens/connect_screen.dart 'get_node_banner' "affiliate banner is imported on the connect screen"

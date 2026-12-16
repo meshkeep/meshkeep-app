@@ -20,14 +20,14 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Open-source client for MeshCore LoRa mesh radios.">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F6F8">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B1220">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FBF8FB">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1A1320">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Meshkeep">
-  <link rel="apple-touch-icon" href="icons/Icon-maskable-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
@@ -35,22 +35,17 @@
   <title>Meshkeep</title>
   <link rel="manifest" href="manifest.json">
 
-  <!-- Loading screen in the app's surface and progress colours
-       (lib/theme/mesh_theme.dart). Flutter's view is added after it, so the
+  <!-- Loading screen in the splash plum with a peach bar
+       (docs/brand/app-identity.md in meshkeep-spec). Flutter's view is added after it, so the
        first frame covers it. -->
   <style>
-    html, body { margin: 0; background: #F4F6F8; }
+    html, body { margin: 0; background: #36283D; }
     #loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; pointer-events: none; }
     #loader img { width: 96px; height: 96px; }
-    #loader div { width: 96px; height: 4px; border-radius: 2px; overflow: hidden; background: #DFE5EA; }
-    #loader div::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 2px; background: #2F6EA8; animation: loader-slide 1.4s ease-in-out infinite; }
+    #loader div { width: 96px; height: 4px; border-radius: 2px; overflow: hidden; background: #55384A; }
+    #loader div::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 2px; background: #FFB39B; animation: loader-slide 1.4s ease-in-out infinite; }
     @keyframes loader-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     @keyframes loader-fade { from { opacity: 0.3; } to { opacity: 1; } }
-    @media (prefers-color-scheme: dark) {
-      html, body { background: #0B1220; }
-      #loader div { background: #162033; }
-      #loader div::after { background: #0EA5E9; }
-    }
     @media (prefers-reduced-motion: reduce) {
       #loader div::after { width: 100%; animation: loader-fade 1.4s ease-in-out infinite alternate; }
     }

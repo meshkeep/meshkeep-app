@@ -3,27 +3,29 @@ import 'package:flutter/material.dart';
 import '../models/custom_theme.dart';
 import 'theme_icons.dart';
 
-/// MeshCore palette — high-contrast slate surfaces with sky-blue accents.
+/// Meshkeep palette: plum-tinted dark surfaces with peach accents. Values are
+/// the dark set; the light set is the `light*` group. See
+/// docs/brand/app-identity.md in meshkeep-spec.
 class MeshPalette {
   MeshPalette._();
 
   // Surfaces shared with the map overlays and navigation.
-  static const bg = Color(0xFF0B1220);
-  static const bg1 = Color(0xFF0F172A);
-  static const bg2 = Color(0xFF162033);
-  static const bg3 = Color(0xFF1E293B);
-  static const bg4 = Color(0xFF334155);
+  static const bg = Color(0xFF1A1320);
+  static const bg1 = Color(0xFF211928);
+  static const bg2 = Color(0xFF302636);
+  static const bg3 = Color(0xFF3B3041);
+  static const bg4 = Color(0xFF4D4252);
 
-  // Lines — lifted for clearer element separation on the near-black surface
-  static const line = Color(0xFF2A3850);
-  static const line2 = Color(0xFF3B4A61);
-  static const line3 = Color(0xFF546376);
+  // Lines
+  static const line = Color(0xFF4D4252);
+  static const line2 = Color(0xFF998C9D);
+  static const line3 = Color(0xFFB5A8B9);
 
-  // Ink — muted tones brightened for readable secondary/tertiary text in dark
-  static const ink = Color(0xFFF8FAFC);
-  static const ink2 = Color(0xFFD5DEE9);
-  static const ink3 = Color(0xFFAAB6C6);
-  static const ink4 = Color(0xFF828FA3);
+  // Ink
+  static const ink = Color(0xFFF1E9F2);
+  static const ink2 = Color(0xFFCFC2D3);
+  static const ink3 = Color(0xFFAA9DAE);
+  static const ink4 = Color(0xFF8D8092);
 
   // Signal-quality green (used only for SNR coloring, not UI chrome)
   static const signal = Color(0xFF22C55E);
@@ -40,31 +42,31 @@ class MeshPalette {
   static const alertBg = Color(0x1FEF4444);
   static const alertLine = Color(0x66EF4444);
 
-  // Blue — primary map/app accent
-  static const blue = Color(0xFF0EA5E9);
-  static const blueDim = Color(0xFF0284C7);
-  static const blueBg = Color(0x290EA5E9);
-  static const blueLine = Color(0x800EA5E9);
+  // Accent (the name is upstream's): peach on dark, plum on light.
+  static const blue = Color(0xFFFFB39B);
+  static const blueDim = Color(0xFF36283D);
+  static const blueBg = Color(0x29FFB39B);
+  static const blueLine = Color(0x80FFB39B);
 
-  // Magenta
-  static const magenta = Color(0xFFDE7FDB);
-  static const magentaBg = Color(0x1CDE7FDB);
-  static const magentaLine = Color(0x47DE7FDB);
+  // Secondary (the name is upstream's)
+  static const magenta = Color(0xFFD4C0DA);
+  static const magentaBg = Color(0x1CD4C0DA);
+  static const magentaLine = Color(0x47D4C0DA);
 
-  // Me bubble (dusk blue)
-  static const me = Color(0xFF0C4A6E);
-  static const meBorder = Color(0xFF0369A1);
-  static const meInk = Color(0xFFF0F9FF);
+  // Me bubble (dark): plum-rose with a rose border
+  static const me = Color(0xFF55384A);
+  static const meBorder = Color(0xFF8E6470);
+  static const meInk = Color(0xFFFFDBCF);
 
   // ── Light variant (used when user explicitly picks light theme)
-  static const lightBg = Color(0xFFF4F6F8);
-  static const lightBg1 = Color(0xFFEAEEF2);
-  static const lightBg2 = Color(0xFFDFE5EA);
-  static const lightLine = Color(0xFFC3CCD4);
-  static const lightInk = Color(0xFF10161B);
-  static const lightInk2 = Color(0xFF3C4853);
-  static const lightInk3 = Color(0xFF69767F);
-  static const lightBlue = Color(0xFF2F6EA8);
+  static const lightBg = Color(0xFFFBF8FB);
+  static const lightBg1 = Color(0xFFF5F0F5);
+  static const lightBg2 = Color(0xFFE9E2EB);
+  static const lightLine = Color(0xFF7D7082);
+  static const lightInk = Color(0xFF1F1724);
+  static const lightInk2 = Color(0xFF4E4354);
+  static const lightInk3 = Color(0xFF6B5872);
+  static const lightBlue = Color(0xFF36283D);
 }
 
 /// High-contrast semantic colors for UI rendered over variable map tiles.
@@ -117,7 +119,7 @@ class LosPalette {
 class MeshFonts {
   MeshFonts._();
 
-  static const sans = 'Inter';
+  static const sans = 'IBM Plex Sans';
   static const mono = 'JetBrains Mono';
   static const display = 'Instrument Serif';
   static const emoji = 'Noto Color Emoji';
@@ -152,12 +154,12 @@ class MeshFonts {
 /// Radii used consistently across the app.
 class MeshRadii {
   MeshRadii._();
-  static const xs = 6.0;
-  static const sm = 10.0;
-  static const md = 14.0;
+  static const xs = 8.0;
+  static const sm = 12.0;
+  static const md = 16.0;
   static const lg = 18.0;
-  static const xl = 24.0;
-  static const pill = 999.0;
+  static const xl = 18.0;
+  static const pill = 12.0;
 }
 
 /// Map colors. The stock themes keep the map's own high-contrast palette;
@@ -222,7 +224,7 @@ class MeshBubbleTheme extends ThemeExtension<MeshBubbleTheme> {
     required this.meInk,
   });
 
-  /// The stock dusk-blue bubble used by the built-in light and dark themes.
+  /// The dark bubble (peach on plum-rose). The light theme passes its own.
   static const standard = MeshBubbleTheme(
     me: MeshPalette.me,
     meBorder: MeshPalette.meBorder,
@@ -258,37 +260,37 @@ class MeshTheme {
 
   static ThemeData dark() {
     const scheme = ColorScheme.dark(
-      primary: MeshPalette.blue,
-      onPrimary: Colors.white,
-      primaryContainer: Color(0xFF075985),
-      onPrimaryContainer: Colors.white,
-      secondary: MeshPalette.magenta,
-      onSecondary: Colors.white,
-      secondaryContainer: Color(0xFF331A33),
-      onSecondaryContainer: Colors.white,
-      tertiary: MeshPalette.warn,
-      onTertiary: Color(0xFF0B1220),
-      tertiaryContainer: Color(0xFF78350F),
-      onTertiaryContainer: Colors.white,
-      error: MeshPalette.alert,
-      onError: Colors.white,
-      errorContainer: Color(0xFF7F1D1D),
-      onErrorContainer: Colors.white,
-      surface: MeshPalette.bg,
-      onSurface: MeshPalette.ink,
-      surfaceContainerLowest: MeshPalette.bg,
-      surfaceContainerLow: MeshPalette.bg1,
-      surfaceContainer: MeshPalette.bg1,
-      surfaceContainerHigh: MeshPalette.bg2,
-      surfaceContainerHighest: MeshPalette.bg3,
-      onSurfaceVariant: MeshPalette.ink2,
-      outline: MeshPalette.line2,
-      outlineVariant: MeshPalette.line,
-      shadow: Colors.black,
-      scrim: Colors.black54,
-      inverseSurface: MeshPalette.ink,
-      onInverseSurface: MeshPalette.bg,
-      inversePrimary: MeshPalette.blueDim,
+      primary: Color(0xFFFFB39B),
+      onPrimary: Color(0xFF36283D),
+      primaryContainer: Color(0xFF55384A),
+      onPrimaryContainer: Color(0xFFFFDBCF),
+      secondary: Color(0xFFD4C0DA),
+      onSecondary: Color(0xFF392C3F),
+      secondaryContainer: Color(0xFF514356),
+      onSecondaryContainer: Color(0xFFF0DCF5),
+      tertiary: Color(0xFF8FD3CA),
+      onTertiary: Color(0xFF003733),
+      tertiaryContainer: Color(0xFF1F504C),
+      onTertiaryContainer: Color(0xFFABF0E6),
+      error: Color(0xFFFFB4AB),
+      onError: Color(0xFF690005),
+      errorContainer: Color(0xFF93000A),
+      onErrorContainer: Color(0xFFFFDAD6),
+      surface: Color(0xFF1A1320),
+      onSurface: Color(0xFFF1E9F2),
+      surfaceContainerLowest: Color(0xFF140E19),
+      surfaceContainerLow: Color(0xFF211928),
+      surfaceContainer: Color(0xFF261D2C),
+      surfaceContainerHigh: Color(0xFF302636),
+      surfaceContainerHighest: Color(0xFF3B3041),
+      onSurfaceVariant: Color(0xFFCFC2D3),
+      outline: Color(0xFF998C9D),
+      outlineVariant: Color(0xFF4D4252),
+      shadow: Color(0xFF000000),
+      scrim: Color(0xFF000000),
+      inverseSurface: Color(0xFFF1E9F2),
+      onInverseSurface: Color(0xFF34293A),
+      inversePrimary: Color(0xFF36283D),
     );
     return _build(
       scheme,
@@ -301,37 +303,46 @@ class MeshTheme {
 
   static ThemeData light() {
     const scheme = ColorScheme.light(
-      primary: MeshPalette.lightBlue,
-      onPrimary: Colors.white,
-      primaryContainer: Color(0xFFD3E4F5),
-      onPrimaryContainer: Color(0xFF12354F),
-      secondary: Color(0xFF8C4A8A),
-      onSecondary: Colors.white,
-      secondaryContainer: Color(0xFFEFD6EE),
-      onSecondaryContainer: Color(0xFF3D1A3C),
-      tertiary: Color(0xFF9A5B16),
-      onTertiary: Colors.white,
-      tertiaryContainer: Color(0xFFF8E3C9),
-      onTertiaryContainer: Color(0xFF4A2A05),
-      error: Color(0xFFB53D2F),
-      onError: Colors.white,
-      errorContainer: Color(0xFFF6D9D4),
-      onErrorContainer: Color(0xFF5C1A12),
-      surface: MeshPalette.lightBg,
-      onSurface: MeshPalette.lightInk,
-      surfaceContainerLowest: MeshPalette.lightBg,
-      surfaceContainerLow: MeshPalette.lightBg1,
-      surfaceContainer: MeshPalette.lightBg1,
-      surfaceContainerHigh: MeshPalette.lightBg2,
-      surfaceContainerHighest: Color(0xFFD2DAE1),
-      onSurfaceVariant: MeshPalette.lightInk2,
-      outline: MeshPalette.lightLine,
-      outlineVariant: Color(0xFFD8DEE5),
+      primary: Color(0xFF36283D),
+      onPrimary: Color(0xFFFFFFFF),
+      primaryContainer: Color(0xFFFFB39B),
+      onPrimaryContainer: Color(0xFF36283D),
+      secondary: Color(0xFF6B5872),
+      onSecondary: Color(0xFFFFFFFF),
+      secondaryContainer: Color(0xFFEBDDEF),
+      onSecondaryContainer: Color(0xFF2A1F30),
+      tertiary: Color(0xFF2E6A65),
+      onTertiary: Color(0xFFFFFFFF),
+      tertiaryContainer: Color(0xFFBFEBE4),
+      onTertiaryContainer: Color(0xFF00201D),
+      error: Color(0xFFB3261E),
+      onError: Color(0xFFFFFFFF),
+      errorContainer: Color(0xFFF9DEDC),
+      onErrorContainer: Color(0xFF410E0B),
+      surface: Color(0xFFFBF8FB),
+      onSurface: Color(0xFF1F1724),
+      surfaceContainerLowest: Color(0xFFFFFFFF),
+      surfaceContainerLow: Color(0xFFF5F0F5),
+      surfaceContainer: Color(0xFFEFE9F0),
+      surfaceContainerHigh: Color(0xFFE9E2EB),
+      surfaceContainerHighest: Color(0xFFE2DAE4),
+      onSurfaceVariant: Color(0xFF4E4354),
+      outline: Color(0xFF7D7082),
+      outlineVariant: Color(0xFFCFC4D2),
+      shadow: Color(0xFF000000),
+      scrim: Color(0xFF000000),
+      inverseSurface: Color(0xFF34293A),
+      onInverseSurface: Color(0xFFF6EEF7),
+      inversePrimary: Color(0xFFFFB39B),
     );
     return _build(
       scheme,
       Brightness.light,
-      MeshBubbleTheme.standard,
+      MeshBubbleTheme(
+        me: Color(0xFFFFB39B),
+        meBorder: Color(0xFFFFB39B),
+        meInk: Color(0xFF36283D),
+      ),
       MeshIconTheme.none,
       MeshMapTheme.standard,
     );
@@ -626,7 +637,7 @@ class MeshTheme {
         ),
       ),
       iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
@@ -722,7 +733,7 @@ class MeshTheme {
           foregroundColor: scheme.onPrimary,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MeshRadii.pill),
+            borderRadius: BorderRadius.circular(MeshRadii.sm),
           ),
           textStyle: const TextStyle(
             fontFamily: MeshFonts.sans,

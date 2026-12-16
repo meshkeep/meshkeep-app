@@ -58,6 +58,13 @@ jobs:
       # upstream CI since 2026-12-07), so it is left out here. Only that file.
       # Remove when upstream fixes it.
       - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
+      # test/meshkeep/brand_screens_test.dart writes the channel screen, light and dark.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brand-screens
+          path: build/screenshots
+          if-no-files-found: warn
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-expand
