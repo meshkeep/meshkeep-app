@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Meshkeep" "\0"
+            VALUE "CompanyName", "com.meshcore" "\0"
             VALUE "FileDescription", "Meshkeep" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Meshkeep" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2025 zjs81" "\0"
             VALUE "OriginalFilename", "meshcore_open.exe" "\0"
-            VALUE "ProductName", "Meshkeep" "\0"
+            VALUE "ProductName", "meshcore_open" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

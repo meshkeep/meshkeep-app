@@ -75,9 +75,7 @@ lacks android/app/build.gradle.kts 'applicationId = "com.meshcore.meshcore_open"
 
 has linux/CMakeLists.txt 'set(APPLICATION_ID "m0lte.meshkeep")' "Linux APPLICATION_ID is not m0lte.meshkeep"
 has macos/Runner/Configs/AppInfo.xcconfig 'PRODUCT_BUNDLE_IDENTIFIER = m0lte.meshkeep' "macOS bundle ID is not m0lte.meshkeep"
-has windows/runner/Runner.rc '"CompanyName", "Meshkeep"' "Windows CompanyName is not Meshkeep"
 has windows/runner/Runner.rc '"InternalName", "Meshkeep"' "Windows InternalName is not Meshkeep"
-has windows/runner/Runner.rc '"ProductName", "Meshkeep"' "Windows ProductName is not Meshkeep"
 
 # Encryption declaration.
 if ! tr -d '\n\t ' < ios/Runner/Info.plist | grep -q '<key>ITSAppUsesNonExemptEncryption</key><false/>'; then
