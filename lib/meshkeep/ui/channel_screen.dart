@@ -153,6 +153,7 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                         tooltip: MkText.send,
                         onPressed: _send,
                         style: IconButton.styleFrom(
+                          foregroundColor: theme.colorScheme.onPrimary,
                           minimumSize: const Size(56, 56),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(MeshRadii.md),
