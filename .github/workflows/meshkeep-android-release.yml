@@ -7,7 +7,6 @@ name: meshkeep-android-release
 # skips signing, release and upload with a notice. Owner steps: docs/meshkeep/android-release.md.
 on:
   push:
-    branches: [android-release-174]
     tags:
       - 'fieldtest-v*'
   workflow_dispatch:
