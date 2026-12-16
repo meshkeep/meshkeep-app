@@ -201,7 +201,7 @@ void main() {
     await pump(tester);
     await openAddSheet(tester);
 
-    expect(find.text(_l10n.channels_addSectionJoin), findsOneWidget);
+    expect(find.text(_l10n.channels_addSectionJoin.toUpperCase()), findsOneWidget);
     expect(find.text(MkText.entryJoin), findsOneWidget);
     expect(find.text(MkText.entryJoinDesc), findsOneWidget);
 
@@ -215,7 +215,10 @@ void main() {
     await pump(tester);
     await openAddSheet(tester);
 
+    // The card expands to a button with the same label, below it.
     await tester.tap(find.text(_l10n.channels_scanQrCode));
+    await _settle(tester);
+    await tester.tap(find.text(_l10n.channels_scanQrCode).last);
     await _settle(tester);
     expect(find.byType(CommunityQrScannerScreen), findsOneWidget);
 
