@@ -109,11 +109,11 @@ class Node {
   Node(this.name, this.mesh, Uint8List prefix, int seed, {MemoryStore? store})
     : radio = MeshRadio(name, mesh),
       store = store ?? MemoryStore() {
-    store.companion = radio;
+    this.store.companion = radio;
     engine = MeshkeepChannelEngine(
       link: radio,
       clock: mesh.clock,
-      store: store,
+      store: this.store,
       secret: secret,
       senderPrefix: prefix,
       terms: terms(),
