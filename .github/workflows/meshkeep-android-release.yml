@@ -7,6 +7,8 @@ name: meshkeep-android-release
 # skips signing, release and upload with a notice. Owner steps: docs/meshkeep/android-release.md.
 on:
   push:
+    branches: [android-release-174]
+  push:
     tags:
       - 'fieldtest-v*'
   workflow_dispatch:
@@ -22,18 +24,18 @@ jobs:
     permissions:
       contents: write
     env:
-      KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
-      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
-      KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
-      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-      MAP_TILE_KEY: ${{ secrets.MAP_TILE_KEY }}
       GH_TOKEN: ${{ github.token }}
-      IS_TAG: ${{ github.ref_type == 'tag' }}
+      IS_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     steps:
       - uses: actions/checkout@v4
       - name: Check signing inputs
         id: ready
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "signed=true" >> "$GITHUB_OUTPUT"
@@ -55,14 +57,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version-file: pubspec.yaml
           cache: true
       - name: Rust toolchain (rust/rust-toolchain.toml)
         working-directory: rust
         run: rustup toolchain install && rustup show active-toolchain
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: rust -> target
           cache-targets: false
@@ -81,7 +83,14 @@ jobs:
           # Monotonic: the run number of this workflow. Play needs each upload above the last.
           BUILD_NUMBER: ${{ github.run_number }}
           SIGNED: ${{ steps.ready.outputs.signed }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          MAP_TILE_KEY: ${{ secrets.MAP_TILE_KEY }}
         run: |
+          umask 077
+          trap 'rm -f android/key.properties "$RUNNER_TEMP/upload.jks"' EXIT
           if [ "$SIGNED" = true ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
             cat > android/key.properties <<PROPS
@@ -95,7 +104,6 @@ jobs:
           args=(--release --target-platform android-arm64 --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY")
           flutter build appbundle "${args[@]}"
           flutter build apk "${args[@]}"
-          rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
       - name: Name the files
         id: files
         run: |
@@ -120,7 +128,7 @@ jobs:
             echo "Meshkeep ${{ steps.version.outputs.name }}." > whatsnew/notes.txt
           fi
           # Play allows 500 characters.
-          head -c 500 whatsnew/notes.txt > whatsnew/whatsnew-en-GB
+          python3 -c "import sys; sys.stdout.write(sys.stdin.read()[:500])" < whatsnew/notes.txt > whatsnew/whatsnew-en-US
       - name: GitHub Release with the signed APK
         if: env.IS_TAG == 'true' && steps.ready.outputs.signed == 'true'
         run: |
@@ -129,7 +137,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "${{ steps.files.outputs.apk }}" --title "Meshkeep ${{ steps.version.outputs.name }} (${{ github.run_number }})" --notes-file whatsnew/notes.txt
           fi
-      - uses: r0adkll/upload-google-play@v1
+      - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         if: env.IS_TAG == 'true' && steps.ready.outputs.signed == 'true' && steps.ready.outputs.play == 'true'
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
