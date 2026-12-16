@@ -19,6 +19,8 @@ import '../widgets/adaptive_app_bar_title.dart';
 import '../widgets/mesh_ui.dart';
 import '../widgets/qr_scanner_widget.dart';
 
+bool _isMeshkeepInvite(String data) => data.trim().startsWith('MESHKEEP:');
+
 /// Screen for scanning community and channel QR codes.
 ///
 /// After scanning a community QR code, the user can:
@@ -28,8 +30,6 @@ import '../widgets/qr_scanner_widget.dart';
 /// After scanning an official channel QR code
 /// (`meshcore://channel/add?name=…&secret=…`), the user can add that
 /// channel to a free slot on the device.
-bool _isMeshkeepInvite(String data) => data.trim().startsWith('MESHKEEP:');
-
 class CommunityQrScannerScreen extends StatefulWidget {
   const CommunityQrScannerScreen({super.key});
 

@@ -216,7 +216,7 @@ void main() {
 
   testWidgets('a MESHKEEP: invite from Scan a QR Code reaches the join flow '
       'with the invite filled in', (tester) async {
-    await pump(tester);
+    final rig = await pump(tester);
     await openAddSheet(tester);
 
     // The card expands to a button with the same label, below it.
@@ -235,6 +235,20 @@ void main() {
 
     expect(find.byType(CommunityQrScannerScreen), findsNothing);
     expect(find.byType(MeshkeepJoinScreen), findsOneWidget);
+    expect(find.text('Reading Half'), findsOneWidget);
+    expect(rig.session.joined, isFalse);
+  });
+
+  testWidgets('a joined session still shows its event name row', (
+    tester,
+  ) async {
+    await _seed({'Alpha': 0});
+    final rig = Rig();
+    await rig.up();
+    await rig.session.join(cases.inviteText);
+    debugSetMeshkeepSession(rig.session);
+    await _pumpChannels(tester, connector: _ConnectedConnector(synced: true));
+
     expect(find.text('Reading Half'), findsOneWidget);
   });
 }
