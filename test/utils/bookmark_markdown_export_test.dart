@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:meshcore_open/helpers/message_url_image_helper.dart';
 import 'package:meshcore_open/models/bookmarked_message.dart';
 import 'package:meshcore_open/utils/bookmark_markdown_export.dart';
@@ -30,14 +32,24 @@ BookmarkedMessage _bookmark({
 void main() {
   test('export does not fetch ibb.co pages while link images are off', () async {
     final previous = MessageUrlImageHelper.loadLinkImages.value;
+    final previousClient = MessageUrlImageHelper.httpClient;
+    final requests = <Uri>[];
     MessageUrlImageHelper.loadLinkImages.value = false;
-    addTearDown(() => MessageUrlImageHelper.loadLinkImages.value = previous);
+    MessageUrlImageHelper.httpClient = MockClient((request) async {
+      requests.add(request.url);
+      return http.Response('', 200);
+    });
+    addTearDown(() {
+      MessageUrlImageHelper.loadLinkImages.value = previous;
+      MessageUrlImageHelper.httpClient = previousClient;
+    });
 
     final imageUrl = await MessageUrlImageHelper.parse(
       'https://ibb.co/abc123',
       respectLoadSetting: false,
     );
     expect(imageUrl, isNull);
+    expect(requests, isEmpty);
   });
 
   test('exports grouped bookmarks oldest-to-newest with valid links', () async {
