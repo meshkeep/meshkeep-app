@@ -8,7 +8,7 @@
 PRODUCT_NAME = Meshkeep
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.meshcore.meshcoreOpen
+PRODUCT_BUNDLE_IDENTIFIER = m0lte.meshkeep
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2025 zjs81
