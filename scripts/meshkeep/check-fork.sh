@@ -90,9 +90,12 @@ lacks lib/screens/connect_screen.dart 'get_node_banner' "affiliate banner is imp
 # No third-party lookups: node banner DNS, network map prompt, section and upload.
 test ! -e lib/services/node_banner_service.dart || bad "node banner service is back (lib/services/node_banner_service.dart)"
 test ! -e lib/widgets/get_node_banner.dart || bad "node banner widget is back (lib/widgets/get_node_banner.dart)"
-lacks lib/screens/channels_screen.dart 'maybeShowNetworkMapOptInDialog' "network map prompt is back on the channels screen"
-lacks lib/screens/app_settings_screen.dart 'NetworkMapSettingsSection' "network map settings section is back"
-has lib/main.dart '    allowed: false,' "network map upload service is not disabled"
+# Only the widget definitions may mention these; any other file in lib/ is a call site.
+if grep -rqI 'maybeShowNetworkMapOptInDialog' lib --include='*.dart' --exclude=network_map_opt_in_dialog.dart; then bad "network map prompt is called from lib"; fi
+if grep -rqI 'NetworkMapSettingsSection' lib --include='*.dart' --exclude=network_map_settings_section.dart; then bad "network map settings section is used in lib"; fi
+if ! tr -d '\n\t ' < lib/main.dart | grep -qF 'NetworkMapUploadService(connector:connector,settings:appSettingsService,allowed:false,)'; then
+  bad "network map upload service is not built with allowed: false (lib/main.dart)"
+fi
 has android/app/src/main/AndroidManifest.xml 'android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"' "fine location is not limited to Android 11 and older"
 has android/app/src/main/AndroidManifest.xml 'android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30"' "coarse location is not limited to Android 11 and older"
 has lib/helpers/message_url_image_helper.dart 'including for callers that skip the load setting' "ibb.co pages are fetched while link images are off"
