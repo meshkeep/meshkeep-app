@@ -1,8 +1,8 @@
 // Meshkeep: the entry in the channels list, and the session the app shares.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -16,7 +16,6 @@ import 'join_screen.dart';
 import 'scan_screen.dart';
 import 'session.dart';
 import 'session_store.dart';
-import 'strings.dart';
 
 MeshkeepSession? _shared;
 
@@ -37,6 +36,10 @@ MeshkeepSession meshkeepSession(MeshCoreConnector connector) {
   return s;
 }
 
+/// Tests put their own session in place of the app's.
+@visibleForTesting
+void debugSetMeshkeepSession(MeshkeepSession? s) => _shared = s;
+
 Future<void> shareExport(ExportFile f) {
   final file = XFile.fromData(
     Uint8List.fromList(utf8.encode(f.content)),
@@ -48,15 +51,34 @@ Future<void> shareExport(ExportFile f) {
   );
 }
 
-/// The Meshkeep entry at the top of the channels list: the channel under its
-/// event name, or a way to join one.
+/// Opens the join flow, optionally with an invite already read. [replace]
+/// swaps the current route (the QR scanner) for it.
+Future<void> openMeshkeepJoin(
+  BuildContext context, {
+  String? invite,
+  bool replace = false,
+}) {
+  final session = meshkeepSession(context.read<MeshCoreConnector>());
+  final route = MaterialPageRoute<void>(
+    builder: (_) => MeshkeepJoinScreen(
+      session: session,
+      scanner: scanInvite,
+      initialInvite: invite,
+    ),
+  );
+  final nav = Navigator.of(context);
+  return replace ? nav.pushReplacement(route) : nav.push<void>(route);
+}
+
+/// The channel under its event name at the top of the channels list, once
+/// joined. Joining starts from the Add Channel sheet.
 class MeshkeepEntry extends StatelessWidget {
   const MeshkeepEntry({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = meshkeepSession(context.read<MeshCoreConnector>());
-    return MeshkeepEntryView(session: s, share: shareExport, scanner: scanInvite);
+    return MeshkeepEntryView(session: s, share: shareExport);
   }
 }
 
@@ -65,19 +87,17 @@ class MeshkeepEntryView extends StatelessWidget {
     super.key,
     required this.session,
     required this.share,
-    this.scanner,
   });
 
   final MeshkeepSession session;
   final ExportShare share;
-  final InviteScanner? scanner;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: session,
       builder: (context, _) {
-        final joined = session.joined;
+        if (!session.joined) return const SizedBox.shrink();
         // One compact line at any text scale: it shares the channels
         // screen's column with the list.
         return MediaQuery.withClampedTextScaling(
@@ -85,9 +105,8 @@ class MeshkeepEntryView extends StatelessWidget {
           child: InkWell(
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) => joined
-                    ? MeshkeepChannelScreen(session: session, share: share)
-                    : MeshkeepJoinScreen(session: session, scanner: scanner),
+                builder: (_) =>
+                    MeshkeepChannelScreen(session: session, share: share),
               ),
             ),
             child: Padding(
@@ -98,7 +117,7 @@ class MeshkeepEntryView extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      joined ? session.eventName! : MkText.entryJoin,
+                      session.eventName!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

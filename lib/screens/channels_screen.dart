@@ -42,6 +42,7 @@ import 'contacts_screen.dart';
 import 'map_screen.dart';
 import '../review_mode/review_mode_banner.dart';
 import '../meshkeep/ui/entry.dart';
+import '../meshkeep/ui/strings.dart';
 import '../meshkeep/ui/hidden_channels.dart';
 
 class ChannelsScreen extends StatefulWidget {
@@ -905,6 +906,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                 required String title,
                 required String subtitle,
                 bool enabled = true,
+                VoidCallback? onActivate,
               }) {
                 final isSelected = selectedOption == optionIndex;
                 final cardScheme = Theme.of(sheetContext).colorScheme;
@@ -923,16 +925,17 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   color: isSelected && enabled
                       ? cardScheme.primary.withValues(alpha: 0.16)
                       : null,
-                  onTap: enabled
-                      ? () {
-                          setSheetState(() {
-                            selectedOption = optionIndex;
-                            nameController.clear();
-                            pskController.clear();
-                            hashtagController.clear();
-                          });
-                        }
-                      : null,
+                  onTap: onActivate ??
+                      (enabled
+                          ? () {
+                              setSheetState(() {
+                                selectedOption = optionIndex;
+                                nameController.clear();
+                                pskController.clear();
+                                hashtagController.clear();
+                              });
+                            }
+                          : null),
                   child: Row(
                     children: [
                       AvatarCircle(
@@ -1681,6 +1684,16 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                             subtitle: sheetContext.l10n.channels_scanQrCodeDesc,
                           ),
                           if (selectedOption == 4) buildExpandedContent()!,
+                          buildOptionCard(
+                            optionIndex: 6,
+                            icon: Icons.hub_outlined,
+                            title: MkText.entryJoin,
+                            subtitle: MkText.entryJoinDesc,
+                            onActivate: () {
+                              Navigator.pop(sheetContext);
+                              openMeshkeepJoin(context);
+                            },
+                          ),
                           SectionHeader(
                             sheetContext.l10n.channels_addSectionCreate,
                           ),
