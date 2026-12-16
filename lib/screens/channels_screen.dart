@@ -927,18 +927,17 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   color: isSelected && enabled
                       ? cardScheme.primary.withValues(alpha: 0.16)
                       : null,
-                  onTap: onActivate != null
-                      ? onActivate
-                      : enabled
-                      ? () {
-                          setSheetState(() {
-                            selectedOption = optionIndex;
-                            nameController.clear();
-                            pskController.clear();
-                            hashtagController.clear();
-                          });
-                        }
-                      : null,
+                  onTap: onActivate ??
+                      (enabled
+                          ? () {
+                              setSheetState(() {
+                                selectedOption = optionIndex;
+                                nameController.clear();
+                                pskController.clear();
+                                hashtagController.clear();
+                              });
+                            }
+                          : null),
                   child: Row(
                     children: [
                       AvatarCircle(

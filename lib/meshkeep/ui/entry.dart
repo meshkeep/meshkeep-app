@@ -1,7 +1,6 @@
 // Meshkeep: the entry in the channels list, and the session the app shares.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,7 +16,6 @@ import 'join_screen.dart';
 import 'scan_screen.dart';
 import 'session.dart';
 import 'session_store.dart';
-import 'strings.dart';
 
 MeshkeepSession? _shared;
 
