@@ -8,7 +8,6 @@ name: meshkeep-android-release
 on:
   push:
     branches: [android-release-174]
-  push:
     tags:
       - 'fieldtest-v*'
   workflow_dispatch:
