@@ -81,6 +81,9 @@ class Invite {
   final String region;
   final String eventName;
 
+  /// The depots' ESP-NOW channel, 1 to 13. Null or 1 means the default.
+  final int? espnowChannel;
+
   const Invite({
     required this.version,
     required this.secret,
@@ -89,6 +92,7 @@ class Invite {
     required this.depots,
     required this.region,
     required this.eventName,
+    this.espnowChannel,
   });
 
   @override
@@ -99,7 +103,8 @@ class Invite {
       validUntil.hashCode ^
       const DeepCollectionEquality().hash(depots) ^
       region.hashCode ^
-      eventName.hashCode;
+      eventName.hashCode ^
+      espnowChannel.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -112,5 +117,6 @@ class Invite {
           validUntil == other.validUntil &&
           const DeepCollectionEquality().equals(depots, other.depots) &&
           region == other.region &&
-          eventName == other.eventName;
+          eventName == other.eventName &&
+          espnowChannel == other.espnowChannel;
 }

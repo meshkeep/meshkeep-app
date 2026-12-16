@@ -1,0 +1,276 @@
+// Meshkeep: the provisioning visit as state a screen can show. One depot,
+// one link, one visit: connect, claim or unlock, work, then done.
+
+import 'package:flutter/foundation.dart';
+
+import '../bridge/api/error.dart';
+import '../bridge/api/invite.dart';
+import '../engine/clock.dart';
+import 'client.dart';
+import 'frames.dart';
+import 'links.dart';
+import 'messages.dart';
+import 'provisioner.dart';
+
+enum ProvisionStage {
+  /// Pick USB or the connected radio.
+  choose,
+
+  /// Link open, depot answered; claim or unlock.
+  locked,
+
+  /// Unlocked: channels and settings.
+  ready,
+
+  /// The visit ended.
+  done,
+}
+
+class ProvisionController extends ChangeNotifier {
+  ProvisionController({
+    required this.links,
+    required this.clock,
+    RandomBytes? random,
+  }) : random = random ?? secureRandomBytes;
+
+  final ProvisionLinks links;
+  final EngineClock clock;
+  final RandomBytes random;
+
+  ProvisionStage stage = ProvisionStage.choose;
+  bool busy = false;
+
+  /// The last failure or notice, one line.
+  String? message;
+  bool messageIsError = false;
+
+  DepotInfoData? info;
+  List<HeldChannel> held = const [];
+
+  /// Over USB (the depot's own account of the link), which `DEPOT_RESET`
+  /// needs.
+  bool get overUsb => info?.transport == 0;
+
+  /// The invite the organiser gave, as reissued by each op since.
+  Invite? invite;
+
+  /// The reissued invite's text, once an op changed it.
+  String? reissuedText;
+
+  List<String> ports = const [];
+
+  DepotProvisioner? _prov;
+  DepotClient? _client;
+  ProvisionLink? _link;
+
+  bool get usbAllowed => links.platform == ProvisionPlatform.usbAndBle;
+  bool get bleAllowed => links.platform != ProvisionPlatform.none;
+  bool get repeaterBuild => _prov?.repeater ?? false;
+
+  /// The line to show when this platform cannot do something.
+  String? get platformNote {
+    switch (links.platform) {
+      case ProvisionPlatform.none:
+        return ProvText.webNo;
+      case ProvisionPlatform.bleOnly:
+        return ProvText.iosNoUsb;
+      case ProvisionPlatform.usbAndBle:
+        return null;
+    }
+  }
+
+  Future<void> refreshPorts() async {
+    try {
+      ports = await links.ports();
+    } catch (_) {
+      ports = const [];
+    }
+    notifyListeners();
+  }
+
+  void setInvite(Invite? i) {
+    invite = i;
+    notifyListeners();
+  }
+
+  Future<void> connectUsb(String port) =>
+      _connect(() => links.openUsb(port), f: frameMax, handshake: true);
+
+  Future<void> connectBle() {
+    final link = links.connectedBle();
+    if (link == null) {
+      _note(
+        links.connectedOther ? ProvText.notBle : ProvText.connectRadioFirst,
+        error: true,
+      );
+      return Future.value();
+    }
+    // The smallest budget any link allows; the radio's MTU is not read here.
+    return _connect(() async => link, f: frameMin, handshake: false);
+  }
+
+  Future<void> _connect(
+    Future<ProvisionLink> Function() open, {
+    required int f,
+    required bool handshake,
+  }) => _run(() async {
+    final link = await open();
+    _link = link;
+    final client = DepotClient(link: link, clock: clock, f: f);
+    _client = client;
+    final prov = DepotProvisioner(client: client, random: random);
+    _prov = prov;
+    info = await prov.open(handshake: handshake);
+    stage = info!.unlocked ? ProvisionStage.ready : ProvisionStage.locked;
+    if (info!.unlocked) await _refresh();
+    message = null;
+  }, onFail: _closeLink);
+
+  Future<void> claim(String password) => _run(() async {
+    await _prov!.claim(password);
+    await _refresh();
+    stage = ProvisionStage.ready;
+    message = null;
+  });
+
+  Future<void> unlock(String password) => _run(() async {
+    await _prov!.unlock(password);
+    await _refresh();
+    stage = ProvisionStage.ready;
+    message = null;
+  });
+
+  Future<void> _refresh() async {
+    info = await _prov!.info();
+    held = await _prov!.channels();
+  }
+
+  /// Adds the channel of the current invite, or replaces its area paths.
+  /// [pathLines] are hex, one `path_len || path` per line.
+  Future<void> add(String pathLines) => _run(() async {
+    final i = invite;
+    if (i == null) {
+      _note(ProvText.notInvite, error: true);
+      return;
+    }
+    final paths = <Uint8List>[];
+    for (final line in pathLines.split('\n')) {
+      if (line.trim().isEmpty) continue;
+      final p = parseAreaPath(line);
+      if (p == null) {
+        _note(ProvText.badPath, error: true);
+        return;
+      }
+      paths.add(p);
+    }
+    if (paths.length > maxAreaPaths) {
+      _note(ProvText.tooManyPaths, error: true);
+      return;
+    }
+    final r = await _prov!.add(i, areaPaths: paths);
+    invite = r.invite;
+    if (r.reissued) reissuedText = r.inviteText;
+    await _refresh();
+    _note(ProvText.added);
+  });
+
+  Future<void> remove(Uint8List depotId) => _run(() async {
+    final next = await _prov!.remove(depotId, invite: invite);
+    if (next != null) {
+      invite = next;
+      reissuedText = buildInviteText(next);
+    }
+    await _refresh();
+    _note(ProvText.removed);
+  });
+
+  Future<void> setEspNow({required bool on, required int channel}) =>
+      _run(() async {
+        final next = await _prov!.setEspNow(
+          on: on,
+          channel: channel,
+          invite: invite,
+        );
+        if (next != null) {
+          invite = next;
+          reissuedText = buildInviteText(next);
+        }
+        await _refresh();
+        _note(ProvText.settingsSaved);
+      });
+
+  /// Wipes the depot. The caller has confirmed.
+  Future<void> reset() => _run(() async {
+    await _prov!.reset();
+    await _closeLink();
+    stage = ProvisionStage.choose;
+    _note(ProvText.resetOk);
+  });
+
+  /// Ends the visit with `HELLO`, then closes the link.
+  Future<void> finish() => _run(() async {
+    await _prov!.finish();
+    await _closeLink();
+    stage = ProvisionStage.done;
+    _note(ProvText.doneNote);
+  });
+
+  /// The user left. Ends the visit if one is open, without reporting.
+  Future<void> abandon() async {
+    if (_prov != null && stage == ProvisionStage.ready && !busy) {
+      try {
+        await _prov!.finish();
+      } catch (_) {}
+    }
+    await _closeLink();
+  }
+
+  Future<void> _closeLink() async {
+    await _client?.close();
+    await _link?.close();
+    _client = null;
+    _link = null;
+    _prov = null;
+  }
+
+  void _note(String text, {bool error = false}) {
+    message = text;
+    messageIsError = error;
+  }
+
+  Future<void> _run(
+    Future<void> Function() body, {
+    Future<void> Function()? onFail,
+  }) async {
+    if (busy) return;
+    busy = true;
+    notifyListeners();
+    try {
+      await body();
+    } on ProvisionException catch (e) {
+      _note(ProvText.failure(e, denied: _prov?.denied ?? 0), error: true);
+      await onFail?.call();
+    } on MkError {
+      _note(
+        ProvText.failure(const ProvisionException(ProvisionFailure.badReply)),
+        error: true,
+      );
+    } on ArgumentError {
+      _note(
+        ProvText.failure(
+          const ProvisionException(
+            ProvisionFailure.status,
+            status: statusBadFrame,
+          ),
+        ),
+        error: true,
+      );
+    } catch (_) {
+      _note('Could not reach the depot.', error: true);
+      await onFail?.call();
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+}

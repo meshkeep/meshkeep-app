@@ -24,9 +24,11 @@ pub struct Invite {
     /// Empty, or `#` and 1 to 29 of `a-z`, `0-9`, `-`.
     pub region: String,
     pub event_name: String,
+    /// The depots' ESP-NOW channel, 1 to 13. Null or 1 means the default.
+    pub espnow_channel: Option<u8>,
 }
 
-fn to_core(i: &Invite) -> Result<CoreInvite, MkError> {
+pub(crate) fn to_core(i: &Invite) -> Result<CoreInvite, MkError> {
     let mut depots = heapless::Vec::new();
     for d in depot_ids(&i.depots)? {
         depots
@@ -49,10 +51,11 @@ fn to_core(i: &Invite) -> Result<CoreInvite, MkError> {
         depots,
         region,
         event_name,
+        espnow_channel: i.espnow_channel,
     })
 }
 
-fn from_core(i: &CoreInvite) -> Invite {
+pub(crate) fn from_core(i: &CoreInvite) -> Invite {
     Invite {
         version: i.version,
         secret: i.secret.0.to_vec(),
@@ -61,6 +64,7 @@ fn from_core(i: &CoreInvite) -> Invite {
         depots: i.depots.iter().map(|d| d.0.to_vec()).collect(),
         region: i.region.as_str().into(),
         event_name: i.event_name.as_str().into(),
+        espnow_channel: i.espnow_channel,
     }
 }
 

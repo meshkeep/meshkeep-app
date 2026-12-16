@@ -30,6 +30,7 @@ fn invite() -> Invite {
         depots: vec![vec![0xd0, 0xd1, 0xd2, 0xd3], vec![0xe0, 0xe1, 0xe2, 0xe3]],
         region: "#reading-half-k3f9".into(),
         event_name: "Reading Half".into(),
+        espnow_channel: None,
     }
 }
 
@@ -262,4 +263,48 @@ fn a_newer_record_refuses_start() {
         .unwrap_err();
     assert_eq!(e.code, "UnknownVersion");
     assert_eq!(m.start(0, None).unwrap_err().code, "UnknownVersion");
+}
+
+#[test]
+fn invite_keeps_a_non_default_espnow_channel() {
+    let mut i = invite();
+    i.espnow_channel = Some(6);
+    let text = build_invite(i.clone()).unwrap();
+    assert_eq!(parse_invite(text).unwrap().espnow_channel, Some(6));
+    // Channel 1 is the default and is not carried.
+    i.espnow_channel = Some(1);
+    let text = build_invite(i).unwrap();
+    assert_eq!(parse_invite(text).unwrap().espnow_channel, None);
+}
+
+#[test]
+fn with_depot_reissues_one_version_up() {
+    use meshkeep_bridge::api::provision::invite_with_depot;
+    let mut i = invite();
+    i.espnow_channel = Some(4);
+    let next = invite_with_depot(i.clone(), vec![1, 2, 3, 4]).unwrap();
+    assert_eq!(next.version, i.version + 1);
+    assert_eq!(next.depots.len(), 3);
+    assert_eq!(next.depots[2], vec![1, 2, 3, 4]);
+    assert_eq!(next.espnow_channel, Some(4));
+    assert!(invite_with_depot(next, vec![1, 2, 3, 4]).is_err());
+    assert!(invite_with_depot(i, vec![1, 2, 3]).is_err());
+}
+
+#[test]
+fn depot_record_digest_matches_what_a_depot_reports() {
+    use meshkeep_bridge::api::provision::{depot_record, depot_record_digest};
+    let paths = vec![vec![2, 0xaa, 0xbb]];
+    let rec = depot_record(SECRET.to_vec(), vec![1, 2, 3, 4], paths).unwrap();
+    assert_eq!(&rec[1..5], &[1, 2, 3, 4]);
+    assert_eq!(depot_record_digest(rec).unwrap().len(), 4);
+    assert!(depot_record(SECRET.to_vec(), vec![1, 2, 3, 4], vec![vec![9]]).is_err());
+}
+
+#[test]
+fn test_depot_answers_stock_frames_with_nothing() {
+    use meshkeep_bridge::api::test_depot::TestDepot;
+    let mut d = TestDepot::new(true, 7);
+    assert!(d.rx(0, vec![22, 3]).unwrap().is_empty());
+    assert_eq!(d.channels(), 0);
 }

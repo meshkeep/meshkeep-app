@@ -1,0 +1,126 @@
+// Meshkeep: how the app reaches a depot. USB serial through its own port, so
+// the app's radio connection is left alone; Bluetooth through the radio the
+// app is already connected to, which is paired with a passkey by the system.
+
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
+
+import '../../connector/meshcore_connector.dart';
+import '../../services/usb_serial_service.dart';
+import '../../utils/platform_info.dart';
+import 'client.dart';
+import 'deframer.dart';
+
+/// What the phone or computer can do ([platforms](
+/// https://github.com/meshkeep/meshkeep-spec/blob/main/docs/wire-format.md#platforms)).
+enum ProvisionPlatform {
+  /// USB serial and Bluetooth: Android, Windows, macOS, Linux.
+  usbAndBle,
+
+  /// Bluetooth only: iOS.
+  bleOnly,
+
+  /// Neither: the web build.
+  none,
+}
+
+ProvisionPlatform currentProvisionPlatform() {
+  if (PlatformInfo.isWeb) return ProvisionPlatform.none;
+  if (PlatformInfo.isIOS) return ProvisionPlatform.bleOnly;
+  return ProvisionPlatform.usbAndBle;
+}
+
+/// The ways to open a link. The app's own is [AppProvisionLinks]; tests
+/// give their own.
+abstract class ProvisionLinks {
+  ProvisionPlatform get platform;
+
+  Future<List<String>> ports();
+
+  Future<ProvisionLink> openUsb(String port);
+
+  /// The radio the app is connected to over Bluetooth, or null.
+  ProvisionLink? connectedBle();
+
+  /// True if the app is connected to a radio, but not over Bluetooth.
+  bool get connectedOther;
+}
+
+/// Bytes for the id of a depot, from the system CSPRNG.
+Uint8List secureRandomBytes(int n) {
+  final r = Random.secure();
+  return Uint8List.fromList([for (var i = 0; i < n; i++) r.nextInt(256)]);
+}
+
+class AppProvisionLinks implements ProvisionLinks {
+  AppProvisionLinks(this.connector);
+
+  final MeshCoreConnector connector;
+
+  @override
+  ProvisionPlatform get platform => currentProvisionPlatform();
+
+  @override
+  Future<List<String>> ports() => UsbSerialService().listPorts();
+
+  @override
+  Future<ProvisionLink> openUsb(String port) async {
+    final service = UsbSerialService();
+    await service.connect(portName: port);
+    return UsbProvisionLink(service);
+  }
+
+  @override
+  ProvisionLink? connectedBle() =>
+      connector.isConnected &&
+          connector.activeTransport == MeshCoreTransportType.bluetooth
+      ? ConnectorProvisionLink(connector)
+      : null;
+
+  @override
+  bool get connectedOther =>
+      connector.isConnected &&
+      connector.activeTransport != MeshCoreTransportType.bluetooth;
+}
+
+/// A serial port. A repeater build's port also carries CLI text, which
+/// [acceptRepeaterFrame] drops once [setRepeater] is called.
+class UsbProvisionLink implements ProvisionLink {
+  UsbProvisionLink(this.service);
+
+  final UsbSerialService service;
+  bool _repeater = false;
+
+  @override
+  Stream<Uint8List> get frames =>
+      service.frameStream.where((f) => !_repeater || acceptRepeaterFrame(f));
+
+  @override
+  Future<void> send(Uint8List frame) => service.write(frame);
+
+  @override
+  void setRepeater(bool repeater) => _repeater = repeater;
+
+  @override
+  Future<void> close() => service.disconnect();
+}
+
+/// The app's connection to a Bluetooth radio. Left connected on close.
+class ConnectorProvisionLink implements ProvisionLink {
+  ConnectorProvisionLink(this.connector);
+
+  final MeshCoreConnector connector;
+
+  @override
+  Stream<Uint8List> get frames => connector.receivedFrames;
+
+  @override
+  Future<void> send(Uint8List frame) => connector.sendFrame(frame);
+
+  @override
+  void setRepeater(bool repeater) {}
+
+  @override
+  Future<void> close() async {}
+}
