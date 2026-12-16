@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meshcore_open/theme/theme_icons.dart';
 import 'package:meshcore_open/theme/mesh_theme.dart';
 
 void main() {
