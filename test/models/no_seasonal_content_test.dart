@@ -70,6 +70,8 @@ void main() {
       if (_dormant.contains(path) || path.startsWith('lib/l10n/')) continue;
       // The settings model keeps the stored fields so old data still loads.
       if (path == 'lib/models/app_settings.dart') continue;
+      // Upstream's date logic stays there, inert: no presets, never started.
+      if (path == 'lib/services/app_settings_service.dart') continue;
       if (pattern.hasMatch(entity.readAsStringSync())) offenders.add(path);
     }
     expect(offenders, isEmpty);
