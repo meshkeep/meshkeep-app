@@ -29,8 +29,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.meshcore.meshcore_open"
+        // Meshkeep: the installed app ID differs from the Kotlin namespace above
+        // on purpose, so upstream's package layout (and merges) stay untouched.
+        applicationId = "m0lte.meshkeep"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
