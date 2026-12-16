@@ -1,5 +1,6 @@
-//! The same four cases as `test/meshkeep/e2e_test.dart`, without Dart: two
-//! members and a real depot on a fake clock, through the bridge API.
+//! The same cases as `test/meshkeep/e2e_test.dart`, without Dart: two
+//! members and a real depot on a fake clock, through the bridge API. The
+//! seeds are the Dart test's.
 
 use std::collections::BTreeMap;
 
@@ -20,6 +21,9 @@ const SECRET: [u8; 16] = [
 const DEPOT: [u8; 4] = [0xd0, 0xd1, 0xd2, 0xd3];
 const WALL0: u32 = 1_767_300_000;
 const SEED_DEPOT: u64 = 0x5eed_0170;
+const SEED_SENDER: u64 = 0x5eed_0171;
+const SEED_RECEIVER: u64 = 0x5eed_0172;
+const SEED_LATE: u64 = 0x5eed_0173;
 const MIN: u64 = 60_000;
 
 struct Node {
@@ -107,8 +111,8 @@ impl World {
     fn new() -> World {
         let now = 1000u64;
         let depot = testkit_depot_new(SECRET.to_vec(), DEPOT.to_vec(), SEED_DEPOT, now).unwrap();
-        let mut a = node(0xa1, 1, now);
-        let mut b = node(0xb1, 2, now);
+        let mut a = node(0xa1, SEED_SENDER, now);
+        let mut b = node(0xb1, SEED_RECEIVER, now);
         a.up = true;
         b.up = true;
         a.m.companion_connected(now, unix(now));
@@ -296,7 +300,7 @@ fn a_flood_unseals_to_the_record_a_companion_would_queue() {
         .unseal(payload)
         .unwrap();
     // A member that never heard the flood takes it as companion queue data.
-    let mut late = node(0xc1, 3, w.now);
+    let mut late = node(0xc1, SEED_LATE, w.now);
     late.m.on_channel_record(w.now, unix(w.now), record.clone());
     late.m.on_channel_record(w.now, unix(w.now), record);
     drain(&mut late, w.now);
