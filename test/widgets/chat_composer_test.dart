@@ -52,8 +52,7 @@ class _Harness {
 
 Future<_Harness> _harness(WidgetTester tester) async {
   final h = _Harness();
-  // A date with no holiday nearby, so no holiday chat background applies.
-  h.settings = AppSettingsService(clock: () => DateTime(2026, 7, 1));
+  h.settings = AppSettingsService();
   await tester.runAsync(h.settings.loadSettings);
   h.backgrounds = ChatBackgroundService(
     h.settings,

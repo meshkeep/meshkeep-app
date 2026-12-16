@@ -68,7 +68,6 @@ import '../widgets/shared_contact_card.dart';
 import 'telemetry_screen.dart';
 import '../services/chat_background_service.dart';
 import '../widgets/chat_background.dart';
-import '../widgets/holiday_animations.dart';
 
 // Image messages are deliberately absent from this screen, and there is no
 // flag to flip: the AEIC wire format is `CMD_SEND_CHANNEL_DATA` (62) /
@@ -93,7 +92,6 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
-  final _holidayWatcher = HolidayTriggerWatcher();
   final _messageAreaKey = GlobalKey();
   final _textController = TextEditingController();
   final _scrollController = ChatScrollController();
@@ -674,17 +672,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           : Consumer<MeshCoreConnector>(
               builder: (context, connector, child) {
                 final messages = connector.getMessages(widget.contact);
-                final newest = messages.isEmpty ? null : messages.last;
-                _holidayWatcher.onNewest(
-                  context,
-                  id: newest?.messageId,
-                  texts: [newest?.text, newest?.translatedText],
-                  receivedAt: newest?.receivedAt,
-                  originOf: () => newestMessageOrigin(
-                    _messageAreaKey,
-                    isOutgoing: newest?.isOutgoing ?? false,
-                  ),
-                );
                 return Column(
                   children: [
                     Expanded(

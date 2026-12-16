@@ -86,10 +86,7 @@ void main() {
     test('preset IDs are unique and resolvable', () {
       final ids = CustomTheme.presets.map((p) => p.id).toSet();
       expect(ids.length, CustomTheme.presets.length);
-      for (final preset in [
-        ...CustomTheme.presets,
-        ...CustomTheme.holidayPresets,
-      ]) {
+      for (final preset in CustomTheme.presets) {
         expect(preset.isPreset, isTrue);
         expect(CustomTheme.presetById(preset.id), preset);
       }
@@ -98,10 +95,7 @@ void main() {
 
   group('MeshTheme.fromCustom', () {
     test('every preset yields readable text and buttons', () {
-      for (final preset in [
-        ...CustomTheme.presets,
-        ...CustomTheme.holidayPresets,
-      ]) {
+      for (final preset in CustomTheme.presets) {
         final data = MeshTheme.fromCustom(preset);
         final scheme = data.colorScheme;
         expect(

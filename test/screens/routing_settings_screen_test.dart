@@ -458,10 +458,7 @@ void main() {
   for (final entry in <(String, ThemeData)>[
     ('light', MeshTheme.light()),
     ('dark', MeshTheme.dark()),
-    for (final preset in [
-      ...CustomTheme.presets,
-      ...CustomTheme.holidayPresets,
-    ])
+    for (final preset in CustomTheme.presets)
       ('custom:${preset.name}', MeshTheme.fromCustom(preset)),
   ]) {
     testWidgets(

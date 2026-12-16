@@ -143,10 +143,6 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/fonts/
-    - assets/themes/halloween/
-    - assets/themes/thanksgiving/
-    - assets/themes/christmas/
-    - assets/themes/new_year/
 
   fonts:
     - family: Inter

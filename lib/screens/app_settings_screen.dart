@@ -245,18 +245,6 @@ class AppSettingsScreen extends StatelessWidget {
           ).push(MaterialPageRoute(builder: (_) => const ThemesScreen())),
         ),
         const Divider(height: 1, indent: 16),
-        SwitchListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 4,
-          ),
-          secondary: const Icon(Icons.celebration_outlined, size: 24),
-          title: Text(context.l10n.appSettings_holidayAnimations),
-          subtitle: Text(context.l10n.appSettings_holidayAnimationsSubtitle),
-          value: settingsService.settings.holidayAnimationsEnabled,
-          onChanged: settingsService.setHolidayAnimationsEnabled,
-        ),
-        const Divider(height: 1, indent: 16),
         MeshNavTile(
           icon: Icons.language_outlined,
           title: context.l10n.appSettings_language,

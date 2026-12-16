@@ -85,7 +85,6 @@ import '../storage/region_store.dart';
 import '../utils/share_origin.dart';
 import '../services/chat_background_service.dart';
 import '../widgets/chat_background.dart';
-import '../widgets/holiday_animations.dart';
 
 class ChannelChatScreen extends StatefulWidget {
   final Channel channel;
@@ -103,7 +102,6 @@ class ChannelChatScreen extends StatefulWidget {
 
 class _ChannelChatScreenState extends State<ChannelChatScreen>
     with WidgetsBindingObserver {
-  final _holidayWatcher = HolidayTriggerWatcher();
   final _messageAreaKey = GlobalKey();
   final TextEditingController _textController = TextEditingController();
   final ChatScrollController _scrollController = ChatScrollController();
@@ -921,20 +919,6 @@ class _ChannelChatScreenState extends State<ChannelChatScreen>
                         builder: (context, connector, child) {
                           final messages = connector.getChannelMessages(
                             widget.channel,
-                          );
-                          // A filtered message must not trigger holiday effects.
-                          final newest = connector.latestVisibleChannelMessage(
-                            widget.channel,
-                          );
-                          _holidayWatcher.onNewest(
-                            context,
-                            id: newest?.messageId,
-                            texts: [newest?.text, newest?.translatedText],
-                            receivedAt: newest?.receivedAt,
-                            originOf: () => newestMessageOrigin(
-                              _messageAreaKey,
-                              isOutgoing: newest?.isOutgoing ?? false,
-                            ),
                           );
                           final layout = _transcriptLayoutFor(
                             context,
