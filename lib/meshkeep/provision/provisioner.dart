@@ -3,7 +3,8 @@
 // spec's; the keys and the record come from the core through the bridge.
 
 import 'dart:convert';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import '../bridge/api/invite.dart';
 import '../bridge/api/keys.dart';
@@ -74,14 +75,6 @@ Invite reissueInvite(
         ? (espnowChannel == 1 ? null : espnowChannel)
         : i.espnowChannel,
   );
-}
-
-bool _same(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }
 
 extension DepotInfoX on ProvDepotInfo {
@@ -260,7 +253,7 @@ class DepotProvisioner {
     }
     final hash = channelHash(secret: invite.secret);
     final held = await channels();
-    bool pinned(List<int> d) => invite.depots.any((p) => _same(p, d));
+    bool pinned(List<int> d) => invite.depots.any((p) => listEquals(p, d));
     Uint8List record(Uint8List d) =>
         depotRecord(secret: invite.secret, depotId: d, areaPaths: areaPaths);
 
@@ -288,7 +281,7 @@ class DepotProvisioner {
     if (d == null) {
       for (var i = 0; i < 32 && d == null; i++) {
         final n = random(4);
-        if (!pinned(n) && !held.any((h) => _same(h.depotId, n))) d = n;
+        if (!pinned(n) && !held.any((h) => listEquals(h.depotId, n))) d = n;
       }
       if (d == null) {
         throw const ProvisionException(ProvisionFailure.badReply);
@@ -300,11 +293,11 @@ class DepotProvisioner {
     final now = await channels();
     HeldChannel? mine;
     for (final h in now) {
-      if (_same(h.depotId, d)) mine = h;
+      if (listEquals(h.depotId, d)) mine = h;
     }
     final want = depotRecordDigest(record: rec);
     if (mine == null ||
-        !_same(mine.data.digest, want) ||
+        !listEquals(mine.data.digest, want) ||
         mine.data.pathCount != areaPaths.length) {
       throw const ProvisionException(
         ProvisionFailure.badReply,
@@ -330,14 +323,14 @@ class DepotProvisioner {
       opConfigure,
       await client.run(client.core.configureDepotRemove(depotId: depotId)),
     );
-    if (invite == null || !invite.depots.any((p) => _same(p, depotId))) {
+    if (invite == null || !invite.depots.any((p) => listEquals(p, depotId))) {
       return null;
     }
     return reissueInvite(
       invite,
       depots: [
         for (final p in invite.depots)
-          if (!_same(p, depotId)) p,
+          if (!listEquals(p, depotId)) p,
       ],
     );
   }

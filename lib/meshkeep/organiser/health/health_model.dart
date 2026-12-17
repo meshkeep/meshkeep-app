@@ -5,6 +5,7 @@
 
 import 'dart:typed_data';
 
+import '../../util/hex.dart';
 import '../plan.dart';
 
 /// A depot not heard for this long during the validity window is flagged.
@@ -180,9 +181,6 @@ class HealthReport {
   final Map<String, int> outbox;
 }
 
-String _hex(Uint8List b) =>
-    b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
-
 /// Flags for one depot. [silentFor] is the time since the last announcement,
 /// or for a depot not heard at all the time the radio has listened; null when
 /// unknown. The window includes both ends. With no wall clock the not-heard flag is
@@ -266,7 +264,7 @@ HealthReport buildHealth({
     for (final s in source.senders()) {
       members.add(
         MemberHealth(
-          prefixHex: _hex(s.prefix),
+          prefixHex: hexOf(s.prefix),
           age: Duration(seconds: unixS - s.receivedUnixS),
         ),
       );

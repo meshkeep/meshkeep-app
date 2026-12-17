@@ -5,6 +5,7 @@
 import 'dart:typed_data';
 
 import '../../models/channel.dart';
+import '../util/hex.dart';
 
 abstract final class MeshkeepHidden {
   static final Set<String> _secrets = {};
@@ -17,8 +18,7 @@ abstract final class MeshkeepHidden {
 
   static bool isHidden(Channel c) => _secrets.contains(_key(c.psk));
 
-  static String _key(Uint8List b) =>
-      b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+  static String _key(Uint8List b) => hexOf(b);
 }
 
 /// [channels] without the Meshkeep channel's slot.

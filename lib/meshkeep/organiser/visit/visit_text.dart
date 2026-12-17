@@ -20,7 +20,6 @@ abstract final class VisitText {
   static const String removed = 'Removed after the event';
   static const String pathsDiffer = ProvText.pathsDiffer;
   static const String visit = 'Visit';
-  static const String needsVisit = 'Needs a visit';
   static const String pathsTitle = 'Area paths';
   static const String pickRepeaters = 'Pick from radio';
   static const String pickTitle = 'Build an area path';
@@ -30,7 +29,6 @@ abstract final class VisitText {
   static const String hexHint = 'Hex, one per line';
   static const String pathsHelp =
       'Where the depot sends its announcements: pick the repeater nearest each part of the course.';
-  static const String done = 'Done';
 
   static String pathsCount(int n, int max) => '$n of $max area paths';
 

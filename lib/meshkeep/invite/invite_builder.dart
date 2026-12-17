@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import '../bridge/api/error.dart';
 import '../bridge/api/invite.dart';
 import '../bridge/api/rng.dart';
+import '../util/hex.dart';
 import 'invite_text.dart';
 
 const int maxInviteDepots = 8;
@@ -74,8 +75,7 @@ class InviteDraft {
 }
 
 /// "a1b2c3d4".
-String depotHex(List<int> id) =>
-    id.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+String depotHex(List<int> id) => hexOf(id);
 
 /// A depot ID from 8 hex characters (either case, whitespace trimmed), or
 /// null.

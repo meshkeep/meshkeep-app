@@ -1,6 +1,6 @@
 // Meshkeep: create or reissue an invite. [InviteForm] is the form alone, for
-// a screen or a pane (the organiser console reuses it); [InviteFormScreen]
-// adds the share step. The clock and the randomness are injected.
+// a screen or a pane (the organiser console reuses it). The clock and the
+// randomness are injected.
 
 import 'dart:typed_data';
 
@@ -11,8 +11,6 @@ import '../bridge/api/rng.dart';
 import '../engine/clock.dart';
 import 'invite_builder.dart';
 import 'invite_preview.dart';
-import 'invite_share.dart';
-import '../ui/strings.dart';
 import 'invite_text.dart';
 
 /// Called with the new invite and its `MESHKEEP:` text.
@@ -415,138 +413,6 @@ class _InviteFormState extends State<InviteForm> {
             fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The form as a screen. Issuing swaps it for the share screen.
-class InviteFormScreen extends StatelessWidget {
-  const InviteFormScreen({
-    super.key,
-    required this.clock,
-    required this.rng,
-    this.existing,
-    this.share = shareInviteText,
-  });
-
-  final EngineClock clock;
-  final MkRng rng;
-  final Invite? existing;
-  final InviteShare share;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          existing == null ? InviteText.createTitle : InviteText.reissueTitle,
-        ),
-        actions: [
-          if (existing == null)
-            TextButton(
-              onPressed: () => Navigator.of(context).pushReplacement<void, void>(
-                MaterialPageRoute(
-                  builder: (_) => InvitePasteScreen(
-                    clock: clock,
-                    rng: rng,
-                    share: share,
-                  ),
-                ),
-              ),
-              child: const Text(InviteText.reissueExisting),
-            ),
-        ],
-      ),
-      body: InviteForm(
-        clock: clock,
-        rng: rng,
-        existing: existing,
-        onIssued: (invite, text) => Navigator.of(context).pushReplacement<void, void>(
-          MaterialPageRoute(
-            builder: (_) =>
-                InviteShareScreen(invite: invite, text: text, share: share),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Paste an existing invite to reissue it.
-class InvitePasteScreen extends StatefulWidget {
-  const InvitePasteScreen({
-    super.key,
-    required this.clock,
-    required this.rng,
-    this.share = shareInviteText,
-  });
-
-  final EngineClock clock;
-  final MkRng rng;
-  final InviteShare share;
-
-  @override
-  State<InvitePasteScreen> createState() => _InvitePasteScreenState();
-}
-
-class _InvitePasteScreenState extends State<InvitePasteScreen> {
-  final _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final preview = previewInvite(_text.text);
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text(InviteText.pasteTitle)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            controller: _text,
-            minLines: 2,
-            maxLines: 5,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(
-              labelText: MkText.inviteLabel,
-              hintText: MkText.inviteHint,
-              border: OutlineInputBorder(),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 8),
-          if (preview != null) ...[
-            Text(preview.eventName, style: theme.textTheme.titleLarge),
-            Text(InviteText.version(preview.invite.version)),
-          ] else if (_text.text.trim().isNotEmpty)
-            Text(
-              MkText.notAnInvite,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: preview == null
-                ? null
-                : () => Navigator.of(context).pushReplacement<void, void>(
-                    MaterialPageRoute(
-                      builder: (_) => InviteFormScreen(
-                        clock: widget.clock,
-                        rng: widget.rng,
-                        existing: preview.invite,
-                        share: widget.share,
-                      ),
-                    ),
-                  ),
-            child: const Text(InviteText.continueLabel),
-          ),
-        ],
       ),
     );
   }

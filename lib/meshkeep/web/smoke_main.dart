@@ -18,15 +18,13 @@ import '../bridge/api/member.dart';
 import '../bridge/api/record.dart';
 import '../bridge/api/rng.dart';
 import '../bridge_init.dart';
+import '../util/hex.dart';
 
 const _invite =
     'MESHKEEP:AEBQAEBBGJBVIZLWQ6MKTOWL3TW74DYAXFKWTAHTLZUQFUGR2LJ6BYPC4MJCG4TFMFSGS3THFVUGC3DGFVVTGZRZBRJGKYLENFXGOICIMFWGM';
 const _payloadHex =
     'fec6b9630aca315f9a3a7440beedc33be4882db7ac4d6258be6721270f970e9b48191bc20f1e69a012f1b3ad73a2ea078b5d6f8bc285d7cb16b69fd23119675df0ec52';
 const _secretHex = '102132435465768798a9bacbdcedfe0f';
-
-String _hex(List<int> b) =>
-    b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
 Uint8List _unhex(String s) => Uint8List.fromList([
   for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16),
@@ -58,7 +56,7 @@ Future<void> main() async {
       content: RecordContent.ofText(text: 'Checkpoint 4 clear'),
     );
     final payload = keys.seal(record: record);
-    _check(out, 'seal', _hex(payload) == _payloadHex);
+    _check(out, 'seal', hexOf(payload) == _payloadHex);
     final opened = keys.openPayload(payload: payload);
     _check(
       out,
@@ -69,7 +67,7 @@ Future<void> main() async {
     // The browser's own random source: two draws differ.
     final a = newChannelSecret(rng: MkRng.os());
     final b = newChannelSecret(rng: MkRng.os());
-    _check(out, 'osRandom', a.length == 16 && _hex(a) != _hex(b));
+    _check(out, 'osRandom', a.length == 16 && hexOf(a) != hexOf(b));
 
     // A channel opened as a member: a message is queued, persisted and
     // handed to the radio, on fixed times.

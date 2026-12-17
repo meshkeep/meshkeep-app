@@ -6,7 +6,8 @@
 // to the app.
 
 import 'dart:async';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import '../bridge/api/error.dart';
 import '../bridge/api/member.dart';
@@ -50,7 +51,7 @@ class SlotPick {
 
 SlotPick pickSlot(CompanionLink link, Uint8List secret) {
   for (final s in link.slots) {
-    if (_sameBytes(s.secret, secret)) {
+    if (listEquals(s.secret, secret)) {
       return SlotPick(s.index, holdsSecret: true);
     }
   }
@@ -63,14 +64,6 @@ SlotPick pickSlot(CompanionLink link, Uint8List secret) {
     if (!used.contains(i)) return SlotPick(i, holdsSecret: false);
   }
   return const SlotPick(null, holdsSecret: false);
-}
-
-bool _sameBytes(Uint8List a, Uint8List b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }
 
 /// Channel data frames kept while the core starts.
@@ -115,7 +108,6 @@ class MeshkeepChannelEngine {
   bool _drainQueued = false;
   ChannelEngineState _state = ChannelEngineState.stopped;
   int? _slot;
-  int _txOversize = 0;
   int _faults = 0;
   int? _connection;
   final Map<MessageId, OutboxState> _lastStates = {};
@@ -135,9 +127,6 @@ class MeshkeepChannelEngine {
 
   /// The companion slot holding this channel, once set.
   int? get slot => _slot;
-
-  /// Packets the core released that `CMD_SEND_RAW_PACKET` cannot carry.
-  int get txOversize => _txOversize;
 
   /// Steps that threw. Each is left; the next input drains the core again.
   int get faults => _faults;
@@ -425,7 +414,6 @@ class MeshkeepChannelEngine {
       final tx = m.pollTransmit(monoMs: clock.monoMs, unixS: clock.unixS);
       if (tx == null) break;
       if (tx.raw.length > mkMaxRawTx) {
-        _txOversize++;
         continue;
       }
       try {

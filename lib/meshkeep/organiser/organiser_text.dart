@@ -43,7 +43,6 @@ abstract final class OrgText {
   static const String noDepots = 'No depots. Add one to plan a visit.';
   static const String retiredTitle = 'Retired depots';
   static const String label = 'Label';
-  static const String areaPaths = 'Area paths (hex, one per line)';
   static const String notes = 'Notes';
   static const String noId = 'No ID yet';
   static const String visitDue = 'Needs a visit';

@@ -1,8 +1,6 @@
 // Meshkeep: the words the invite creation screens use. One line each.
 
 abstract final class InviteText {
-  static const String entry = 'Create an event invite';
-  static const String entryDesc = 'Invite members to a Meshkeep channel.';
   static const String createTitle = 'New invite';
   static const String reissueTitle = 'Update invite';
   static const String reissueIntro =
@@ -26,8 +24,6 @@ abstract final class InviteText {
       'Closes the old channel. Depots need provisioning again.';
   static const String create = 'Create invite';
   static const String reissue = 'Update invite';
-  static const String reissueExisting = 'Update an invite';
-  static const String pasteTitle = 'Existing invite';
   static const String continueLabel = 'Continue';
   static const String share = 'Share';
   static const String showText = 'Show text';
