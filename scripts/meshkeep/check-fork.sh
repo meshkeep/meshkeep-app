@@ -55,6 +55,8 @@ if ! tr -d '\n\t ' < ios/Runner/Info.plist | grep -q '<key>CFBundleName</key><st
 fi
 has android/app/src/main/AndroidManifest.xml 'android:label="Meshkeep"' "Android label is not Meshkeep"
 has web/index.html '<title>Meshkeep</title>' "web title is not Meshkeep"
+has web/index.html "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'" "web console Content-Security-Policy is missing"
+has lib/main.dart 'meshkeepConsole' "the console entry flag is not wired into main.dart"
 has web/manifest.json '"name": "Meshkeep"' "web manifest name is not Meshkeep"
 has web/manifest.json '"short_name": "Meshkeep"' "web manifest short name is not Meshkeep"
 has macos/Runner/Configs/AppInfo.xcconfig 'PRODUCT_NAME = Meshkeep' "macOS product name is not Meshkeep"

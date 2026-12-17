@@ -81,30 +81,33 @@ Future<void> openProvisionForPlan(
   );
 }
 
-/// Opens the Organiser section.
-Future<void> openMeshkeepOrganiser(BuildContext context) {
+/// The Organiser section's screen, wired to the app's controller and session.
+Widget meshkeepOrganiserScreen(BuildContext context) {
   final controller = meshkeepOrganiser();
   final connector = context.read<MeshCoreConnector>();
   final session = meshkeepSession(connector);
-  return Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => OrganiserScreen(
-        controller: controller,
-        env: OrganiserEnv(
-          // The session's clock: the core's observations are on it.
-          clock: session.clock,
-          rng: MkRng.os(),
-          openProvision: openProvisionForPlan,
-          repeaters: () => repeaterChoices(connector.allContactsUnfiltered),
-          onLock: kIsWeb ? () => unawaited(meshkeepVault().lock()) : null,
-          healthSource: (plan) {
-            final r = session.runnerFor(plan.parsed.secret);
-            return r == null
-                ? null
-                : RunnerHealthSource(r.runner, r.sinceMonoMs);
-          },
-        ),
-      ),
+  return OrganiserScreen(
+    controller: controller,
+    env: OrganiserEnv(
+      // The session's clock: the core's observations are on it.
+      clock: session.clock,
+      rng: MkRng.os(),
+      openProvision: openProvisionForPlan,
+      repeaters: () => repeaterChoices(connector.allContactsUnfiltered),
+      onLock: kIsWeb ? () => unawaited(meshkeepVault().lock()) : null,
+      healthSource: (plan) {
+        final r = session.runnerFor(plan.parsed.secret);
+        return r == null
+            ? null
+            : RunnerHealthSource(r.runner, r.sinceMonoMs);
+      },
     ),
+  );
+}
+
+/// Opens the Organiser section.
+Future<void> openMeshkeepOrganiser(BuildContext context) {
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: meshkeepOrganiserScreen),
   );
 }
