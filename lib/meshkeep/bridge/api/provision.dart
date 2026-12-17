@@ -8,6 +8,9 @@ import 'error.dart';
 import 'invite.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `mode_to`, `step_to`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
 /// The record for depot `depot_id` of the channel with this 16-byte secret.
 /// Each area path is `path_len || path`; at most 8, each path at most 32
 /// bytes.
@@ -34,3 +37,395 @@ Invite inviteWithDepot({required Invite invite, required List<int> depotId}) =>
       invite: invite,
       depotId: depotId,
     );
+
+/// `HELLO`'s reply body; null if short or the magic is wrong.
+ProvHelloReply? parseHelloReply({required List<int> body}) =>
+    MeshkeepCore.instance.api.crateApiProvisionParseHelloReply(body: body);
+
+ProvDepotInfo? parseDepotInfo({required List<int> body}) =>
+    MeshkeepCore.instance.api.crateApiProvisionParseDepotInfo(body: body);
+
+ProvChannelReply? parseChannelReply({required List<int> body}) =>
+    MeshkeepCore.instance.api.crateApiProvisionParseChannelReply(body: body);
+
+/// What the stock handshake's answer showed: the build, as the deframer
+/// mode to use from then on. Null if it is not an answer to the handshake.
+ProvMode? buildFromHandshake({required List<int> frame}) =>
+    MeshkeepCore.instance.api.crateApiProvisionBuildFromHandshake(frame: frame);
+
+/// The stock `CMD_DEVICE_QUERY` that opens the handshake.
+Uint8List provDeviceQueryFrame() =>
+    MeshkeepCore.instance.api.crateApiProvisionProvDeviceQueryFrame();
+
+/// The stock `CMD_APP_START`, sent on a companion build after it.
+Uint8List provAppStartFrame({required String appName}) => MeshkeepCore
+    .instance
+    .api
+    .crateApiProvisionProvAppStartFrame(appName: appName);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProvClient>>
+abstract class ProvClient implements RustOpaqueInterface {
+  /// `CONFIGURE` kind 1: add or replace a depot channel from its record.
+  ProvExchange configureDepotChannel({required List<int> record});
+
+  /// `CONFIGURE` kind 4: remove a depot channel.
+  ProvExchange configureDepotRemove({required List<int> depotId});
+
+  ProvExchange depotChannel({required int index});
+
+  ProvExchange depotInfo();
+
+  /// `DEPOT_RESET`: USB or hardware serial only.
+  ProvExchange depotReset();
+
+  /// ESP-NOW (0 off, 1 on) and, if given, its channel.
+  ProvExchange depotSettings({required int espnow, int? channel});
+
+  ProvExchange hello({required int eventVersion});
+
+  /// `f` is clamped to 64 to 173.
+  factory ProvClient({required int f, required int firstTag}) => MeshkeepCore
+      .instance
+      .api
+      .crateApiProvisionProvClientNew(f: f, firstTag: firstTag);
+
+  ProvExchange setPassword({required List<int> password});
+
+  ProvExchange unlock({required List<int> password});
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProvDeframer>>
+abstract class ProvDeframer implements RustOpaqueInterface {
+  factory ProvDeframer({required ProvMode mode}) =>
+      MeshkeepCore.instance.api.crateApiProvisionProvDeframerNew(mode: mode);
+
+  /// The next whole frame, without its `>` and length.
+  Uint8List? nextFrame();
+
+  void push({required List<int> bytes});
+
+  void reset();
+
+  void setMode({required ProvMode mode});
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProvExchange>>
+abstract class ProvExchange implements RustOpaqueInterface {
+  /// A frame from the depot, whatever it is.
+  ProvStep onFrame({required List<int> frame});
+
+  /// The reply timeout passed.
+  ProvStep onTimeout();
+
+  ProvStep start();
+}
+
+/// One depot channel as `DEPOT_CHANNEL` reports it.
+class ProvChannelRead {
+  final int hash;
+  final Uint8List depotId;
+  final int epoch;
+  final int held;
+  final int oldestS;
+  final int pathCount;
+  final Uint8List digest;
+
+  const ProvChannelRead({
+    required this.hash,
+    required this.depotId,
+    required this.epoch,
+    required this.held,
+    required this.oldestS,
+    required this.pathCount,
+    required this.digest,
+  });
+
+  @override
+  int get hashCode =>
+      hash.hashCode ^
+      const DeepCollectionEquality().hash(depotId) ^
+      epoch.hashCode ^
+      held.hashCode ^
+      oldestS.hashCode ^
+      pathCount.hashCode ^
+      const DeepCollectionEquality().hash(digest);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvChannelRead &&
+          runtimeType == other.runtimeType &&
+          hash == other.hash &&
+          const DeepCollectionEquality().equals(depotId, other.depotId) &&
+          epoch == other.epoch &&
+          held == other.held &&
+          oldestS == other.oldestS &&
+          pathCount == other.pathCount &&
+          const DeepCollectionEquality().equals(digest, other.digest);
+}
+
+/// `DEPOT_CHANNEL`'s reply body: how many the depot holds, and the one
+/// asked for if any.
+class ProvChannelReply {
+  final int channels;
+  final ProvChannelRead? entry;
+
+  const ProvChannelReply({required this.channels, this.entry});
+
+  @override
+  int get hashCode => channels.hashCode ^ entry.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvChannelReply &&
+          runtimeType == other.runtimeType &&
+          channels == other.channels &&
+          entry == other.entry;
+}
+
+/// `DEPOT_INFO`'s reply body.
+class ProvDepotInfo {
+  final bool passwordSet;
+  final bool unlocked;
+
+  /// 0 USB or hardware serial, 1 BLE, 2 the depot's access point.
+  final int transport;
+  final int channels;
+  final int maxChannels;
+  final int storeState;
+  final int storeBytes;
+  final int storeUsed;
+  final int runningS;
+  final int faults;
+
+  /// 0 off, 1 on; both this and `espnow_channel` 0 means no ESP-NOW.
+  final int espnow;
+  final int espnowChannel;
+
+  const ProvDepotInfo({
+    required this.passwordSet,
+    required this.unlocked,
+    required this.transport,
+    required this.channels,
+    required this.maxChannels,
+    required this.storeState,
+    required this.storeBytes,
+    required this.storeUsed,
+    required this.runningS,
+    required this.faults,
+    required this.espnow,
+    required this.espnowChannel,
+  });
+
+  @override
+  int get hashCode =>
+      passwordSet.hashCode ^
+      unlocked.hashCode ^
+      transport.hashCode ^
+      channels.hashCode ^
+      maxChannels.hashCode ^
+      storeState.hashCode ^
+      storeBytes.hashCode ^
+      storeUsed.hashCode ^
+      runningS.hashCode ^
+      faults.hashCode ^
+      espnow.hashCode ^
+      espnowChannel.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvDepotInfo &&
+          runtimeType == other.runtimeType &&
+          passwordSet == other.passwordSet &&
+          unlocked == other.unlocked &&
+          transport == other.transport &&
+          channels == other.channels &&
+          maxChannels == other.maxChannels &&
+          storeState == other.storeState &&
+          storeBytes == other.storeBytes &&
+          storeUsed == other.storeUsed &&
+          runningS == other.runningS &&
+          faults == other.faults &&
+          espnow == other.espnow &&
+          espnowChannel == other.espnowChannel;
+}
+
+/// Why an exchange gave up.
+enum ProvFailure {
+  /// Sent the most it may and heard nothing.
+  noReply,
+
+  /// The depot kept losing track of a chunked transfer.
+  sequence,
+}
+
+/// `HELLO`'s reply body.
+class ProvHelloReply {
+  final int protocol;
+  final int abiVersion;
+  final Uint16List coreVersion;
+  final int capabilities;
+  final int commandVersion;
+  final int eventVersion;
+  final int maxTransfer;
+  final int roles;
+  final int faults;
+  final int clock;
+  final int journalId;
+  final int firstSequence;
+  final int nextSequence;
+
+  /// The radio runs the depot role.
+  final bool depot;
+
+  const ProvHelloReply({
+    required this.protocol,
+    required this.abiVersion,
+    required this.coreVersion,
+    required this.capabilities,
+    required this.commandVersion,
+    required this.eventVersion,
+    required this.maxTransfer,
+    required this.roles,
+    required this.faults,
+    required this.clock,
+    required this.journalId,
+    required this.firstSequence,
+    required this.nextSequence,
+    required this.depot,
+  });
+
+  @override
+  int get hashCode =>
+      protocol.hashCode ^
+      abiVersion.hashCode ^
+      const DeepCollectionEquality().hash(coreVersion) ^
+      capabilities.hashCode ^
+      commandVersion.hashCode ^
+      eventVersion.hashCode ^
+      maxTransfer.hashCode ^
+      roles.hashCode ^
+      faults.hashCode ^
+      clock.hashCode ^
+      journalId.hashCode ^
+      firstSequence.hashCode ^
+      nextSequence.hashCode ^
+      depot.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvHelloReply &&
+          runtimeType == other.runtimeType &&
+          protocol == other.protocol &&
+          abiVersion == other.abiVersion &&
+          const DeepCollectionEquality().equals(
+            coreVersion,
+            other.coreVersion,
+          ) &&
+          capabilities == other.capabilities &&
+          commandVersion == other.commandVersion &&
+          eventVersion == other.eventVersion &&
+          maxTransfer == other.maxTransfer &&
+          roles == other.roles &&
+          faults == other.faults &&
+          clock == other.clock &&
+          journalId == other.journalId &&
+          firstSequence == other.firstSequence &&
+          nextSequence == other.nextSequence &&
+          depot == other.depot;
+}
+
+/// Which `>` frames a [`ProvDeframer`] takes.
+enum ProvMode {
+  /// Before the stock handshake is answered: only its two answers.
+  probe,
+
+  /// A companion build: every frame.
+  companion,
+
+  /// A repeater build: only Meshkeep and error frames, 2 to 176 bytes.
+  repeater,
+}
+
+/// A reply frame: `RESP_CODE_MESHKEEP || op || tag || status || body`.
+class ProvResponse {
+  final int op;
+  final int tag;
+  final int status;
+  final Uint8List body;
+
+  const ProvResponse({
+    required this.op,
+    required this.tag,
+    required this.status,
+    required this.body,
+  });
+
+  @override
+  int get hashCode =>
+      op.hashCode ^
+      tag.hashCode ^
+      status.hashCode ^
+      const DeepCollectionEquality().hash(body);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvResponse &&
+          runtimeType == other.runtimeType &&
+          op == other.op &&
+          tag == other.tag &&
+          status == other.status &&
+          const DeepCollectionEquality().equals(body, other.body);
+}
+
+class ProvStep {
+  final ProvStepKind kind;
+
+  /// The frame to write, for `Send`; empty otherwise.
+  final Uint8List frame;
+  final ProvResponse? response;
+  final ProvFailure? failure;
+
+  const ProvStep({
+    required this.kind,
+    required this.frame,
+    this.response,
+    this.failure,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      const DeepCollectionEquality().hash(frame) ^
+      response.hashCode ^
+      failure.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvStep &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          const DeepCollectionEquality().equals(frame, other.frame) &&
+          response == other.response &&
+          failure == other.failure;
+}
+
+/// What an exchange asks Dart to do next.
+enum ProvStepKind {
+  /// Write [`ProvStep::frame`].
+  send,
+
+  /// Keep waiting.
+  wait,
+
+  /// The reply is in [`ProvStep::response`].
+  done,
+
+  /// Gave up: [`ProvStep::failure`].
+  failed,
+}

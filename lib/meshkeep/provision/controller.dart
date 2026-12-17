@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../bridge/api/error.dart';
 import '../bridge/api/invite.dart';
 import '../engine/clock.dart';
+import '../bridge/api/provision.dart';
 import 'client.dart';
 import 'frames.dart';
 import 'links.dart';
@@ -44,7 +45,7 @@ class ProvisionController extends ChangeNotifier {
   String? message;
   bool messageIsError = false;
 
-  DepotInfoData? info;
+  ProvDepotInfo? info;
   List<HeldChannel> held = const [];
 
   /// Over USB (the depot's own account of the link), which `DEPOT_RESET`
@@ -126,7 +127,21 @@ class ProvisionController extends ChangeNotifier {
     message = null;
   }, onFail: _closeLink);
 
-  Future<void> claim(String password) => _run(() async {
+  Future<void> claim(String password, {String? confirm}) {
+    if (!DepotProvisioner.passwordFits(password)) {
+      _note(ProvText.passwordRule, error: true);
+      notifyListeners();
+      return Future.value();
+    }
+    if (confirm != null && confirm != password) {
+      _note(ProvText.passwordsDiffer, error: true);
+      notifyListeners();
+      return Future.value();
+    }
+    return _claim(password);
+  }
+
+  Future<void> _claim(String password) => _run(() async {
     await _prov!.claim(password);
     await _refresh();
     stage = ProvisionStage.ready;

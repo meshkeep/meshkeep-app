@@ -12,7 +12,7 @@ The app calls the Meshkeep protocol core, written in Rust ([ADR 0015](https://gi
 
 ## Versions
 
-- meshkeep-core: commit `4970133017a16a4810ae3e0f7ed10f07464980d6` (meshkeep-core PR 55, merged), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases.
+- meshkeep-core: commit `d40a9804ce26717f111e8852a47f56cc1a3be426` (meshkeep-core PR 57, merged), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases.
 - flutter_rust_bridge 2.13.0: the same version in `rust/Cargo.toml`, `pubspec.yaml` (both packages) and `FRB_VERSION` in `meshkeep-ci.yml`.
 
 ## What it exposes
@@ -74,8 +74,8 @@ Tests: `test/meshkeep/ui_test.dart`.
 
 `lib/meshkeep/provision/` provisions a depot ([meshkeep-spec#88](https://github.com/meshkeep/meshkeep-spec/issues/88), [wire format, depot provisioning](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/wire-format.md#8-depot-provisioning)). The one entry point is `provision.dart` (`openMeshkeepProvision`); the Add Channel sheet in `lib/screens/channels_screen.dart` opens it.
 
-- `frames.dart`: request builders (chunking at F), reply parsing, status names. `client.dart`: one request at a time, 2 s reply timeout, resend with a fresh tag (4 sends), every write idempotent. `deframer.dart`: the repeater-build frame filter. `provisioner.dart`: the flow (read every channel, reuse a pinned or left-over depot ID, else draw 4 bytes, send the record, check the digest, pin D in the reissued invite, end with `HELLO`). `controller.dart` and `provision_screen.dart`: the screen. `links.dart`: USB and Bluetooth.
-- The record, its digest and `Invite.with_depot` come from the core (`rust/src/api/provision.rs`). The sub-protocol client is written in Dart: meshkeep-core has the server only (meshkeep-spec#191 is open). Move the codec to the core's client when it lands.
+- `client.dart`: a loop around the core's `proto::client` `Exchange` (opaque `ProvExchange`, built by `ProvClient`): it writes each frame the exchange asks for and reports the 2 s timeout on the injected clock. Chunking, resend, restart after `BAD_SEQUENCE`, reply parsing and the repeater-build deframer (`ProvDeframer`) are the core's; passwords are wiped in Rust when an exchange is dropped, and the Dart copies are zeroed. `frames.dart`: names for ops and statuses, hex input. `provisioner.dart`: the flow (read every channel, reuse a pinned or left-over depot ID, else draw 4 bytes, send the record, check the digest, pin D in the reissued invite, end with `HELLO`). `controller.dart` and `provision_screen.dart`: the screen (password fields are cleared on every submit). `links.dart`: USB and Bluetooth.
+- The record, its digest and `Invite.with_depot` come from the core (`rust/src/api/provision.rs`, which also mirrors the client).
 - `Invite` carries the ESP-NOW channel. A channel other than 1 set from the screen goes into the reissued invite.
 - `rust/src/api/test_depot.rs` wraps the core's `proto::Server` over a small node that holds records by the provisioning rules. Only tests use it.
 - Links: USB opens its own port, so the app's radio connection is left alone; the stock `CMD_DEVICE_QUERY` tells a companion build (`DEVICE_INFO`) from a repeater build (`RESP_CODE_ERR`). Bluetooth uses the radio the app is connected to over Bluetooth (the system's passkey pairing makes the link trusted), at F = 64 because the MTU is not read. The depot's TCP and WebSocket endpoints are not used.

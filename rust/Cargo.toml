@@ -11,9 +11,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
-# meshkeep-core pinned at a commit (meshkeep-core main, PR 55). Change only together with the
+# meshkeep-core pinned at a commit (meshkeep-core main, PR 57). Change only together with the
 # version note in docs/meshkeep/bridge.md.
-meshkeep-core = { git = "https://github.com/meshkeep/meshkeep-core", rev = "4970133017a16a4810ae3e0f7ed10f07464980d6", features = ["std", "raptorq"] }
+meshkeep-core = { git = "https://github.com/meshkeep/meshkeep-core", rev = "d40a9804ce26717f111e8852a47f56cc1a3be426", features = ["std", "raptorq"] }
 heapless = { version = "0.8", default-features = false }
 rand_core = { version = "0.6", features = ["getrandom"] }
 rand_chacha = { version = "0.3", default-features = false }

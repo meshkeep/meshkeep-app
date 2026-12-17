@@ -1,10 +1,13 @@
-// Meshkeep: one request at a time to a depot, with the 2 s reply timeout and
-// resend. Every depot write is idempotent, so a resend after a lost reply
-// changes nothing (meshkeep-spec docs/wire-format.md, "Sequences").
+// Meshkeep: one request at a time to a depot. The frames, chunking, resend
+// and restart rules are the core's `proto::client` (through the bridge); this
+// writes each frame the exchange asks for and tells it when the 2 s reply
+// timeout passes, on the injected clock. Every depot write is idempotent, so
+// a resend after a lost reply changes nothing.
 
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../bridge/api/provision.dart';
 import '../engine/clock.dart';
 import 'frames.dart';
 
@@ -16,9 +19,9 @@ abstract class ProvisionLink {
   /// Sends one frame to the depot.
   Future<void> send(Uint8List frame);
 
-  /// Switches the deframing to a repeater build's rules, where the link has
-  /// any.
-  void setRepeater(bool repeater) {}
+  /// Tells the link what the stock handshake showed, where it deframes
+  /// serial bytes itself.
+  void setMode(ProvMode mode) {}
 
   Future<void> close();
 }
@@ -31,7 +34,7 @@ enum ProvisionFailure {
   /// The depot answered with a status that stopped the op.
   status,
 
-  /// A frame the client could not read.
+  /// A frame the client could not read, or a confirmation that did not match.
   badReply,
 
   /// The radio answered, but does not run the depot role.
@@ -58,8 +61,8 @@ class DepotClient {
     required this.clock,
     this.f = frameMax,
     this.timeoutMs = 2000,
-    this.attempts = 4,
-  }) : assert(f >= frameMin && f <= frameMax);
+  }) : assert(f >= frameMin && f <= frameMax),
+       core = ProvClient(f: f, firstTag: 1);
 
   final ProvisionLink link;
   final EngineClock clock;
@@ -68,24 +71,22 @@ class DepotClient {
   final int f;
   final int timeoutMs;
 
-  /// Sends of one request before giving up.
-  final int attempts;
+  /// Builds the exchanges [run] drives.
+  final ProvClient core;
 
-  int _tag = 0;
+  final List<Uint8List> _inbox = [];
+  Completer<void>? _wake;
   StreamSubscription<Uint8List>? _sub;
-  final _replies = StreamController<MkReply>.broadcast(sync: true);
-  final _stock = StreamController<Uint8List>.broadcast(sync: true);
 
   void start() {
-    _sub ??= link.frames.listen((frame) {
-      final r = MkReply.parse(frame);
-      if (r != null) {
-        _replies.add(r);
-      } else {
-        _stock.add(frame);
-      }
+    _sub ??= link.frames.listen(
+      (frame) {
+        _inbox.add(frame);
+        _poke();
+      },
       // A transport error is not an answer: the request times out.
-    }, onError: (Object _) {});
+      onError: (Object _) {},
+    );
   }
 
   Future<void> close() async {
@@ -96,93 +97,111 @@ class DepotClient {
     if (sub != null) unawaited(sub.cancel());
   }
 
-  int _nextTag() {
-    _tag = _tag % 255 + 1;
-    return _tag;
+  void _poke() {
+    final w = _wake;
+    _wake = null;
+    if (w != null && !w.isCompleted) w.complete();
   }
 
-  /// The first stock frame [accept] takes within the timeout, for the stock
-  /// handshake. Null on no answer.
+  Future<void> _wait() {
+    final w = Completer<void>();
+    _wake = w;
+    return w.future;
+  }
+
+  /// Sends a stock handshake frame and returns the first stock frame
+  /// [accept] takes, resending after each timeout up to [attempts] sends.
+  /// Null on no answer.
   Future<Uint8List?> stock(
     Uint8List request,
-    bool Function(Uint8List frame) accept,
-  ) async {
+    bool Function(Uint8List frame) accept, {
+    int attempts = 4,
+  }) async {
     for (var i = 0; i < attempts; i++) {
-      final c = Completer<Uint8List?>();
-      final sub = _stock.stream.listen((f) {
-        if (!c.isCompleted && accept(f)) c.complete(f);
-      });
+      await link.send(request);
+      var timedOut = false;
       final timer = clock.at(clock.monoMs + timeoutMs, () {
-        if (!c.isCompleted) c.complete(null);
+        timedOut = true;
+        _poke();
       });
       try {
-        await link.send(request);
-        final r = await c.future;
-        if (r != null) return r;
+        while (true) {
+          if (_inbox.isNotEmpty) {
+            final f = _inbox.removeAt(0);
+            if (accept(f)) return f;
+            continue;
+          }
+          if (timedOut) break;
+          await _wait();
+        }
       } finally {
         timer.cancel();
-        unawaited(sub.cancel());
       }
     }
     return null;
   }
 
-  /// Sends an op and returns its reply. A status other than [statusOk] is
-  /// returned, not thrown, so the caller can name it.
-  Future<MkReply> request(int op, [List<int> body = const []]) =>
-      _run(op, (tag) => [buildCommand(op, tag, body)]);
-
-  /// Sends a chunked op in parts and returns the last part's reply.
-  Future<MkReply> requestChunked(int op, List<int> data) =>
-      _run(op, (tag) => buildChunked(op, tag, data, f));
-
-  Future<MkReply> _run(int op, List<Uint8List> Function(int tag) frames) async {
-    for (var attempt = 0; attempt < attempts; attempt++) {
-      final tag = _nextTag();
-      final parts = frames(tag);
-      MkReply? last;
-      var lost = false;
-      for (var i = 0; i < parts.length; i++) {
-        final r = await _exchange(op, tag, parts[i]);
-        if (r == null) {
-          lost = true;
-          break;
+  /// Runs an exchange to its reply. A status other than [statusOk] is
+  /// returned, not thrown, so the caller can name it. The exchange is
+  /// disposed, which wipes any password it held.
+  Future<ProvResponse> run(ProvExchange e) async {
+    _inbox.clear();
+    try {
+      var step = e.start();
+      while (true) {
+        switch (step.kind) {
+          case ProvStepKind.send:
+            final frame = Uint8List.fromList(step.frame);
+            step.frame.fillRange(0, step.frame.length, 0);
+            try {
+              await link.send(frame);
+            } finally {
+              frame.fillRange(0, frame.length, 0);
+            }
+            step = await _await(e);
+          case ProvStepKind.done:
+            return step.response!;
+          case ProvStepKind.failed:
+            throw ProvisionException(
+              step.failure == ProvFailure.noReply
+                  ? ProvisionFailure.noAnswer
+                  : ProvisionFailure.badReply,
+            );
+          case ProvStepKind.wait:
+            step = await _await(e);
         }
-        last = r;
-        final more = i + 1 < parts.length;
-        if (more && r.status != statusContinue) break;
       }
-      if (lost) continue;
-      // A transfer the depot lost track of starts again.
-      if (last!.status == statusBadSequence && attempt + 1 < attempts) continue;
-      return last;
+    } finally {
+      e.dispose();
     }
-    throw ProvisionException(ProvisionFailure.noAnswer, op: op);
   }
 
-  /// One frame and its reply, or null on timeout.
-  Future<MkReply?> _exchange(int op, int tag, Uint8List frame) async {
-    final c = Completer<MkReply?>();
-    final sub = _replies.stream.listen((r) {
-      if (r.op == op && r.tag == tag && !c.isCompleted) c.complete(r);
-    });
-    // A stock radio, or a repeater build, answers an op it does not know
-    // with `RESP_CODE_ERR`.
-    final stockSub = _stock.stream.listen((f) {
-      if (f.isNotEmpty && f[0] == respStockErr && !c.isCompleted) {
-        c.complete(MkReply(op, tag, statusUnknownOp, Uint8List(0)));
-      }
-    });
+  /// Feeds frames to [e] until it asks for something other than waiting,
+  /// or the reply timeout passes.
+  Future<ProvStep> _await(ProvExchange e) async {
+    var timedOut = false;
     final timer = clock.at(clock.monoMs + timeoutMs, () {
-      if (!c.isCompleted) c.complete(null);
+      timedOut = true;
+      _poke();
     });
     try {
-      await link.send(frame);
-      return await c.future;
+      while (true) {
+        if (_inbox.isNotEmpty) {
+          final f = _inbox.removeAt(0);
+          // A stock radio, or a repeater build, answers a command it does
+          // not know with `RESP_CODE_ERR`.
+          if (f.isNotEmpty && f[0] == respStockErr) {
+            throw const ProvisionException(ProvisionFailure.notDepot);
+          }
+          final s = e.onFrame(frame: f);
+          if (s.kind != ProvStepKind.wait) return s;
+          continue;
+        }
+        if (timedOut) return e.onTimeout();
+        await _wait();
+      }
     } finally {
       timer.cancel();
-      unawaited(sub.cancel());
-      unawaited(stockSub.cancel());
     }
   }
 }

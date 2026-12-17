@@ -19,10 +19,10 @@ typedef RandomBytes = Uint8List Function(int n);
 class HeldChannel {
   const HeldChannel(this.data);
 
-  final DepotChannelData data;
+  final ProvChannelRead data;
 
   int get hash => data.hash;
-  Uint8List get depotId => data.depotId;
+  Uint8List get depotId => Uint8List.fromList(data.depotId);
   String get depotIdHex => hex(data.depotId);
 }
 
@@ -83,6 +83,11 @@ bool _same(List<int> a, List<int> b) {
   return true;
 }
 
+extension DepotInfoX on ProvDepotInfo {
+  /// False for a depot without ESP-NOW, which reports both settings as 0.
+  bool get hasEspNow => espnow != 0 || espnowChannel != 0;
+}
+
 class DepotProvisioner {
   DepotProvisioner({required this.client, required this.random});
 
@@ -97,38 +102,46 @@ class DepotProvisioner {
 
   /// Starts a visit: the stock handshake when [handshake] (a serial port),
   /// then `HELLO` and `DEPOT_INFO`.
-  Future<DepotInfoData> open({required bool handshake}) async {
+  Future<ProvDepotInfo> open({required bool handshake}) async {
     client.start();
     if (handshake) {
       final r = await client.stock(
-        buildStockDeviceQuery(),
-        (f) =>
-            f.isNotEmpty &&
-            (f[0] == respStockDeviceInfo || f[0] == respStockErr),
+        provDeviceQueryFrame(),
+        (f) => buildFromHandshake(frame: f) != null,
       );
-      if (r == null || r.isEmpty) {
+      final mode = r == null ? null : buildFromHandshake(frame: r);
+      if (mode == null) {
         throw const ProvisionException(ProvisionFailure.noAnswer);
       }
-      repeater = r[0] == respStockErr;
-      client.link.setRepeater(repeater);
+      repeater = mode == ProvMode.repeater;
+      client.link.setMode(mode);
+      if (!repeater) {
+        // A companion build starts its session with APP_START. One send: a
+        // depot that does not answer it still takes HELLO.
+        await client.stock(
+          provAppStartFrame(appName: 'Meshkeep'),
+          (f) => f.isNotEmpty && f[0] == respStockSelfInfo,
+          attempts: 1,
+        );
+      }
     }
     final hello = await _ok(
       opHello,
-      await client.request(opHello, helloBody(client.f)),
+      await client.run(client.core.hello(eventVersion: 1)),
     );
-    final info = HelloInfo.parse(hello.body);
+    final info = parseHelloReply(body: hello.body);
     if (info == null) {
       throw const ProvisionException(ProvisionFailure.badReply, op: opHello);
     }
-    if (!info.isDepot) {
+    if (!info.depot) {
       throw const ProvisionException(ProvisionFailure.notDepot, op: opHello);
     }
     return this.info();
   }
 
-  Future<DepotInfoData> info() async {
-    final r = await _ok(opDepotInfo, await client.request(opDepotInfo));
-    final d = DepotInfoData.parse(r.body);
+  Future<ProvDepotInfo> info() async {
+    final r = await _ok(opDepotInfo, await client.run(client.core.depotInfo()));
+    final d = parseDepotInfo(body: r.body);
     if (d == null) {
       throw const ProvisionException(
         ProvisionFailure.badReply,
@@ -146,17 +159,28 @@ class DepotProvisioner {
   /// Claims an unclaimed depot with [password]; the session is then unlocked.
   Future<void> claim(String password) async {
     _checkPassword(password);
-    await _ok(
-      opSetPassword,
-      await client.requestChunked(opSetPassword, utf8.encode(password)),
-    );
+    final bytes = utf8.encode(password);
+    try {
+      await _ok(
+        opSetPassword,
+        await client.run(client.core.setPassword(password: bytes)),
+      );
+    } finally {
+      bytes.fillRange(0, bytes.length, 0);
+    }
     denied = 0;
   }
 
   /// Unlocks the session. A wrong password is `DENIED`, and so is a depot
   /// holding off guesses.
   Future<void> unlock(String password) async {
-    final r = await client.requestChunked(opUnlock, utf8.encode(password));
+    final bytes = utf8.encode(password);
+    final ProvResponse r;
+    try {
+      r = await client.run(client.core.unlock(password: bytes));
+    } finally {
+      bytes.fillRange(0, bytes.length, 0);
+    }
     if (r.status == statusDenied) denied++;
     await _ok(opUnlock, r);
     denied = 0;
@@ -173,24 +197,24 @@ class DepotProvisioner {
     for (var i = 0; i < count; i++) {
       final r = await _ok(
         opDepotChannel,
-        await client.request(opDepotChannel, [i]),
+        await client.run(client.core.depotChannel(index: i)),
       );
-      final c = DepotChannelReply.parse(r.body);
+      final c = parseChannelReply(body: r.body);
       if (c == null) {
         throw const ProvisionException(
           ProvisionFailure.badReply,
           op: opDepotChannel,
         );
       }
-      count = c.count;
-      final ch = c.channel;
+      count = c.channels;
+      final ch = c.entry;
       if (ch != null) out.add(HeldChannel(ch));
     }
     return out;
   }
 
-  Future<MkReply> _configure(List<int> data) =>
-      client.requestChunked(opConfigure, data);
+  Future<ProvResponse> _addRecord(List<int> record) =>
+      client.run(client.core.configureDepotChannel(record: record));
 
   /// Adds the channel of [invite] to the depot, or replaces its area paths
   /// if the depot holds it. [areaPaths] are `path_len || path`, at most 8.
@@ -225,8 +249,8 @@ class DepotProvisioner {
     }
     if (d == null) {
       for (final h in sameHash) {
-        final r = await _configure(addData(record(h.depotId)));
-        if (r.ok) {
+        final r = await _addRecord(record(h.depotId));
+        if (r.status == statusOk) {
           d = h.depotId;
           break;
         }
@@ -243,7 +267,7 @@ class DepotProvisioner {
       }
     }
     final rec = record(d);
-    await _ok(opConfigure, await _configure(addData(rec)));
+    await _ok(opConfigure, await _addRecord(rec));
 
     final now = await channels();
     HeldChannel? mine;
@@ -274,7 +298,10 @@ class DepotProvisioner {
   /// [invite], returns it reissued without the depot (null if it did not
   /// pin it).
   Future<Invite?> remove(Uint8List depotId, {Invite? invite}) async {
-    await _ok(opConfigure, await _configure(removeData(depotId)));
+    await _ok(
+      opConfigure,
+      await client.run(client.core.configureDepotRemove(depotId: depotId)),
+    );
     if (invite == null || !invite.depots.any((p) => _same(p, depotId))) {
       return null;
     }
@@ -298,9 +325,8 @@ class DepotProvisioner {
     if (channel < 1 || channel > 13) throw ArgumentError('channel');
     await _ok(
       opDepotSettings,
-      await client.request(
-        opDepotSettings,
-        settingsBody(espnow: on, channel: channel),
+      await client.run(
+        client.core.depotSettings(espnow: on ? 1 : 0, channel: channel),
       ),
     );
     final back = await info();
@@ -317,16 +343,16 @@ class DepotProvisioner {
   /// Wipes every channel, the password and the store. Over USB only. The
   /// depot reboots, so no `HELLO` follows.
   Future<void> reset() async {
-    await _ok(opDepotReset, await client.request(opDepotReset, ascii('WIPE')));
+    await _ok(opDepotReset, await client.run(client.core.depotReset()));
   }
 
   /// Ends the visit with `HELLO`, which drops the unlock. Call it before
   /// reporting the work done.
   Future<void> finish() async {
-    await _ok(opHello, await client.request(opHello, helloBody(client.f)));
+    await _ok(opHello, await client.run(client.core.hello(eventVersion: 1)));
   }
 
-  Future<MkReply> _ok(int op, MkReply r) async {
+  Future<ProvResponse> _ok(int op, ProvResponse r) async {
     if (r.status == statusUnknownOp && op == opHello) {
       throw ProvisionException(
         ProvisionFailure.notDepot,
@@ -334,7 +360,7 @@ class DepotProvisioner {
         op: op,
       );
     }
-    if (!r.ok) {
+    if (r.status != statusOk) {
       throw ProvisionException(
         ProvisionFailure.status,
         status: r.status,
@@ -344,8 +370,6 @@ class DepotProvisioner {
     return r;
   }
 }
-
-List<int> ascii(String s) => s.codeUnits;
 
 /// The text form of an invite.
 String buildInviteText(Invite i) => buildInvite(invite: i);

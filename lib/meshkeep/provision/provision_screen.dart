@@ -9,6 +9,7 @@ import '../invite/invite_preview.dart';
 import '../ui/scan_screen.dart';
 import 'controller.dart';
 import 'messages.dart';
+import 'provisioner.dart';
 
 /// Opens a scanner and returns the text it read, or null.
 typedef InviteScanner = Future<String?> Function(BuildContext context);
@@ -33,6 +34,8 @@ class MeshkeepProvisionScreen extends StatefulWidget {
 
 class _ScreenState extends State<MeshkeepProvisionScreen> {
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
+  bool _showPassword = false;
   final _invite = TextEditingController();
   final _paths = TextEditingController();
   String? _port;
@@ -52,6 +55,7 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
   void dispose() {
     c.abandon();
     _password.dispose();
+    _confirmPassword.dispose();
     _invite.dispose();
     _paths.dispose();
     super.dispose();
@@ -211,26 +215,55 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
       TextField(
         key: const Key('provision-password'),
         controller: _password,
-        obscureText: true,
+        obscureText: !_showPassword,
         enabled: !c.busy,
+        autocorrect: false,
+        enableSuggestions: false,
         decoration: InputDecoration(
           labelText: ProvText.password,
           helperText: claim ? ProvText.passwordRule : null,
         ),
+      ),
+      if (claim)
+        TextField(
+          key: const Key('provision-password-confirm'),
+          controller: _confirmPassword,
+          obscureText: !_showPassword,
+          enabled: !c.busy,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: const InputDecoration(
+            labelText: ProvText.confirmPassword,
+          ),
+        ),
+      CheckboxListTile(
+        key: const Key('provision-password-show'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text(ProvText.showPassword),
+        value: _showPassword,
+        onChanged: (v) => setState(() => _showPassword = v ?? false),
       ),
       const SizedBox(height: 8),
       Align(
         alignment: Alignment.centerRight,
         child: FilledButton(
           key: const Key('provision-password-go'),
-          onPressed: c.busy
-              ? null
-              : () =>
-                    claim ? c.claim(_password.text) : c.unlock(_password.text),
+          onPressed: c.busy ? null : () => _submitPassword(claim),
           child: Text(claim ? ProvText.claim : ProvText.unlock),
         ),
       ),
     ];
+  }
+
+  /// The password is cleared from the fields on every submit, whatever the
+  /// answer.
+  Future<void> _submitPassword(bool claim) {
+    final p = _password.text;
+    final confirm = _confirmPassword.text;
+    _password.clear();
+    _confirmPassword.clear();
+    return claim ? c.claim(p, confirm: confirm) : c.unlock(p);
   }
 
   List<Widget> _ready(BuildContext context) {

@@ -9,8 +9,8 @@ import 'dart:typed_data';
 import '../../connector/meshcore_connector.dart';
 import '../../services/usb_serial_service.dart';
 import '../../utils/platform_info.dart';
+import '../bridge/api/provision.dart';
 import 'client.dart';
-import 'deframer.dart';
 
 /// What the phone or computer can do ([platforms](
 /// https://github.com/meshkeep/meshkeep-spec/blob/main/docs/wire-format.md#platforms)).
@@ -84,23 +84,38 @@ class AppProvisionLinks implements ProvisionLinks {
       connector.activeTransport != MeshCoreTransportType.bluetooth;
 }
 
-/// A serial port. A repeater build's port also carries CLI text, which
-/// [acceptRepeaterFrame] drops once [setRepeater] is called.
+/// A serial port. The service has cut the bytes into frames; the core's
+/// deframer applies the build's rules to them: before the handshake only its
+/// two answers, then on a repeater build only Meshkeep and error frames of 2
+/// to 176 bytes (its CLI text and log lines are dropped).
 class UsbProvisionLink implements ProvisionLink {
-  UsbProvisionLink(this.service);
+  UsbProvisionLink(this.service) {
+    _frames = service.frameStream.expand((f) {
+      _deframer.push(bytes: [0x3e, f.length & 0xff, f.length >> 8, ...f]);
+      final out = <Uint8List>[];
+      for (
+        var x = _deframer.nextFrame();
+        x != null;
+        x = _deframer.nextFrame()
+      ) {
+        out.add(x);
+      }
+      return out;
+    });
+  }
 
   final UsbSerialService service;
-  bool _repeater = false;
+  final ProvDeframer _deframer = ProvDeframer(mode: ProvMode.probe);
+  late final Stream<Uint8List> _frames;
 
   @override
-  Stream<Uint8List> get frames =>
-      service.frameStream.where((f) => !_repeater || acceptRepeaterFrame(f));
+  Stream<Uint8List> get frames => _frames;
 
   @override
   Future<void> send(Uint8List frame) => service.write(frame);
 
   @override
-  void setRepeater(bool repeater) => _repeater = repeater;
+  void setMode(ProvMode mode) => _deframer.setMode(mode: mode);
 
   @override
   Future<void> close() => service.disconnect();
@@ -119,7 +134,7 @@ class ConnectorProvisionLink implements ProvisionLink {
   Future<void> send(Uint8List frame) => connector.sendFrame(frame);
 
   @override
-  void setRepeater(bool repeater) {}
+  void setMode(ProvMode mode) {}
 
   @override
   Future<void> close() async {}

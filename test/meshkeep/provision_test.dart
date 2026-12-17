@@ -8,12 +8,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/provision.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/test_depot.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/provision/client.dart';
 import 'package:meshcore_open/meshkeep/provision/controller.dart';
-import 'package:meshcore_open/meshkeep/provision/deframer.dart';
 import 'package:meshcore_open/meshkeep/provision/frames.dart';
 import 'package:meshcore_open/meshkeep/provision/links.dart';
 import 'package:meshcore_open/meshkeep/provision/messages.dart';
@@ -101,7 +101,7 @@ class DepotLink implements ProvisionLink {
   final int transport;
   final bool repeater;
   final _out = StreamController<Uint8List>.broadcast(sync: true);
-  final SerialDeframer _deframer = SerialDeframer();
+  final ProvDeframer _deframer = ProvDeframer(mode: ProvMode.probe);
   final List<Uint8List> sent = [];
 
   /// Drops the reply to the next frame this takes, once; the depot has
@@ -119,16 +119,21 @@ class DepotLink implements ProvisionLink {
   Stream<Uint8List> get frames => _out.stream;
 
   @override
-  void setRepeater(bool r) => _deframer.repeater = r;
+  void setMode(ProvMode m) => _deframer.setMode(mode: m);
 
   @override
   Future<void> close() async => closed = true;
 
   @override
   Future<void> send(Uint8List frame) async {
-    sent.add(frame);
+    sent.add(Uint8List.fromList(frame));
     if (frame[0] == cmdStockDeviceQuery) {
       _emit(repeater ? [respStockErr, 1] : [respStockDeviceInfo, 3, 0, 0]);
+      return;
+    }
+    if (frame[0] == 1) {
+      // CMD_APP_START: a companion build answers SELF_INFO.
+      if (!repeater) _emit([respStockSelfInfo, 0, 0]);
       return;
     }
     final replies = depot.rx(transport: transport, frame: frame);
@@ -166,7 +171,8 @@ class DepotLink implements ProvisionLink {
   }
 
   void _bytes(List<int> b) {
-    for (final f in _deframer.ingest(Uint8List.fromList(b))) {
+    _deframer.push(bytes: b);
+    for (var f = _deframer.nextFrame(); f != null; f = _deframer.nextFrame()) {
       _out.add(f);
     }
   }
@@ -209,9 +215,9 @@ class Rig {
   late final DepotProvisioner prov;
   late final bool handshake;
 
-  Future<DepotInfoData> open() => prov.open(handshake: handshake);
+  Future<ProvDepotInfo> open() => prov.open(handshake: handshake);
 
-  Future<DepotInfoData> openAndClaim() async {
+  Future<ProvDepotInfo> openAndClaim() async {
     final i = await open();
     expect(i.passwordSet, isFalse);
     await prov.claim(pw);
@@ -219,24 +225,13 @@ class Rig {
   }
 
   /// A request on its own, to see what the depot answers.
-  Future<MkReply> raw(int op, [List<int> body = const []]) =>
-      client.request(op, body);
+  Future<ProvResponse> rawInfo() => client.run(client.core.depotInfo());
 }
 
 void main() {
   setUpAll(() async => MeshkeepCore.init());
 
   group('frames', () {
-    test('chunking splits at F - 5 and numbers the parts', () {
-      final data = List.generate(100, (i) => i);
-      final parts = buildChunked(opConfigure, 9, data, 64);
-      expect(parts, hasLength(2));
-      expect(parts[0].sublist(0, 5), [cmdMeshkeep, opConfigure, 9, 0, 2]);
-      expect(parts[0].length, 64);
-      expect(parts[1].sublist(0, 5), [cmdMeshkeep, opConfigure, 9, 1, 2]);
-      expect([...parts[0].sublist(5), ...parts[1].sublist(5)], data);
-    });
-
     test('an area path is path_len then path', () {
       expect(parseAreaPath('02 aa bb'), [2, 0xaa, 0xbb]);
       expect(parseAreaPath('02 aa'), isNull);
@@ -247,47 +242,46 @@ void main() {
   });
 
   group('repeater deframer', () {
+    List<Uint8List> ingest(ProvDeframer d, List<int> bytes) {
+      d.push(bytes: bytes);
+      final out = <Uint8List>[];
+      for (var f = d.nextFrame(); f != null; f = d.nextFrame()) {
+        out.add(f);
+      }
+      return out;
+    }
+
     test('skips CLI noise and false frames between frames', () {
-      final d = SerialDeframer(repeater: true);
+      final d = ProvDeframer(mode: ProvMode.repeater);
       final good = [respMeshkeep, opHello, 1, 0];
-      final bytes = [
+      final out = ingest(d, [
         ...'> ver\r\n  -> v1\r\n'.codeUnits,
-        0x3e,
-        0x05,
-        0x00,
-        0x68,
-        0x65,
-        0x6c,
-        0x6c,
-        0x6f,
-        0x3e,
-        good.length,
-        0,
-        ...good,
+        ...[0x3e, 0x05, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f],
+        ...[0x3e, good.length, 0, ...good],
         ...'[log]\r\n'.codeUnits,
-        0x3e,
-        2,
-        0,
-        respStockErr,
-        1,
-      ];
-      expect(d.ingest(Uint8List.fromList(bytes)), [
+        ...[0x3e, 2, 0, respStockErr, 1],
+      ]);
+      expect(out, [
         good,
         [respStockErr, 1],
       ]);
     });
 
-    test('a frame of another first byte is dropped in repeater mode only', () {
-      final other = [0x07, 0x01, 0x02];
-      final bytes = Uint8List.fromList([0x3e, 3, 0, ...other]);
-      expect(SerialDeframer(repeater: true).ingest(bytes), isEmpty);
-      expect(SerialDeframer().ingest(bytes), [other]);
+    test('a frame of another first byte is taken by a companion only', () {
+      final bytes = [0x3e, 3, 0, 0x07, 0x01, 0x02];
+      expect(ingest(ProvDeframer(mode: ProvMode.repeater), bytes), isEmpty);
+      expect(ingest(ProvDeframer(mode: ProvMode.companion), bytes), [
+        [0x07, 0x01, 0x02],
+      ]);
     });
 
-    test('a frame over 176 bytes is not accepted', () {
-      expect(acceptRepeaterFrame(Uint8List(177)..[0] = respMeshkeep), isFalse);
-      expect(acceptRepeaterFrame(Uint8List(1)..[0] = respMeshkeep), isFalse);
-      expect(acceptRepeaterFrame(Uint8List(2)..[0] = respMeshkeep), isTrue);
+    test('the handshake answer tells the build', () {
+      expect(buildFromHandshake(frame: [respStockErr, 1]), ProvMode.repeater);
+      expect(
+        buildFromHandshake(frame: [respStockDeviceInfo, 3]),
+        ProvMode.companion,
+      );
+      expect(buildFromHandshake(frame: [0x07]), isNull);
     });
   });
 
@@ -311,7 +305,7 @@ void main() {
       expect((await r.prov.info()).unlocked, isTrue);
       await r.prov.finish();
       // HELLO dropped the unlock.
-      final info = DepotInfoData.parse((await r.raw(opDepotInfo)).body)!;
+      final info = parseDepotInfo(body: (await r.rawInfo()).body)!;
       expect(info.unlocked, isFalse);
       expect(info.passwordSet, isTrue);
     });
@@ -462,7 +456,7 @@ void main() {
       await r.prov.add(inviteFor(secretOf(0x10)));
       await r.prov.reset();
       // Until the reboot every frame is answered LOCKED.
-      expect((await r.raw(opDepotInfo)).status, statusLocked);
+      expect((await r.rawInfo()).status, statusLocked);
       r.depot.rebootAfterWipe(espnow: true);
       expect(r.depot.channels(), 0);
       final again = Rig(depot: r.depot);
@@ -778,6 +772,83 @@ void main() {
       expect(c.overUsb, isFalse);
     });
 
+    test(
+      'a short password on claim shows the rule and sends nothing',
+      () async {
+        final depot = TestDepot(espnow: true, seed: seedDepot);
+        final c = make(depot);
+        await c.connectBle();
+        await c.claim('short');
+        expect(c.message, ProvText.passwordRule);
+        expect(c.stage, ProvisionStage.locked);
+        await c.claim(pw, confirm: 'other horse');
+        expect(c.message, ProvText.passwordsDiffer);
+        expect(c.stage, ProvisionStage.locked);
+        await c.claim(pw, confirm: pw);
+        expect(c.stage, ProvisionStage.ready);
+      },
+    );
+
+    testWidgets('the password fields are cleared after every submit', (
+      t,
+    ) async {
+      final depot = TestDepot(espnow: true, seed: seedDepot);
+      final c = make(depot);
+      await t.pumpWidget(
+        MaterialApp(
+          home: MeshkeepProvisionScreen(controller: c, scanner: null),
+        ),
+      );
+      await t.tap(find.byKey(const Key('provision-connect-ble')));
+      await t.pumpAndSettle();
+      Future<void> submit(String a, String b) async {
+        await t.enterText(find.byKey(const Key('provision-password')), a);
+        await t.enterText(
+          find.byKey(const Key('provision-password-confirm')),
+          b,
+        );
+        await t.tap(find.byKey(const Key('provision-password-go')));
+        await t.pumpAndSettle();
+      }
+
+      // Short, and then mismatched: both refused, both cleared.
+      await submit('short', 'short');
+      expect(find.text(ProvText.passwordRule), findsWidgets);
+      expect(
+        t
+            .widget<TextField>(find.byKey(const Key('provision-password')))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      await submit(pw, 'other horse');
+      expect(find.text(ProvText.passwordsDiffer), findsOneWidget);
+      expect(
+        t
+            .widget<TextField>(
+              find.byKey(const Key('provision-password-confirm')),
+            )
+            .controller!
+            .text,
+        isEmpty,
+      );
+      // The show toggle flips obscuring.
+      expect(
+        t
+            .widget<TextField>(find.byKey(const Key('provision-password')))
+            .obscureText,
+        isTrue,
+      );
+      await t.tap(find.byKey(const Key('provision-password-show')));
+      await t.pump();
+      expect(
+        t
+            .widget<TextField>(find.byKey(const Key('provision-password')))
+            .obscureText,
+        isFalse,
+      );
+    });
+
     testWidgets('iOS says it has no USB and offers Bluetooth only', (t) async {
       final depot = TestDepot(espnow: true, seed: seedDepot);
       final c = make(depot, platform: ProvisionPlatform.bleOnly);
@@ -809,8 +880,14 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('provision-password')), findsOneWidget);
       await t.enterText(find.byKey(const Key('provision-password')), pw);
+      await t.enterText(
+        find.byKey(const Key('provision-password-confirm')),
+        pw,
+      );
       await t.tap(find.byKey(const Key('provision-password-go')));
       await t.pumpAndSettle();
+      // The ready screen has no password field; the typed text is gone.
+      expect(find.byKey(const Key('provision-password')), findsNothing);
       final text = buildInvite(invite: inviteFor(secretOf(0x10)));
       await t.enterText(find.byKey(const Key('provision-invite')), text);
       await t.pump();
@@ -864,7 +941,7 @@ class _StockErrLink implements ProvisionLink {
       _out.add(Uint8List.fromList([respStockErr, 1]));
 
   @override
-  void setRepeater(bool repeater) {}
+  void setMode(ProvMode mode) {}
 
   @override
   Future<void> close() async {}

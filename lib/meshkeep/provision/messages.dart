@@ -23,7 +23,10 @@ abstract final class ProvText {
   static const String claimTitle = 'New depot: set a password';
   static const String unlockTitle = 'Depot is locked';
   static const String password = 'Password';
-  static const String passwordRule = '8 to 63 characters.';
+  static const String passwordRule = 'Password: 8 to 63 characters.';
+  static const String passwordsDiffer = 'Passwords differ.';
+  static const String confirmPassword = 'Repeat password';
+  static const String showPassword = 'Show';
   static const String claim = 'Set password';
   static const String unlock = 'Unlock';
   static const String invite = 'Event invite';
@@ -48,7 +51,7 @@ abstract final class ProvText {
   static const String copied = 'Copied.';
   static const String reset = 'Reset depot';
   static const String resetConfirm =
-      'This removes every channel and the password, and clears the store. Messages held for members are lost.';
+      'Removes every channel, the password and all held messages.';
   static const String resetOk = 'Depot reset. Reconnect to claim it again.';
   static const String done = 'Done';
   static const String doneNote = 'Provisioning ended.';
