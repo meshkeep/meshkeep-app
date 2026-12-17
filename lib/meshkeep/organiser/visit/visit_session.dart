@@ -8,6 +8,7 @@ import '../../bridge/api/provision.dart';
 import '../../engine/clock.dart';
 import '../../provision/controller.dart';
 import '../../provision/frames.dart' show hex;
+import '../../provision/messages.dart' show ProvText;
 import '../../provision/plan_visit.dart';
 import '../organiser_screen.dart' show ProvisionReport;
 import '../plan.dart';
@@ -80,6 +81,12 @@ void attachVisit(
       expectedDigest: expected,
       removed: ours,
     );
-    unawaited(report(newAdd ? controller.lastAdded : null, invite, visit));
+    // A report that fails to save loses what the visit did: say so on the
+    // provisioning screen.
+    unawaited(
+      Future.sync(
+        () => report(newAdd ? controller.lastAdded : null, invite, visit),
+      ).catchError((Object _) => controller.showError(ProvText.planNotSaved)),
+    );
   });
 }

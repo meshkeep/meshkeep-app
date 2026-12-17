@@ -78,14 +78,17 @@ class WsProvisionLink implements ProvisionLink {
     _out.add(m is Uint8List ? m : Uint8List.fromList(m));
   }
 
+  /// The socket dropped: the frames stream ends, so a request waiting on a
+  /// reply fails at once instead of waiting out its resends.
   void _onDone() {
     _closed = true;
+    unawaited(_out.close());
   }
 
   @override
   Future<void> send(Uint8List frame) async {
     if (busy) throw const DepotBusyException();
-    if (_closed) throw StateError('depot socket closed');
+    if (_closed) throw const LinkClosedException();
     socket.sendBinary(frame);
   }
 

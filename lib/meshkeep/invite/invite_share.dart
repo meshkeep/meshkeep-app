@@ -25,7 +25,11 @@ class InviteShareView extends StatefulWidget {
     required this.invite,
     required this.text,
     this.share = shareInviteText,
+    this.embedded = false,
   });
+
+  /// Laid out as a column inside another scrolling view, with no padding.
+  final bool embedded;
 
   final Invite invite;
 
@@ -46,49 +50,48 @@ class _InviteShareViewState extends State<InviteShareView> {
     final theme = Theme.of(context);
     final window =
         '${formatUtc(i.validFrom)} to ${formatUtc(i.validUntil)} UTC';
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(i.eventName, style: theme.textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text(InviteText.window(window)),
-        Text(InviteText.version(i.version)),
-        const SizedBox(height: 16),
-        Center(child: InviteQr(text: widget.text)),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Icon(Icons.lock_outline, size: 18, color: theme.colorScheme.error),
-            const SizedBox(width: 8),
-            const Expanded(child: Text(InviteText.passwordWarning)),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            FilledButton.icon(
-              onPressed: () => widget.share(widget.text, i.eventName),
-              icon: const Icon(Icons.share),
-              label: const Text(InviteText.share),
-            ),
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: () => setState(() => _showText = !_showText),
-              child: Text(
-                _showText ? InviteText.hideText : InviteText.showText,
-              ),
-            ),
-          ],
-        ),
-        if (_showText) ...[
-          const SizedBox(height: 8),
-          Text(
-            widget.text,
-            style: const TextStyle(fontFamily: 'monospace'),
+    final children = [
+      Text(i.eventName, style: theme.textTheme.titleLarge),
+      const SizedBox(height: 4),
+      Text(InviteText.window(window)),
+      Text(InviteText.version(i.version)),
+      const SizedBox(height: 16),
+      Center(child: InviteQr(text: widget.text)),
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Icon(Icons.lock_outline, size: 18, color: theme.colorScheme.error),
+          const SizedBox(width: 8),
+          const Expanded(child: Text(InviteText.passwordWarning)),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          FilledButton.icon(
+            onPressed: () => widget.share(widget.text, i.eventName),
+            icon: const Icon(Icons.share),
+            label: const Text(InviteText.share),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => setState(() => _showText = !_showText),
+            child: Text(_showText ? InviteText.hideText : InviteText.showText),
           ),
         ],
+      ),
+      if (_showText) ...[
+        const SizedBox(height: 8),
+        Text(widget.text, style: const TextStyle(fontFamily: 'monospace')),
       ],
-    );
+    ];
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      );
+    }
+    return ListView(padding: const EdgeInsets.all(16), children: children);
   }
 }
 

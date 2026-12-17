@@ -11,6 +11,8 @@ import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/provision.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/test_depot.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
+import 'package:meshcore_open/meshkeep/invite/invite_qr.dart';
+import 'package:meshcore_open/meshkeep/invite/invite_share.dart';
 import 'package:meshcore_open/meshkeep/provision/client.dart';
 import 'package:meshcore_open/meshkeep/provision/controller.dart';
 import 'package:meshcore_open/meshkeep/provision/frames.dart';
@@ -90,6 +92,14 @@ void main() {
       expect(parseAreaPath('zz'), isNull);
       // hash size 2, 2 hops: 4 bytes.
       expect(parseAreaPath('42 01 02 03 04'), [0x42, 1, 2, 3, 4]);
+    });
+
+    test('hex takes digits only, never a sign', () {
+      expect(unhex('-1'), isNull);
+      expect(unhex('+1'), isNull);
+      expect(unhex('02-1'), isNull);
+      expect(parseAreaPath('01-1'), isNull);
+      expect(unhex('0aFf'), [0x0a, 0xff]);
     });
   });
 
@@ -876,6 +886,27 @@ void main() {
       );
     });
 
+    testWidgets('closing the screen ends the visit and disposes the controller', (
+      t,
+    ) async {
+      final depot = TestDepot(espnow: true, seed: seedDepot);
+      final c = make(depot);
+      await t.pumpWidget(
+        MaterialApp(
+          home: MeshkeepProvisionScreen(controller: c, scanner: null),
+        ),
+      );
+      await c.connectBle();
+      await c.claim(pw);
+      expect(c.stage, ProvisionStage.ready);
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+      expect(
+        () => ChangeNotifier.debugAssertNotDisposed(c),
+        throwsFlutterError,
+      );
+    });
+
     testWidgets('iOS says it has no USB and offers Bluetooth only', (t) async {
       final depot = TestDepot(espnow: true, seed: seedDepot);
       final c = make(depot, platform: ProvisionPlatform.bleOnly);
@@ -922,7 +953,12 @@ void main() {
       await t.pumpAndSettle();
       expect(depot.channels(), 1);
       expect(c.message, ProvText.added);
-      expect(find.byKey(const Key('provision-reissued-text')), findsOneWidget);
+      // The reissued invite shows as every invite does: no text on screen
+      // until asked, nothing copied to the clipboard.
+      expect(find.byType(InviteShareView), findsOneWidget);
+      expect(find.byType(InviteQr), findsOneWidget);
+      expect(find.text(c.reissuedText!), findsNothing);
+      expect(find.text('Copy'), findsNothing);
       expect(find.text(ProvText.added), findsOneWidget);
       // Over Bluetooth there is no reset.
       expect(find.byKey(const Key('provision-reset')), findsNothing);

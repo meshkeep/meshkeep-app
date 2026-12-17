@@ -11,6 +11,7 @@ abstract final class ProvText {
   static const String bluetooth = 'Connected radio (Bluetooth)';
   static const String wifi = 'Depot WiFi';
   static const String wifiHint = "Join the depot's Meshkeep-XXXX network first.";
+  static const String unreachable = 'Could not reach the depot.';
   static const String depotBusy =
       'Depot busy. Close its page in other browsers and try again.';
   static const String port = 'Port';
@@ -50,9 +51,6 @@ abstract final class ProvText {
   static const String espnowChannel = 'ESP-NOW channel';
   static const String apply = 'Apply';
   static const String reissued = 'Reissued invite';
-  static const String copy = 'Copy';
-  static const String share = 'Share';
-  static const String copied = 'Copied.';
   static const String reset = 'Reset depot';
   static const String resetConfirm =
       'Removes every channel, the password and all held messages.';
@@ -74,6 +72,7 @@ abstract final class ProvText {
   static const String removeAfterConfirm =
       'Removes this event and its held messages from the depot.';
   static const String pathsDiffer = 'Area paths differ from the plan.';
+  static const String planNotSaved = 'Could not save the visit to the plan.';
   static const String settingsSaved = 'Settings saved.';
 
   static String slotLine(String id, int held, int paths) =>

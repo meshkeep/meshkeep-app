@@ -2,6 +2,7 @@
 // a screen or a pane (the organiser console reuses it). The clock and the
 // randomness are injected.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,8 +14,9 @@ import 'invite_builder.dart';
 import 'invite_preview.dart';
 import 'invite_text.dart';
 
-/// Called with the new invite and its `MESHKEEP:` text.
-typedef InviteIssued = void Function(Invite invite, String text);
+/// Called with the new invite and its `MESHKEEP:` text. The form stays busy
+/// until it completes; an error shows on the form.
+typedef InviteIssued = FutureOr<void> Function(Invite invite, String text);
 
 /// Asks for a date and time in the phone's time zone and returns it as Unix
 /// seconds, or null if cancelled. [currentUnix] is where the pickers start.
@@ -79,7 +81,12 @@ class _InviteFormState extends State<InviteForm> {
   late List<Uint8List> _depots;
   late int _channel;
   bool _newSecret = false;
+
+  /// The depots before "New secret" cleared them, put back when it is
+  /// turned off.
+  List<Uint8List>? _depotsBeforeNewSecret;
   bool _submitted = false;
+  bool _busy = false;
   bool _advanced = false;
   String? _failure;
 
@@ -158,7 +165,8 @@ class _InviteFormState extends State<InviteForm> {
     return null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     setState(() {
       _submitted = true;
       _failure = null;
@@ -174,8 +182,8 @@ class _InviteFormState extends State<InviteForm> {
     )) {
       setState(() => _advanced = true);
     }
+    final Invite invite;
     try {
-      final Invite invite;
       if (old == null) {
         invite = createInvite(d, widget.rng, nowUnix: now);
       } else if (_newSecret) {
@@ -183,12 +191,21 @@ class _InviteFormState extends State<InviteForm> {
       } else {
         invite = reissueInvite(old, d, nowUnix: now);
       }
-      widget.onIssued(invite, buildInvite(invite: invite));
     } on InviteInvalid catch (e) {
       // Field problems show under their fields; a core refusal shows here.
       if (problems.isEmpty) {
         setState(() => _failure = e.toString());
       }
+      return;
+    }
+    // One at a time: taps while the first is saving do nothing.
+    setState(() => _busy = true);
+    try {
+      await widget.onIssued(invite, buildInvite(invite: invite));
+    } catch (_) {
+      if (mounted) setState(() => _failure = InviteText.saveFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -299,7 +316,14 @@ class _InviteFormState extends State<InviteForm> {
                 onChanged: (v) => setState(() {
                   _newSecret = v;
                   // A new channel has no depots until they are provisioned.
-                  if (v) _depots = [];
+                  // Turned off again, the depots come back.
+                  if (v) {
+                    _depotsBeforeNewSecret = _depots;
+                    _depots = [];
+                  } else {
+                    _depots = _depotsBeforeNewSecret ?? _depots;
+                    _depotsBeforeNewSecret = null;
+                  }
                 }),
               ),
             ],
@@ -373,7 +397,7 @@ class _InviteFormState extends State<InviteForm> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(56),
               ),
-              onPressed: _submit,
+              onPressed: _busy ? null : _submit,
               child: Text(reissuing ? InviteText.reissue : InviteText.create),
             ),
           ],

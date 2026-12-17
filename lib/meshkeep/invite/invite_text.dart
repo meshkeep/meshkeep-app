@@ -44,6 +44,7 @@ abstract final class InviteText {
       'Use # then 1 to 29 of a-z, 0-9 and -, or leave empty.';
   static const String badEspnow = 'Channel must be 1 to 13.';
   static const String versionMax = 'No higher version is possible.';
+  static const String saveFailed = 'Could not save the event.';
 
   static String utc(String w) => 'UTC: $w';
   static String version(int v) => 'Version $v';

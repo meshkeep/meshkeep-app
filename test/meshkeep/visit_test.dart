@@ -5,6 +5,7 @@
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
+import 'dart:io' show FileSystemException;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -81,6 +82,17 @@ class _Links implements ProvisionLinks {
 
 Uint8List p(List<int> b) => Uint8List.fromList(b);
 
+/// Plans in memory whose writes fail once [fail] is set.
+class _FailingStore extends MemEventStore {
+  bool fail = false;
+
+  @override
+  Future<void> put(EventPlan plan) async {
+    if (fail) throw const FileSystemException('disk full');
+    return super.put(plan);
+  }
+}
+
 Invite makeInvite({List<Uint8List>? depots, int seed = seedPlan}) =>
     createInvite(
       InviteDraft(
@@ -116,14 +128,16 @@ void main() {
     late _Links links;
     late FakeClock clock;
     late OrganiserController org;
+    late _FailingStore store;
     late String planId;
 
     setUp(() async {
       depot = TestDepot(espnow: true, seed: seedDepot);
       links = _Links(depot);
       clock = FakeClock.wall(from + 60);
+      store = _FailingStore();
       org = OrganiserController(
-        store: MemEventStore(),
+        store: store,
         clock: clock,
         rng: MkRng.seeded(seed: seedPlan),
       );
@@ -194,6 +208,34 @@ void main() {
       expect(facts.storeUsed, info['storeUsed']);
       expect(facts.faults, 0);
       expect(facts.pathsDiffer, isFalse);
+    });
+
+    test(
+      'a visit with another event\'s invite leaves the plan alone',
+      () async {
+        final c = session(0);
+        await c.connectUsb('p');
+        await c.claim(pw);
+        // Pasted or scanned: a different channel secret.
+        c.setInvite(makeInvite(seed: seedOther));
+        await c.add('02 aa bb');
+        await flush();
+        expect(c.message, ProvText.added);
+        final plan = org.byId(planId)!;
+        expect(plan.depots.single.state, DepotState.planned);
+        expect(plan.depots.single.id, isNull);
+        expect(plan.parsed.version, 1);
+        expect(plan.parsed.depots, isEmpty);
+      },
+    );
+
+    test('a visit that fails to save says so on the screen', () async {
+      store.fail = true;
+      final c = await firstVisit();
+      expect(c.lastAdded, isNotNull);
+      expect(c.message, ProvText.planNotSaved);
+      expect(c.messageIsError, isTrue);
+      expect(org.byId(planId)!.depots.single.id, isNull);
     });
 
     test('a refresh reads only and updates lastVisit', () async {
@@ -386,6 +428,13 @@ void main() {
       expect(find.byKey(const Key('provision-paths-differ')), findsOneWidget);
       expect(find.text(ProvText.pathsDiffer), findsOneWidget);
       expect(find.byKey(const Key('provision-read')), findsOneWidget);
+      // The plan's invite only: no paste, no scan, no typing.
+      expect(find.text(ProvText.paste), findsNothing);
+      expect(find.text(ProvText.scan), findsNothing);
+      expect(
+        t.widget<TextField>(find.byKey(const Key('provision-invite'))).enabled,
+        isFalse,
+      );
       await t.tap(find.byKey(const Key('provision-remove-event')));
       await t.pumpAndSettle();
       await t.tap(find.text(ProvText.removeAfter).last);

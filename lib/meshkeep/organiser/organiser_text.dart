@@ -7,6 +7,7 @@ abstract final class OrgText {
   static const String newEvent = 'New event';
   static const String addInvite = 'Add an existing invite';
   static const String noEvents = 'No events yet.';
+  static const String loadFailed = 'Could not read the events.';
   static const String pickEvent = 'Pick an event.';
   static const String pasteTitle = 'Existing invite';
   static const String replaced = 'Replaced under a new secret. Read-only.';

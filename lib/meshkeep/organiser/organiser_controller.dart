@@ -183,7 +183,8 @@ class OrganiserController extends ChangeNotifier {
   /// A provisioning visit changed the plan: it added the event's channel to
   /// the depot at [index] ([depotId] set), or removed it, changed the invite
   /// or only read the depot (null). Reads the plan afresh, and runs one report
-  /// at a time. A visit that names a depot ([visit] `depotId`) is stored on the
+  /// at a time; a report for an invite with another channel secret is
+  /// dropped. A visit that names a depot ([visit] `depotId`) is stored on the
   /// entry at [index] when that is the depot's ID.
   Future<void> provisioned(
     String planId,
@@ -194,7 +195,10 @@ class OrganiserController extends ChangeNotifier {
   ) {
     final run = (_queue ??= Future<void>.value()).then((_) async {
       final plan = await store.get(planId);
-      if (plan == null) return;
+      // A visit for another event's invite says nothing about this plan.
+      if (plan == null || !listEquals(invite.secret, plan.parsed.secret)) {
+        return;
+      }
       var next = plan;
       if (!plan.replaced) {
         if (depotId == null) {

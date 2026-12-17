@@ -56,6 +56,39 @@ EventPlan makePlan({List<Uint8List>? depots}) =>
 EventPlan withPlanned(EventPlan p, String label, {int pathSeed = 0x10}) =>
     addPlannedDepot(p, label, [path(pathSeed)], from, notes: 'n-$label');
 
+/// Plans in memory whose writes wait for [release] while [hold] is set, and
+/// whose reads or writes fail when told to.
+class _GatedStore extends MemEventStore {
+  bool hold = false;
+  bool failPut = false;
+  bool failList = false;
+  final List<Completer<void>> waiting = [];
+
+  void release() {
+    for (final w in waiting) {
+      w.complete();
+    }
+    waiting.clear();
+  }
+
+  @override
+  Future<List<EventPlan>> list() async {
+    if (failList) throw const FileSystemException('locked');
+    return super.list();
+  }
+
+  @override
+  Future<void> put(EventPlan plan) async {
+    if (failPut) throw const FileSystemException('disk full');
+    if (hold) {
+      final w = Completer<void>();
+      waiting.add(w);
+      await w.future;
+    }
+    return super.put(plan);
+  }
+}
+
 void main() {
   setUpAll(() async => MeshkeepCore.init());
 
@@ -401,6 +434,7 @@ void main() {
 
   group('screens', () {
     late OrganiserController controller;
+    late _GatedStore store;
     late List<String> calls;
     late ProvisionReport? lastReport;
 
@@ -418,8 +452,9 @@ void main() {
     setUp(() {
       calls = [];
       lastReport = null;
+      store = _GatedStore();
       controller = OrganiserController(
-        store: MemEventStore(),
+        store: store,
         clock: FixedClock(from),
         rng: MkRng.seeded(seed: seedPlan),
       );
@@ -662,6 +697,90 @@ void main() {
       expect(d.idHex, '07070707');
       expect(d.state, DepotState.provisioned);
       expect(controller.plans, hasLength(1));
+    });
+
+    testWidgets('new secret on then off keeps the depots', (t) async {
+      final id = await controller.adopt(makeInvite());
+      await pump(t);
+      await t.tap(find.textContaining('Reading Half'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-reissue')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(InviteText.newSecret));
+      await t.pumpAndSettle();
+      await t.tap(find.text(InviteText.newSecret));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('invite-submit')));
+      await t.pumpAndSettle();
+      final p = controller.byId(id)!;
+      expect(p.parsed.version, 2);
+      expect(p.parsed.depots.map(depotHex), ['01010101', '02020202']);
+      expect(p.retired, isEmpty);
+      expect(controller.plans, hasLength(1));
+    });
+
+    testWidgets('a double tap on Create makes one event', (t) async {
+      await pump(t, e: env(pick: until + 86400));
+      await t.tap(find.byKey(const Key('org-new')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, 'Reading Half');
+      store.hold = true;
+      await t.tap(find.text(InviteText.create));
+      await t.pump();
+      await t.tap(find.text(InviteText.create), warnIfMissed: false);
+      await t.pump();
+      store.hold = false;
+      store.release();
+      await t.pumpAndSettle();
+      expect(controller.plans, hasLength(1));
+      // One pop: the Organiser is still open, on the new event.
+      expect(find.byType(OrganiserScreen, skipOffstage: false), findsOneWidget);
+      expect(find.byType(EventDetailView), findsOneWidget);
+    });
+
+    testWidgets('a store error on Create shows on the form', (t) async {
+      await pump(t, e: env(pick: until + 86400));
+      await t.tap(find.byKey(const Key('org-new')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, 'Reading Half');
+      store.failPut = true;
+      await t.tap(find.text(InviteText.create));
+      await t.pumpAndSettle();
+      expect(find.text(InviteText.saveFailed), findsOneWidget);
+      expect(controller.plans, isEmpty);
+      // The button works again.
+      store.failPut = false;
+      await t.tap(find.text(InviteText.create));
+      await t.pumpAndSettle();
+      expect(controller.plans, hasLength(1));
+    });
+
+    testWidgets('a double tap on Continue adds one event', (t) async {
+      await pump(t);
+      await t.tap(find.byKey(const Key('org-add-invite')));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const Key('org-paste-field')),
+        buildInvite(invite: makeInvite()),
+      );
+      await t.pump();
+      store.hold = true;
+      await t.tap(find.byKey(const Key('org-paste-add')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('org-paste-add')), warnIfMissed: false);
+      await t.pump();
+      store.hold = false;
+      store.release();
+      await t.pumpAndSettle();
+      expect(controller.plans, hasLength(1));
+      expect(find.byType(OrganiserScreen, skipOffstage: false), findsOneWidget);
+    });
+
+    testWidgets('a list that cannot be read says so', (t) async {
+      store.failList = true;
+      await pump(t);
+      expect(find.text(OrgText.loadFailed), findsOneWidget);
+      expect(find.text(OrgText.noEvents), findsNothing);
     });
 
     testWidgets('the create form has no depot ID field', (t) async {
