@@ -48,11 +48,18 @@ class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
             // ignored, at first bind and after a loss alike.
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
                 if (callback !== this || !isDepot(lp)) return
+                // The depot has no internet: a network Android confirmed
+                // has some is not it.
+                val caps = cm.getNetworkCapabilities(network)
+                if (caps == null ||
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                ) return
                 val bound = cm.bindProcessToNetwork(network)
                 // After a loss the depot may come back: bind again, but the
                 // call was answered already.
                 val r = pending ?: return
                 pending = null
+                mainHandler.removeCallbacks(timeout)
                 if (bound) {
                     r.success(null)
                 } else {
@@ -63,10 +70,7 @@ class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
 
             override fun onUnavailable() {
                 if (callback !== this) return
-                val r = pending ?: return
-                pending = null
-                release()
-                r.error("unavailable", "no depot WiFi network", null)
+                expire()
             }
 
             override fun onLost(network: Network) {
@@ -75,10 +79,23 @@ class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
         }
         pending = result
         callback = cb
-        cm.requestNetwork(request, cb, mainHandler, WAIT_MS)
+        // Android cancels its own timeout once any WiFi matches, even one
+        // that is not the depot, so the wait is timed here.
+        mainHandler.postDelayed(timeout, WAIT_MS.toLong())
+        cm.requestNetwork(request, cb, mainHandler)
+    }
+
+    private val timeout = Runnable { expire() }
+
+    private fun expire() {
+        val r = pending ?: return
+        pending = null
+        release()
+        r.error("unavailable", "no depot WiFi network", null)
     }
 
     fun release() {
+        mainHandler.removeCallbacks(timeout)
         cm.bindProcessToNetwork(null)
         callback?.let {
             try {

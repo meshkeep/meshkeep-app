@@ -459,9 +459,13 @@ class WatchRunner extends FakeRunner {
   int disposes = 0;
   bool disposedWhileLocked = false;
   bool get running => starts > disposes;
+  bool failStart = false;
 
   @override
-  Future<void> start() async => starts++;
+  Future<void> start() async {
+    if (failStart) throw StateError('store');
+    starts++;
+  }
 
   @override
   Future<void> dispose() async {
@@ -487,7 +491,7 @@ class SessionRig {
             required senderPrefix,
             required slotName,
           }) {
-            final r = WatchRunner(vault);
+            final r = WatchRunner(vault)..failStart = failFirstStart && runners.isEmpty;
             runners.add(r);
             return r;
           },
@@ -500,6 +504,9 @@ class SessionRig {
   late final FakeLink link;
   late final MeshkeepSession session;
   final List<WatchRunner> runners = [];
+
+  /// The first runner made fails to start.
+  bool failFirstStart = false;
 }
 
 /// Holds openRecords until a gate future completes, to land a lock mid-start.
@@ -544,6 +551,27 @@ void sessionTests() {
       await Future<void>.delayed(Duration.zero);
       expect(r.runners.length, 2);
       expect(r.runners.last.running, isTrue);
+      expect(r.session.running, isTrue);
+    });
+
+    test('unlock retries a start that failed; a connector update does not',
+        () async {
+      final s = MemVaultStorage();
+      final v = makeVault(s);
+      await v.setUp(pass);
+      final r = SessionRig(v, s)..failFirstStart = true;
+      r.link.connect();
+      await r.session.init();
+      await r.session.join(cases.inviteText);
+      expect(r.session.running, isFalse);
+      expect(r.runners, hasLength(1));
+      (r.session.host as FakeHost).notifier.notifyListeners();
+      await Future<void>.delayed(Duration.zero);
+      expect(r.runners, hasLength(1));
+      await r.vault.lock();
+      await r.vault.unlock(pass);
+      await Future<void>.delayed(Duration.zero);
+      expect(r.runners, hasLength(2));
       expect(r.session.running, isTrue);
     });
 
