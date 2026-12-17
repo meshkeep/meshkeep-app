@@ -105,8 +105,9 @@ async function consoleChecks(page, origin, base, log) {
   await check('set passphrase', async () => {
     await page.getByRole('textbox', { name: 'Passphrase', exact: true }).click({ timeout: 20000 });
     await page.keyboard.type(pass);
-    await page.getByRole('textbox', { name: 'Repeat passphrase' }).click({ timeout: 20000 });
+    await page.keyboard.press('Tab');
     await page.keyboard.type(pass);
+    log.push('inputs: ' + (await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.type + ':' + i.value.length).join(' '))));
     await page.getByRole('button', { name: 'Set passphrase' }).click({ timeout: 20000 });
     return true;
   });
@@ -129,6 +130,7 @@ async function consoleChecks(page, origin, base, log) {
       ]);
       return r ? r.scope : 'none';
     });
+    log.push('service worker scope: ' + scope);
     return scope === `${origin}${base}`;
   });
   await check('reopens offline', async () => {

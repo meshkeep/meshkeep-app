@@ -176,7 +176,6 @@ jobs:
         timeout-minutes: 15
         run: |
           flutter build web --release --no-pub --no-web-resources-cdn --base-href /console/ --dart-define=MESHKEEP_CONSOLE=true
-          scripts/meshkeep/console-sw-manifest.sh build/web
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/meshkeep/web-smoke.cjs build/web /console/ console
       - run: flutter build web --release --no-pub --no-web-resources-cdn
       - name: The core is in the app build

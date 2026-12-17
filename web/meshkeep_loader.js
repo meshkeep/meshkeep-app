@@ -4,10 +4,3 @@
 window.addEventListener('flutter-first-frame', function () {
   setTimeout(function () { document.getElementById('loader').remove(); }, 2000);
 }, { once: true });
-
-// The console build (served under /console/) keeps itself in a cache for offline use.
-if ('serviceWorker' in navigator && location.pathname.indexOf('/console/') === 0) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('console_sw.js').catch(function () {});
-  });
-}
