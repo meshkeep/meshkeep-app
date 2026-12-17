@@ -97,15 +97,27 @@ async function main() {
       seen.add(u);
       if (new URL(u).origin !== origin) problems.push(`request to another origin: ${u}`);
     });
+    const log = [];
     page.on('console', (m) => {
+      log.push(`console ${m.type()}: ${m.text()}`);
       if (m.type() === 'error' && /Content[- ]Security[- ]Policy|Refused to/i.test(m.text())) {
         problems.push(`CSP console error: ${m.text()}`);
       }
     });
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+    page.on('requestfailed', (r) => log.push(`request failed: ${r.url()} ${r.failure() && r.failure().errorText}`));
+    page.on('response', (r) => {
+      if (r.status() >= 400) log.push(`status ${r.status()}: ${r.url()}`);
+    });
 
     await page.goto(`${origin}${base}`);
-    await page.waitForFunction(() => window.__mkSmoke !== undefined, null, { timeout: 90000 });
+    try {
+      await page.waitForFunction(() => window.__mkSmoke !== undefined, null, { timeout: 90000 });
+    } catch (e) {
+      console.error(log.join('\n'));
+      console.error((await page.evaluate(() => window.__csp)).join('\n'));
+      throw e;
+    }
     result = JSON.parse(await page.evaluate(() => window.__mkSmoke));
     for (const v of await page.evaluate(() => window.__csp)) problems.push(`CSP violation: ${v}`);
     console.log(`requests: ${seen.size}, all to ${origin}`);

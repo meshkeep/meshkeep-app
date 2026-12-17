@@ -6,7 +6,6 @@
 // without 'unsafe-eval' blocks. Here the module is started directly, so only
 // 'wasm-unsafe-eval' is needed.
 
-import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
@@ -27,6 +26,8 @@ Future<void> initMeshkeepCore() async {
   final done = (start as JSFunction).callAsFunction(null, args);
   await (done as JSPromise).toDart;
   await MeshkeepCore.init(
+    // The analyzer picks the native ExternalLibrary here.
+    // ignore: argument_type_not_assignable
     externalLibrary: const ExternalLibrary(
       debugInfo: 'moduleRoot=pkg/meshkeep_bridge',
       wasmBindgenName: _global,
