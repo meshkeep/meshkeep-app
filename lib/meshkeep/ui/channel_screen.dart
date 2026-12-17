@@ -250,9 +250,10 @@ class _ItemView extends StatelessWidget {
     final held = state?.kind == OutboxStateKind.held && state?.expired != true;
     final discardable =
         own &&
-        (state?.kind == OutboxStateKind.queued ||
-            state?.kind == OutboxStateKind.waiting ||
-            state?.kind == OutboxStateKind.held);
+        state != null &&
+        state.kind != OutboxStateKind.stored &&
+        state.kind != OutboxStateKind.retired &&
+        state.kind != OutboxStateKind.discarded;
     final conflict = item.kind == ViewItemKind.conflict;
     final scheme = theme.colorScheme;
     final mine = MeshBubbleTheme.of(context);

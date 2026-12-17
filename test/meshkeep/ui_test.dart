@@ -425,6 +425,23 @@ void main() {
       expect(r.runner.discarded, [r.runner.id(0)]);
     });
 
+    testWidgets('Discard is offered in every unstored state', (tester) async {
+      for (final k in [
+        OutboxStateKind.queued,
+        OutboxStateKind.sent,
+        OutboxStateKind.checking,
+        OutboxStateKind.waiting,
+        OutboxStateKind.held,
+      ]) {
+        final r = await joined();
+        await tester.pumpWidget(screen(r));
+        r.session.send('x');
+        r.runner.setState(0, k);
+        await tester.pump();
+        expect(find.text(MkText.discard), findsOneWidget, reason: '$k');
+      }
+    });
+
     testWidgets('a Stored message has no Discard', (tester) async {
       final r = await joined();
       await tester.pumpWidget(screen(r));
