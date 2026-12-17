@@ -8,6 +8,7 @@ import '../bridge/api/rng.dart';
 import '../engine/clock.dart';
 import 'event_store.dart';
 import 'plan.dart';
+import 'plan_file.dart' show PlanFileException, PlanFileText;
 import 'plan_ops.dart';
 
 class OrganiserController extends ChangeNotifier {
@@ -73,6 +74,46 @@ class OrganiserController extends ChangeNotifier {
     }
     return create(invite);
   }
+
+  /// Takes in the plan of an opened plan file. A plan with the same channel
+  /// secret is replaced only after [confirmReplace] says yes, and not at all
+  /// when the file's invite version is lower (throws [PlanFileException]).
+  /// A secret held only by a Replaced plan is added after [confirmAddReplaced]. Otherwise the plan is added. Returns the ID of the plan to show, or null
+  /// when the replacement was declined.
+  Future<String?> importPlan(
+    EventPlan file,
+    Future<bool> Function(EventPlan existing) confirmReplace,
+    Future<bool> Function() confirmAddReplaced,
+  ) async {
+    final invite = file.parsed;
+    for (final p in _plans) {
+      if (p.replaced || !listEquals(p.parsed.secret, invite.secret)) continue;
+      if (invite.version < p.parsed.version) {
+        throw const PlanFileException(PlanFileText.older);
+      }
+      if (!await confirmReplace(p)) return null;
+      await _put(_fromFile(file, p.planId, p.createdAt));
+      return p.planId;
+    }
+    if (_plans.any((p) => listEquals(p.parsed.secret, invite.secret)) &&
+        !await confirmAddReplaced()) {
+      return null;
+    }
+    final id = newPlanId(rng);
+    await _put(_fromFile(file, id, _now));
+    return id;
+  }
+
+  EventPlan _fromFile(EventPlan file, String planId, int createdAt) =>
+      EventPlan(
+        planId: planId,
+        invite: file.invite,
+        depots: file.depots,
+        retired: file.retired,
+        createdAt: createdAt,
+        updatedAt: _now,
+        extra: file.extra,
+      );
 
   /// The reissue form issued [invite]. A new secret makes a new plan and
   /// marks [plan] Replaced; otherwise [plan] takes the new version. Returns

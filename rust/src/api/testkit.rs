@@ -207,3 +207,15 @@ pub fn testkit_depot_next_deadline(depot: &TestkitDepot) -> Option<u64> {
 pub fn testkit_depot_epoch(depot: &TestkitDepot) -> Option<u16> {
     depot.inner.epoch().map(|e| e.0)
 }
+
+/// `seal_plan` at a lowered iteration count (100000 at least), so tests
+/// run fast. The app never calls this.
+#[frb(sync)]
+pub fn testkit_seal_plan(
+    plaintext: Vec<u8>,
+    passphrase: String,
+    iterations: u32,
+    rng: &mut MkRng,
+) -> Result<Vec<u8>, MkError> {
+    crate::api::seal::seal_with(plaintext, passphrase, iterations, rng)
+}

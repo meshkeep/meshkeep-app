@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'rng.dart';
 
 // These functions are ignored because they are not marked as `pub`: `decode`, `keys`, `settle`
 
@@ -95,6 +96,20 @@ int? testkitDepotNextDeadline({required TestkitDepot depot}) => MeshkeepCore
 /// The depot's current store epoch, once it has one.
 int? testkitDepotEpoch({required TestkitDepot depot}) =>
     MeshkeepCore.instance.api.crateApiTestkitTestkitDepotEpoch(depot: depot);
+
+/// `seal_plan` at a lowered iteration count (100000 at least), so tests
+/// run fast. The app never calls this.
+Uint8List testkitSealPlan({
+  required List<int> plaintext,
+  required String passphrase,
+  required int iterations,
+  required MkRng rng,
+}) => MeshkeepCore.instance.api.crateApiTestkitTestkitSealPlan(
+  plaintext: plaintext,
+  passphrase: passphrase,
+  iterations: iterations,
+  rng: rng,
+);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TestkitDepot>>
 abstract class TestkitDepot implements RustOpaqueInterface {}

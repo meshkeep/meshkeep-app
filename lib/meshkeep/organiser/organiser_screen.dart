@@ -21,6 +21,9 @@ import 'health/health_view.dart';
 import 'organiser_controller.dart';
 import 'organiser_text.dart';
 import 'plan.dart';
+import 'plan_file.dart' show PlanFileText;
+import 'plan_file_io.dart';
+import 'plan_file_ui.dart';
 import 'plan_ops.dart' show pinnedInvite;
 
 const double twoPaneWidth = 900;
@@ -53,6 +56,7 @@ class OrganiserEnv {
     this.offsetAt = systemOffsetAt,
     this.pickTime = pickLocalDateTime,
     this.healthSource,
+    this.planFiles = const PlanFileIo(),
   });
 
   final EngineClock clock;
@@ -65,6 +69,7 @@ class OrganiserEnv {
   /// The member core's view of a plan's channel for the Health tab. Null, or
   /// a null result, means no radio is joined to the channel.
   final HealthSource? Function(EventPlan plan)? healthSource;
+  final PlanFileIo planFiles;
 }
 
 class OrganiserScreen extends StatefulWidget {
@@ -121,6 +126,11 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
     if (id != null && mounted) _open(id);
   }
 
+  Future<void> _importFile() async {
+    final id = await importPlanFile(context, c, widget.env.planFiles);
+    if (id != null && mounted) _open(id);
+  }
+
   void _open(String id) {
     if (MediaQuery.sizeOf(context).width >= twoPaneWidth) {
       setState(() => _selected = id);
@@ -157,6 +167,12 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
                 tooltip: OrgText.addInvite,
                 icon: const Icon(Icons.input),
                 onPressed: _paste,
+              ),
+              IconButton(
+                key: const Key('org-import-file'),
+                tooltip: PlanFileText.importFile,
+                icon: const Icon(Icons.file_open),
+                onPressed: _importFile,
               ),
             ],
           ),
@@ -404,6 +420,12 @@ class EventDetailView extends StatelessWidget {
                 key: const Key('org-reissue'),
                 onPressed: () => _reissue(context, plan),
                 child: const Text(OrgText.reissue),
+              ),
+              OutlinedButton(
+                key: const Key('org-export-file'),
+                onPressed: () =>
+                    exportPlanFile(context, plan, env.rng, env.planFiles),
+                child: const Text(PlanFileText.exportFile),
               ),
             ],
           ),

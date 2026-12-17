@@ -391,3 +391,40 @@ mod reset {
         );
     }
 }
+
+#[test]
+fn sealed_plan_vector_opens_and_round_trips() {
+    use meshkeep_bridge::api::seal::{open_plan, seal_plan};
+    // Core vector "seal-plan": 100000 iterations, NFC passphrase "cafe(acute) au lait".
+    let file = hex_to_bytes(
+        "4d4b504c01a0860100000102030405060708090a0b0c0d0e0f101112131415161718191a1b64a248e1ebd8bec58b23db4de649af271e5614389789dc069109b339681e4eb8e648c73ee3c78d48dc3cfcfbd65dd334272bd4",
+    );
+    let plain = open_plan(file.clone(), "caf\u{e9} au lait".into()).unwrap();
+    assert_eq!(plain, br#"{"format":1,"event":"Reading Half"}"#);
+    // The decomposed form opens it too.
+    assert!(open_plan(file.clone(), "cafe\u{301} au lait".into()).is_ok());
+    assert_eq!(
+        open_plan(file, "wrong passphrase".into()).unwrap_err().code,
+        "SealFailed"
+    );
+    assert_eq!(
+        open_plan(vec![0; 80], "caf\u{e9} au lait".into())
+            .unwrap_err()
+            .code,
+        "NotASealedFile"
+    );
+    let mut rng = MkRng::seeded(0x5eed0214);
+    assert_eq!(
+        seal_plan(b"x".to_vec(), "short".into(), &mut rng)
+            .unwrap_err()
+            .code,
+        "BadPassphraseLength"
+    );
+}
+
+fn hex_to_bytes(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
