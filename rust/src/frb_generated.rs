@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1678150952;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 198714334;
 
 // Section: executor
 
@@ -2727,6 +2727,57 @@ fn wire__crate__api__provision__ProvClient_configure_depot_remove_impl(
                     &mut *api_that_guard,
                     api_depot_id,
                 )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__provision__ProvClient_depot_announcements_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ProvClient_depot_announcements",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProvClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_index = <u8>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, true,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref_mut()),
+                        _ => unreachable!(),
+                    }
+                }
+                let mut api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Ok::<_, ()>(crate::api::provision::ProvClient::depot_announcements(
+                        &mut *api_that_guard,
+                        api_index,
+                    ))?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -6723,91 +6774,96 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        56 => {
+        56 => wire__crate__api__provision__ProvClient_depot_announcements_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        57 => {
             wire__crate__api__provision__ProvClient_depot_channel_impl(ptr, rust_vec_len, data_len)
         }
-        57 => wire__crate__api__provision__ProvClient_depot_info_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__provision__ProvClient_depot_reset_impl(ptr, rust_vec_len, data_len),
-        59 => {
+        58 => wire__crate__api__provision__ProvClient_depot_info_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__provision__ProvClient_depot_reset_impl(ptr, rust_vec_len, data_len),
+        60 => {
             wire__crate__api__provision__ProvClient_depot_settings_impl(ptr, rust_vec_len, data_len)
         }
-        60 => wire__crate__api__provision__ProvClient_hello_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__provision__ProvClient_new_impl(ptr, rust_vec_len, data_len),
-        62 => {
+        61 => wire__crate__api__provision__ProvClient_hello_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__provision__ProvClient_new_impl(ptr, rust_vec_len, data_len),
+        63 => {
             wire__crate__api__provision__ProvClient_set_password_impl(ptr, rust_vec_len, data_len)
         }
-        63 => wire__crate__api__provision__ProvClient_unlock_impl(ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__provision__ProvDeframer_new_impl(ptr, rust_vec_len, data_len),
-        65 => {
+        64 => wire__crate__api__provision__ProvClient_unlock_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__provision__ProvDeframer_new_impl(ptr, rust_vec_len, data_len),
+        66 => {
             wire__crate__api__provision__ProvDeframer_next_frame_impl(ptr, rust_vec_len, data_len)
         }
-        66 => wire__crate__api__provision__ProvDeframer_push_impl(ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__provision__ProvDeframer_reset_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__provision__ProvDeframer_set_mode_impl(ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__provision__ProvExchange_on_frame_impl(ptr, rust_vec_len, data_len),
-        70 => {
+        67 => wire__crate__api__provision__ProvDeframer_push_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__provision__ProvDeframer_reset_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__provision__ProvDeframer_set_mode_impl(ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__provision__ProvExchange_on_frame_impl(ptr, rust_vec_len, data_len),
+        71 => {
             wire__crate__api__provision__ProvExchange_on_timeout_impl(ptr, rust_vec_len, data_len)
         }
-        71 => wire__crate__api__provision__ProvExchange_start_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__test_depot__TestDepot_channels_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__test_depot__TestDepot_epoch_of_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__test_depot__TestDepot_new_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__test_depot__TestDepot_reboot_after_wipe_impl(
+        72 => wire__crate__api__provision__ProvExchange_start_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__test_depot__TestDepot_channels_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__test_depot__TestDepot_epoch_of_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__test_depot__TestDepot_new_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__test_depot__TestDepot_reboot_after_wipe_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        76 => wire__crate__api__test_depot__TestDepot_rx_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__test_depot__TestDepot_set_time_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__provision__build_from_handshake_impl(ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__invite__build_invite_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__keys__channel_hash_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__provision__depot_record_impl(ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__provision__depot_record_digest_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__invite__generate_region_impl(ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__provision__hello_outcome_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__store__history_entries_kept_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__invite__invite_from_bytes_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__invite__invite_is_valid_at_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__invite__invite_replaces_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__invite__invite_terms_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__invite__invite_to_bytes_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__provision__invite_with_depot_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__invite__new_channel_secret_impl(ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__seal__open_plan_impl(ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__provision__parse_channel_reply_impl(ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__provision__parse_depot_info_impl(ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__provision__parse_hello_reply_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__invite__parse_invite_impl(ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__record__parse_record_header_impl(ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__provision__prov_app_start_frame_impl(ptr, rust_vec_len, data_len),
-        100 => {
+        77 => wire__crate__api__test_depot__TestDepot_rx_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__test_depot__TestDepot_set_time_impl(ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__provision__build_from_handshake_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__invite__build_invite_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__keys__channel_hash_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__provision__depot_record_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__provision__depot_record_digest_impl(ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__invite__generate_region_impl(ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__provision__hello_outcome_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__store__history_entries_kept_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__invite__invite_from_bytes_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__invite__invite_is_valid_at_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__invite__invite_replaces_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__invite__invite_terms_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__invite__invite_to_bytes_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__provision__invite_with_depot_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__invite__new_channel_secret_impl(ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__seal__open_plan_impl(ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__provision__parse_channel_reply_impl(ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__provision__parse_depot_info_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__provision__parse_hello_reply_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__invite__parse_invite_impl(ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__record__parse_record_header_impl(ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__provision__prov_app_start_frame_impl(ptr, rust_vec_len, data_len),
+        101 => {
             wire__crate__api__provision__prov_device_query_frame_impl(ptr, rust_vec_len, data_len)
         }
-        101 => wire__crate__api__record__record_content_of_text_impl(ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__provision__reset_confirmed_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__provision__reset_outcome_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__provision__reset_reconnect_interval_ms_impl(
+        102 => wire__crate__api__record__record_content_of_text_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__provision__reset_confirmed_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__provision__reset_outcome_impl(ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__provision__reset_reconnect_interval_ms_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        105 => wire__crate__api__provision__reset_reconnect_tries_impl(ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__provision__reset_wait_ms_impl(ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__seal__seal_plan_impl(ptr, rust_vec_len, data_len),
-        108 => wire__crate__api__testkit__testkit_announcement_impl(ptr, rust_vec_len, data_len),
-        109 => wire__crate__api__testkit__testkit_depot_epoch_impl(ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__testkit__testkit_depot_new_impl(ptr, rust_vec_len, data_len),
-        111 => {
+        106 => wire__crate__api__provision__reset_reconnect_tries_impl(ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__provision__reset_wait_ms_impl(ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__seal__seal_plan_impl(ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__testkit__testkit_announcement_impl(ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__testkit__testkit_depot_epoch_impl(ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__testkit__testkit_depot_new_impl(ptr, rust_vec_len, data_len),
+        112 => {
             wire__crate__api__testkit__testkit_depot_next_deadline_impl(ptr, rust_vec_len, data_len)
         }
-        112 => wire__crate__api__testkit__testkit_depot_on_raw_impl(ptr, rust_vec_len, data_len),
-        113 => wire__crate__api__testkit__testkit_depot_tick_impl(ptr, rust_vec_len, data_len),
-        114 => wire__crate__api__testkit__testkit_echo_impl(ptr, rust_vec_len, data_len),
-        115 => wire__crate__api__testkit__testkit_payload_impl(ptr, rust_vec_len, data_len),
-        116 => wire__crate__api__testkit__testkit_seal_plan_impl(ptr, rust_vec_len, data_len),
-        117 => wire__crate__api__testkit__testkit_sync_record_impl(ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__invite__validate_region_impl(ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__testkit__testkit_depot_on_raw_impl(ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__testkit__testkit_depot_tick_impl(ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__testkit__testkit_echo_impl(ptr, rust_vec_len, data_len),
+        116 => wire__crate__api__testkit__testkit_payload_impl(ptr, rust_vec_len, data_len),
+        117 => wire__crate__api__testkit__testkit_seal_plan_impl(ptr, rust_vec_len, data_len),
+        118 => wire__crate__api__testkit__testkit_sync_record_impl(ptr, rust_vec_len, data_len),
+        119 => wire__crate__api__invite__validate_region_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
