@@ -60,6 +60,14 @@ class ProvisionException implements Exception {
       'ProvisionException($failure${status == null ? '' : ', ${statusName(status!)}'})';
 }
 
+/// The link's frames stream ended: the depot is gone.
+class LinkClosedException implements Exception {
+  const LinkClosedException();
+
+  @override
+  String toString() => 'LinkClosedException';
+}
+
 class DepotClient {
   DepotClient({
     required this.link,
@@ -80,6 +88,7 @@ class DepotClient {
   final ProvClient core;
 
   final List<Uint8List> _inbox = [];
+  bool _ended = false;
   Completer<void>? _wake;
   StreamSubscription<Uint8List>? _sub;
 
@@ -91,6 +100,10 @@ class DepotClient {
       },
       // A transport error is not an answer: the request times out.
       onError: (Object _) {},
+      onDone: () {
+        _ended = true;
+        _poke();
+      },
     );
   }
 
@@ -136,6 +149,7 @@ class DepotClient {
             if (accept(f)) return f;
             continue;
           }
+          if (_ended) throw const LinkClosedException();
           if (timedOut) break;
           await _wait();
         }
@@ -202,6 +216,7 @@ class DepotClient {
           if (s.kind != ProvStepKind.wait) return s;
           continue;
         }
+        if (_ended) throw const LinkClosedException();
         if (timedOut) return e.onTimeout();
         await _wait();
       }

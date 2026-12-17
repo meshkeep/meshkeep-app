@@ -101,13 +101,18 @@ class OrganiserScreen extends StatefulWidget {
 
 class _OrganiserScreenState extends State<OrganiserScreen> {
   String? _selected;
+  bool _loadFailed = false;
 
   OrganiserController get c => widget.controller;
 
   @override
   void initState() {
     super.initState();
-    if (!c.loaded) c.load();
+    if (!c.loaded) {
+      c.load().catchError((Object _) {
+        if (mounted) setState(() => _loadFailed = true);
+      });
+    }
   }
 
   Route<void> _detailRoute(String id) => MaterialPageRoute<void>(
@@ -165,6 +170,7 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
         final list = _EventList(
           plans: c.plans,
           loaded: c.loaded,
+          failed: _loadFailed && !c.loaded,
           selected: wide ? _selected : null,
           onTap: (id) {
             if (wide) {
@@ -235,22 +241,28 @@ class _EventList extends StatelessWidget {
   const _EventList({
     required this.plans,
     required this.loaded,
+    required this.failed,
     required this.selected,
     required this.onTap,
   });
 
   final List<EventPlan> plans;
   final bool loaded;
+  final bool failed;
   final String? selected;
   final void Function(String id) onTap;
 
   @override
   Widget build(BuildContext context) {
-    if (loaded && plans.isEmpty) {
-      return const Center(
+    if (failed || (loaded && plans.isEmpty)) {
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(OrgText.noEvents, textAlign: TextAlign.center),
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            failed ? OrgText.loadFailed : OrgText.noEvents,
+            key: failed ? const Key('org-load-failed') : null,
+            textAlign: TextAlign.center,
+          ),
         ),
       );
     }
@@ -825,6 +837,24 @@ class _PasteScreen extends StatefulWidget {
 
 class _PasteScreenState extends State<_PasteScreen> {
   final _text = TextEditingController();
+  bool _busy = false;
+  bool _failed = false;
+
+  Future<void> _add(Invite invite) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final id = await widget.controller.adopt(invite);
+      if (mounted) Navigator.of(context).pop(id);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -863,14 +893,19 @@ class _PasteScreenState extends State<_PasteScreen> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           const SizedBox(height: 16),
+          if (_failed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                InviteText.saveFailed,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
           FilledButton(
             key: const Key('org-paste-add'),
-            onPressed: preview == null
+            onPressed: preview == null || _busy
                 ? null
-                : () async {
-                    final id = await widget.controller.adopt(preview.invite);
-                    if (context.mounted) Navigator.of(context).pop(id);
-                  },
+                : () => _add(preview.invite),
             child: const Text(InviteText.continueLabel),
           ),
         ],

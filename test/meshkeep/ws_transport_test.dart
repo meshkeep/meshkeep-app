@@ -182,7 +182,7 @@ void main() {
       expect(link.busy, isFalse);
       expect(
         link.send(Uint8List.fromList([0xD0, 1, 1])),
-        throwsA(isA<StateError>()),
+        throwsA(isA<LinkClosedException>()),
       );
     });
 
@@ -352,6 +352,37 @@ void main() {
       await c.connectWifi();
       expect(c.message, ProvText.depotBusy);
       expect(b.calls, ['bind', 'release']);
+    });
+  });
+
+  group('dropped socket', () {
+    test('a socket that closes mid-request fails it at once', () async {
+      final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
+      // The first frame goes out, then the socket drops with no reply.
+      sock.onSend = () => sock.closeFromDepot(1000);
+      final b = _Binder();
+      // No timer ever fires: only the drop can end the request.
+      final c = ProvisionController(
+        links: _WifiLinks(sock, b),
+        clock: InertClock(),
+        random: Lcg(seedDraw).bytes,
+      );
+      unawaited(c.connectWifi());
+      await pumpEventQueue();
+      expect(c.busy, isFalse);
+      expect(c.message, ProvText.unreachable);
+      expect(c.messageIsError, isTrue);
+      expect(sock.sent, hasLength(1));
+      expect(b.calls, ['bind', 'release']);
+    });
+
+    test('the frames stream ends when the socket drops', () async {
+      final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
+      final link = WsProvisionLink(sock);
+      var done = false;
+      link.frames.listen((_) {}, onDone: () => done = true);
+      sock.closeFromDepot(1000);
+      expect(done, isTrue);
     });
   });
 

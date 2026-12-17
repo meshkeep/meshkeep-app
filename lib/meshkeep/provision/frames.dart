@@ -86,15 +86,15 @@ String statusName(int s) {
 
 String hex(List<int> b) => hexOf(b);
 
+final _hexDigits = RegExp(r'^[0-9a-fA-F]+$');
+
 /// Bytes from hex, ignoring spaces and colons; null if malformed.
 Uint8List? unhex(String s) {
   final t = s.replaceAll(RegExp(r'[\s:]'), '');
-  if (t.isEmpty || t.length.isOdd) return null;
+  if (t.isEmpty || t.length.isOdd || !_hexDigits.hasMatch(t)) return null;
   final out = Uint8List(t.length ~/ 2);
   for (var i = 0; i < out.length; i++) {
-    final v = int.tryParse(t.substring(2 * i, 2 * i + 2), radix: 16);
-    if (v == null) return null;
-    out[i] = v;
+    out[i] = int.parse(t.substring(2 * i, 2 * i + 2), radix: 16);
   }
   return out;
 }

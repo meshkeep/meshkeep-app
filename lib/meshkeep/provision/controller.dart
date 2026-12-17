@@ -416,7 +416,7 @@ class ProvisionController extends ChangeNotifier {
       // No WiFi to bind to: the link is no use. Let go of it.
       await _closeLink();
       stage = ProvisionStage.choose;
-      _note('Could not reach the depot.', error: true);
+      _note(ProvText.unreachable, error: true);
       notifyListeners();
     }
   }
@@ -427,6 +427,27 @@ class ProvisionController extends ChangeNotifier {
     _client = null;
     _link = null;
     _prov = null;
+  }
+
+  bool _disposed = false;
+
+  /// An op still running when the screen closed finishes quietly.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// Shows [text] as a failure, for something the screen's owner did with
+  /// the visit's result.
+  void showError(String text) {
+    _note(text, error: true);
+    notifyListeners();
   }
 
   void _note(String text, {bool error = false}) {
@@ -465,7 +486,7 @@ class ProvisionController extends ChangeNotifier {
         error: true,
       );
     } catch (_) {
-      _note('Could not reach the depot.', error: true);
+      _note(ProvText.unreachable, error: true);
       await onFail?.call();
     } finally {
       busy = false;

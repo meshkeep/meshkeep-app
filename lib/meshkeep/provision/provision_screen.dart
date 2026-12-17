@@ -1,12 +1,14 @@
 // Meshkeep: provision a depot from the app. USB on Android and desktop,
 // Bluetooth through the connected radio (meshkeep-spec, depot provisioning).
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../bridge/api/invite.dart';
 import '../invite/invite_preview.dart';
+import '../invite/invite_share.dart';
 import '../ui/scan_screen.dart';
 import 'controller.dart';
 import 'frames.dart' show hex;
@@ -36,10 +38,12 @@ class MeshkeepProvisionScreen extends StatefulWidget {
   /// Set when opened from a plan's depot entry.
   final PlanVisit? visit;
 
+  /// Owned by the screen: the visit is ended and the controller disposed
+  /// when the screen closes.
   final ProvisionController controller;
   final InviteScanner? scanner;
 
-  /// Shares text; null hides the button.
+  /// Shares the reissued invite's text; null uses the platform share sheet.
   final Future<void> Function(String text)? onShare;
 
   @override
@@ -85,7 +89,13 @@ class _ScreenState extends State<MeshkeepProvisionScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    c.abandon();
+    final controller = c;
+    unawaited(
+      controller
+          .abandon()
+          .catchError((Object _) {})
+          .whenComplete(controller.dispose),
+    );
     _password.dispose();
     _confirmPassword.dispose();
     _invite.dispose();
@@ -337,6 +347,7 @@ class _ScreenState extends State<MeshkeepProvisionScreen>
 
   List<Widget> _ready(BuildContext context) {
     final info = c.info;
+    final fromPlan = widget.visit != null;
     if (info != null && !_settingsLoaded) {
       _settingsLoaded = true;
       _espnow = info.espnow != 0;
@@ -351,17 +362,19 @@ class _ScreenState extends State<MeshkeepProvisionScreen>
         controller: _invite,
         minLines: 1,
         maxLines: 3,
-        enabled: !c.busy,
+        // A visit from a plan provisions that plan's event only.
+        enabled: !c.busy && !fromPlan,
         decoration: const InputDecoration(hintText: 'MESHKEEP:'),
         onChanged: (t) => c.setInvite(previewInvite(t)?.invite),
       ),
-      Row(
-        children: [
-          TextButton(onPressed: _paste, child: const Text(ProvText.paste)),
-          if (widget.scanner != null)
-            TextButton(onPressed: _scan, child: const Text(ProvText.scan)),
-        ],
-      ),
+      if (!fromPlan)
+        Row(
+          children: [
+            TextButton(onPressed: _paste, child: const Text(ProvText.paste)),
+            if (widget.scanner != null)
+              TextButton(onPressed: _scan, child: const Text(ProvText.scan)),
+          ],
+        ),
       if (_invite.text.isNotEmpty && c.invite == null)
         Text(
           ProvText.notInvite,
@@ -533,40 +546,21 @@ class _ScreenState extends State<MeshkeepProvisionScreen>
     ];
   }
 
+  /// The reissued invite, shown the one way invites are shown.
   List<Widget> _reissued(BuildContext context) {
     final t = c.reissuedText!;
+    final invite = previewInvite(t)?.invite;
+    if (invite == null) return const [];
+    final share = widget.onShare;
     return [
       const SizedBox(height: 16),
       Text(ProvText.reissued, style: Theme.of(context).textTheme.titleSmall),
       const SizedBox(height: 8),
-      Center(
-        child: Container(
-          color: Colors.white,
-          padding: const EdgeInsets.all(8),
-          child: QrImageView(data: t, size: 220),
-        ),
-      ),
-      const SizedBox(height: 8),
-      SelectableText(t, key: const Key('provision-reissued-text')),
-      Row(
-        children: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: t));
-              if (context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text(ProvText.copied)));
-              }
-            },
-            child: const Text(ProvText.copy),
-          ),
-          if (widget.onShare != null)
-            TextButton(
-              onPressed: () => widget.onShare!(t),
-              child: const Text(ProvText.share),
-            ),
-        ],
+      InviteShareView(
+        invite: invite,
+        text: t,
+        embedded: true,
+        share: share == null ? shareInviteText : (text, _) => share(text),
       ),
     ];
   }
