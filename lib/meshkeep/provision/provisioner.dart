@@ -3,7 +3,6 @@
 // spec's; the keys and the record come from the core through the bridge.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
