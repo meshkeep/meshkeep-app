@@ -10,6 +10,7 @@ import 'api/member.dart';
 import 'api/provision.dart';
 import 'api/record.dart';
 import 'api/rng.dart';
+import 'api/seal.dart';
 import 'api/store.dart';
 import 'api/test_depot.dart';
 import 'api/testkit.dart';
