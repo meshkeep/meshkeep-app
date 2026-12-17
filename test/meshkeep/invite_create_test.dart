@@ -157,11 +157,11 @@ void main() {
   });
 
   group('build', () {
-    test('create: version 1, fresh secret, generated region', () {
+    test('create: version 1, fresh secret, no region unless given', () {
       final inv = createInvite(draft(espnow: 6), MkRng.seeded(seed: seedCreate));
       expect(inv.version, 1);
       expect(inv.secret.length, 16);
-      expect(inv.region, startsWith('#reading-half-'));
+      expect(inv.region, isEmpty);
       expect(inv.depots.map(depotHex), ['01010101', '02020202']);
       expect(inv.espnowChannel, 6);
       final back = parseInvite(text: buildInvite(invite: inv));
@@ -349,6 +349,24 @@ void main() {
       expect(issued.single.$1.validUntil, until);
     });
 
+    Future<void> openAdvanced(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('invite-advanced')));
+      await tester.pump();
+    }
+
+    testWidgets('no depot ID entry, and region and ESP-NOW under Advanced', (
+      tester,
+    ) async {
+      await pumpForm(tester);
+      expect(find.text(InviteText.depotsLabel), findsNothing);
+      expect(field(InviteText.region), findsNothing);
+      expect(find.byKey(const ValueKey('espnow')), findsNothing);
+      await openAdvanced(tester);
+      expect(field(InviteText.region), findsOneWidget);
+      expect(find.text(InviteText.regionHelp), findsOneWidget);
+      expect(find.byKey(const ValueKey('espnow')), findsOneWidget);
+    });
+
     testWidgets('shows each error under its field, then issues', (
       tester,
     ) async {
@@ -364,37 +382,18 @@ void main() {
       picks.add(1767294000);
       await tester.tap(find.byKey(const ValueKey('until-field')));
       await tester.pump();
+      await openAdvanced(tester);
       await tester.enterText(field(InviteText.region), 'reading');
-      await tester.enterText(find.byKey(const ValueKey('depot-input')), 'zz');
-      await tester.tap(find.text(InviteText.addDepot));
-      await tester.pump();
       await tester.tap(find.text(InviteText.create));
       await tester.pump();
       expect(find.text(InviteText.endBeforeStart), findsOneWidget);
       expect(find.text(InviteText.badRegion), findsOneWidget);
-      expect(find.text(InviteText.badDepot), findsOneWidget);
       expect(issued, isEmpty);
 
       picks.add(1767340800);
       await tester.tap(find.byKey(const ValueKey('until-field')));
       await tester.pump();
       await tester.enterText(field(InviteText.region), '#reading-half-1');
-      await tester.enterText(
-        find.byKey(const ValueKey('depot-input')),
-        'A1B2C3D4',
-      );
-      await tester.tap(find.text(InviteText.addDepot));
-      await tester.pump();
-      // The same depot again.
-      await tester.enterText(
-        find.byKey(const ValueKey('depot-input')),
-        'a1b2c3d4',
-      );
-      await tester.tap(find.text(InviteText.addDepot));
-      await tester.pump();
-      expect(find.text(InviteText.dupDepot), findsOneWidget);
-      expect(find.byKey(const ValueKey('depot-a1b2c3d4')), findsOneWidget);
-
       await tester.tap(find.text(InviteText.create));
       await tester.pump();
       expect(issued.length, 1);
@@ -403,38 +402,67 @@ void main() {
       expect(inv.region, '#reading-half-1');
       expect(inv.version, 1);
       expect(inv.validUntil, 1767340800);
-      expect(inv.depots.map(depotHex), ['a1b2c3d4']);
+      expect(inv.depots, isEmpty);
       expect(parseInvite(text: issued.single.$2), inv);
     });
 
-    testWidgets('leaving the name fills a region, refresh makes another', (
+    testWidgets('a bad region opens Advanced to show its error', (
       tester,
     ) async {
-      await pumpForm(tester);
-      await tester.tap(field(InviteText.eventName));
+      final issued = await pumpForm(tester);
       await tester.enterText(field(InviteText.eventName), 'Reading Half');
-      await tester.tap(field(InviteText.region));
+      await openAdvanced(tester);
+      await tester.enterText(field(InviteText.region), 'reading');
+      await openAdvanced(tester);
+      expect(field(InviteText.region), findsNothing);
+      await tester.tap(find.text(InviteText.create));
       await tester.pump();
+      expect(find.text(InviteText.badRegion), findsOneWidget);
+      expect(issued, isEmpty);
+    });
+
+    testWidgets('no region unless asked; Suggest makes one from the name', (
+      tester,
+    ) async {
+      final issued = await pumpForm(tester);
+      await tester.enterText(field(InviteText.eventName), 'Reading Half');
+      await openAdvanced(tester);
       String region() =>
           tester.widget<TextField>(field(InviteText.region)).controller!.text;
+      expect(region(), isEmpty);
+      await tester.tap(find.byTooltip(InviteText.regenerate));
+      await tester.pump();
       final first = region();
       expect(first, startsWith('#reading-half-'));
       await tester.tap(find.byTooltip(InviteText.regenerate));
       await tester.pump();
       expect(region(), startsWith('#reading-half-'));
       expect(region(), isNot(first));
+      await tester.enterText(field(InviteText.region), '');
+      await tester.tap(find.text(InviteText.create));
+      await tester.pump();
+      expect(issued.single.$1.region, isEmpty);
     });
 
-    testWidgets('a depot can be removed, and an ESP-NOW channel picked', (
-      tester,
-    ) async {
+    testWidgets('an ESP-NOW channel can be picked', (tester) async {
       final issued = await pumpForm(tester);
       await tester.enterText(field(InviteText.eventName), 'Reading Half');
-      for (final h in ['01010101', '02020202']) {
-        await tester.enterText(find.byKey(const ValueKey('depot-input')), h);
-        await tester.tap(find.text(InviteText.addDepot));
-        await tester.pump();
-      }
+      await openAdvanced(tester);
+      await tester.tap(find.byKey(const ValueKey('espnow')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('6').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(InviteText.create));
+      await tester.pump();
+      expect(issued.single.$1.espnowChannel, 6);
+    });
+
+    testWidgets('update: a pinned depot can be removed, none added', (
+      tester,
+    ) async {
+      final old = createInvite(draft(), MkRng.seeded(seed: seedCreate));
+      final issued = await pumpForm(tester, existing: old);
+      expect(find.text(InviteText.reissueIntro), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byKey(const ValueKey('depot-01010101')),
@@ -443,26 +471,25 @@ void main() {
       );
       await tester.pump();
       expect(find.byKey(const ValueKey('depot-01010101')), findsNothing);
-
-      await tester.tap(find.byKey(const ValueKey('espnow')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('6').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(InviteText.create));
+      await tester.tap(find.text(InviteText.reissue));
       await tester.pump();
       expect(issued.single.$1.depots.map(depotHex), ['02020202']);
-      expect(issued.single.$1.espnowChannel, 6);
+      expect(issued.single.$1.version, 2);
     });
 
-    testWidgets('reissue fixes name and region and raises the version', (
+    testWidgets('update fixes name and region and raises the version', (
       tester,
     ) async {
-      final old = createInvite(draft(), MkRng.seeded(seed: seedCreate));
+      final old = createInvite(
+        draft(region: '#rh-1'),
+        MkRng.seeded(seed: seedCreate),
+      );
       final issued = await pumpForm(tester, existing: old);
       expect(
         tester.widget<TextField>(field(InviteText.eventName)).enabled,
         isFalse,
       );
+      await openAdvanced(tester);
       expect(
         tester.widget<TextField>(field(InviteText.region)).enabled,
         isFalse,
@@ -472,10 +499,10 @@ void main() {
       final next = issued.single.$1;
       expect(next.version, 2);
       expect(next.secret, old.secret);
-      expect(next.region, old.region);
+      expect(next.region, '#rh-1');
     });
 
-    testWidgets('reissue with New secret starts a new channel', (tester) async {
+    testWidgets('update with New secret starts a new channel', (tester) async {
       final old = createInvite(draft(), MkRng.seeded(seed: seedCreate));
       final issued = await pumpForm(tester, existing: old, seed: seedOther);
       await tester.tap(find.text(InviteText.newSecret));
@@ -488,9 +515,7 @@ void main() {
       expect(next.depots, isEmpty);
     });
 
-    testWidgets('New secret clears the depots and stops adding them', (
-      tester,
-    ) async {
+    testWidgets('New secret clears the depots', (tester) async {
       final old = createInvite(draft(), MkRng.seeded(seed: seedCreate));
       await pumpForm(tester, existing: old);
       expect(find.byKey(const ValueKey('depot-01010101')), findsOneWidget);
@@ -498,14 +523,6 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('depot-01010101')), findsNothing);
       expect(find.byKey(const ValueKey('depot-02020202')), findsNothing);
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, InviteText.addDepot),
-            )
-            .onPressed,
-        isNull,
-      );
     });
   });
 

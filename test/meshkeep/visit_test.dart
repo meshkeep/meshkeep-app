@@ -661,7 +661,7 @@ void main() {
         clock: FakeClock(from),
         rng: MkRng.seeded(seed: seedPlan),
       );
-      final id = await org.create(
+      final id = await org.adopt(
         makeInvite(
           depots: [
             p([1, 2, 3, 4]),

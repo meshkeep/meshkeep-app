@@ -11,10 +11,28 @@ abstract final class OrgText {
   static const String pasteTitle = 'Existing invite';
   static const String replaced = 'Replaced under a new secret. Read-only.';
   static const String replacedBy = 'Open the new event';
-  static const String reissue = 'Reissue';
+  static const String reissue = 'Update invite';
   static const String share = 'Share invite';
-  static const String addDepot = 'Add depot';
+  static const String addDepot = 'Add a depot';
   static const String editDepot = 'Edit';
+  static const String editDepotTitle = 'Edit depot';
+
+  // The Add a depot screen.
+  static const String depotKinds = 'A depot runs on one of these.';
+  static const String hostTitle = 'Linux computer with a companion radio';
+  static const String hostBody =
+      'A stock MeshCore companion on USB, run by mkhost. The radio works only as a depot.';
+  static const String hostGuide = 'Depot guide';
+  static const String hostPaste = 'Paste mkhost invite';
+  static const String firmwareTitle = 'Repeater with Meshkeep firmware';
+  static const String firmwareBody =
+      'Keeps repeating while it stores messages. Plan it below, then provision it.';
+  static const String firmwareNotYet = 'Firmware not released yet.';
+  static const String firmwareReleases = 'Firmware releases';
+  static const String planTitle = 'Plan a repeater depot';
+  static const String plannedNote = 'Planned until you provision it.';
+  static const String addAction = 'Add depot';
+  static const String labelHint = 'Church tower';
   static const String provision = 'Provision';
   static const String retire = 'Retire';
   static const String remove = 'Remove';
@@ -37,7 +55,7 @@ abstract final class OrgText {
   static const String badPath = 'Each path is hex: length byte, then the path.';
   static const String tooManyPaths = 'At most 8 area paths.';
   static const String retireBody =
-      'Reissues the invite without this depot. It keeps the channel until a visit removes it.';
+      'Updates the invite without this depot. It keeps the channel until a visit removes it.';
   static const String removeBody = 'Removes this planned depot.';
   static const String deleteBodyDepots =
       'Its depots still hold the old channel and need a visit to clear it. Deleting loses their IDs.';

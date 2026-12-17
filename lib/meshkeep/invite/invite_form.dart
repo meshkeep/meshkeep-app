@@ -78,13 +78,11 @@ class _InviteFormState extends State<InviteForm> {
   int? _fromS;
   int? _untilS;
   late final TextEditingController _region;
-  final _depotInput = TextEditingController();
-  final _nameFocus = FocusNode();
   late List<Uint8List> _depots;
   late int _channel;
   bool _newSecret = false;
   bool _submitted = false;
-  String? _depotError;
+  bool _advanced = false;
   String? _failure;
 
   Invite? get _old => widget.existing;
@@ -107,28 +105,24 @@ class _InviteFormState extends State<InviteForm> {
       _name = TextEditingController();
       _fromS = start;
       _untilS = start == null ? null : start + 86400;
+      // No region by default: repeaters without it would drop the event.
       _region = TextEditingController();
+      // Depot IDs come only from provisioning, never from typing.
       _depots = [];
       _channel = 1;
     }
-    _nameFocus.addListener(() {
-      if (!_nameFocus.hasFocus) _fillRegion(onlyIfEmpty: true);
-    });
   }
 
   @override
   void dispose() {
     _name.dispose();
     _region.dispose();
-    _depotInput.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
-  void _fillRegion({required bool onlyIfEmpty}) {
-    if (_old != null) return;
+  void _suggestRegion() {
     final name = _name.text.trim();
-    if (name.isEmpty || (onlyIfEmpty && _region.text.isNotEmpty)) return;
+    if (_old != null || name.isEmpty) return;
     setState(() => _region.text = suggestRegion(name, widget.rng));
   }
 
@@ -166,24 +160,6 @@ class _InviteFormState extends State<InviteForm> {
     return null;
   }
 
-  void _addDepot() {
-    if (_newSecret) return;
-    final id = parseDepotHex(_depotInput.text);
-    if (id == null) {
-      setState(() => _depotError = InviteText.badDepot);
-    } else if (_depots.any((d) => depotHex(d) == depotHex(id))) {
-      setState(() => _depotError = InviteText.dupDepot);
-    } else if (_depots.length >= maxInviteDepots) {
-      setState(() => _depotError = InviteText.tooManyDepots);
-    } else {
-      setState(() {
-        _depots = [..._depots, id];
-        _depotInput.clear();
-        _depotError = null;
-      });
-    }
-  }
-
   void _submit() {
     setState(() {
       _submitted = true;
@@ -192,6 +168,14 @@ class _InviteFormState extends State<InviteForm> {
     final now = widget.clock.unixS;
     final d = _draft();
     final old = _old;
+    // A problem in a hidden field opens Advanced so it shows.
+    final problems = checkDraft(_draftForCheck(), nowUnix: now);
+    if (problems.any(
+      (p) =>
+          p.field == InviteField.region || p.field == InviteField.espnowChannel,
+    )) {
+      setState(() => _advanced = true);
+    }
     try {
       final Invite invite;
       if (old == null) {
@@ -204,7 +188,7 @@ class _InviteFormState extends State<InviteForm> {
       widget.onIssued(invite, buildInvite(invite: invite));
     } on InviteInvalid catch (e) {
       // Field problems show under their fields; a core refusal shows here.
-      if (checkDraft(_draftForCheck(), nowUnix: now).isEmpty) {
+      if (problems.isEmpty) {
         setState(() => _failure = e.toString());
       }
     }
@@ -214,172 +198,189 @@ class _InviteFormState extends State<InviteForm> {
   Widget build(BuildContext context) {
     final reissuing = _old != null;
     final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        TextField(
-          controller: _name,
-          focusNode: _nameFocus,
-          enabled: !reissuing,
-          decoration: InputDecoration(
-            labelText: InviteText.eventName,
-            errorText: _error(InviteField.eventName),
-            border: const OutlineInputBorder(),
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
-            Expanded(
-              child: _timeField(
-                const ValueKey('from-field'),
-                InviteText.validFrom,
-                _fromS,
-                (v) => _fromS = v,
+            if (reissuing) ...[
+              Text(InviteText.reissueIntro, style: muted),
+              const SizedBox(height: 16),
+            ],
+            TextField(
+              controller: _name,
+              enabled: !reissuing,
+              decoration: InputDecoration(
+                labelText: InviteText.eventName,
+                errorText: _error(InviteField.eventName),
               ),
+              onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _timeField(
-                const ValueKey('until-field'),
-                InviteText.validUntil,
-                _untilS,
-                (v) => _untilS = v,
-                error: _error(InviteField.window),
-              ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _timeField(
+                    const ValueKey('from-field'),
+                    InviteText.validFrom,
+                    _fromS,
+                    (v) => _fromS = v,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _timeField(
+                    const ValueKey('until-field'),
+                    InviteText.validUntil,
+                    _untilS,
+                    (v) => _untilS = v,
+                    error: _error(InviteField.window),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        if (_fromS != null && _untilS != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            InviteText.utc(
-              '${formatUtc(_fromS!)} to ${formatUtc(_untilS!)}',
-            ),
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-        const SizedBox(height: 16),
-        Text(InviteText.depotsLabel, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final d in _depots)
-              InputChip(
-                key: ValueKey('depot-${depotHex(d)}'),
-                label: Text(depotHex(d)),
-                deleteIcon: const Icon(Icons.close, size: 18),
-                deleteButtonTooltipMessage: InviteText.removeDepot,
-                onDeleted: () => setState(
-                  () => _depots = [
-                    for (final x in _depots)
-                      if (depotHex(x) != depotHex(d)) x,
-                  ],
+            if (_fromS != null && _untilS != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: Text(
+                  InviteText.utc(
+                    '${formatUtc(_fromS!)} to ${formatUtc(_untilS!)}',
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey('depot-input'),
-                controller: _depotInput,
-                enabled: !_newSecret,
+            // Reissue only: the pinned depots, which can be removed. New IDs
+            // come from provisioning.
+            if (reissuing && _depots.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Text(InviteText.depotsLabel, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final d in _depots)
+                    InputChip(
+                      key: ValueKey('depot-${depotHex(d)}'),
+                      label: Text(depotHex(d)),
+                      deleteIcon: const Icon(Icons.close, size: 18),
+                      deleteButtonTooltipMessage: InviteText.removeDepot,
+                      onDeleted: () => setState(
+                        () => _depots = [
+                          for (final x in _depots)
+                            if (depotHex(x) != depotHex(d)) x,
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              if (_error(InviteField.depots) != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _error(InviteField.depots)!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+            ],
+            if (reissuing) ...[
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(InviteText.newSecret),
+                subtitle: const Text(InviteText.newSecretDesc),
+                value: _newSecret,
+                onChanged: (v) => setState(() {
+                  _newSecret = v;
+                  // A new channel has no depots until they are provisioned.
+                  if (v) _depots = [];
+                }),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('invite-advanced'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                onPressed: () => setState(() => _advanced = !_advanced),
+                icon: Icon(_advanced ? Icons.expand_less : Icons.expand_more),
+                label: const Text(InviteText.advanced),
+              ),
+            ),
+            if (_advanced) ...[
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('invite-region'),
+                controller: _region,
+                enabled: !reissuing,
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
-                  labelText: InviteText.depotId,
-                  hintText: InviteText.depotHint,
-                  errorText: _depotError ?? _error(InviteField.depots),
-                  border: const OutlineInputBorder(),
+                  labelText: InviteText.region,
+                  helperText: InviteText.regionHelp,
+                  helperMaxLines: 2,
+                  errorText: _error(InviteField.region),
+                  errorMaxLines: 2,
+                  suffixIcon: reissuing
+                      ? null
+                      : IconButton(
+                          tooltip: InviteText.regenerate,
+                          icon: const Icon(Icons.auto_awesome_outlined),
+                          onPressed: _name.text.trim().isEmpty
+                              ? null
+                              : _suggestRegion,
+                        ),
                 ),
-                onSubmitted: (_) => _addDepot(),
               ),
-            ),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: OutlinedButton(
-                onPressed: _newSecret ? null : _addDepot,
-                child: const Text(InviteText.addDepot),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                key: const ValueKey('espnow'),
+                isExpanded: true,
+                initialValue: _channel,
+                decoration: InputDecoration(
+                  labelText: InviteText.espnow,
+                  helperText: InviteText.espnowHelp,
+                  errorText: _error(InviteField.espnowChannel),
+                ),
+                items: [
+                  for (var c = espnowChannelMin; c <= espnowChannelMax; c++)
+                    DropdownMenuItem(
+                      value: c,
+                      child: Text(c == 1 ? InviteText.espnowDefault : '$c'),
+                    ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _channel = v);
+                },
               ),
+            ],
+            if (_failure != null) ...[
+              const SizedBox(height: 12),
+              Text(_failure!, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            const SizedBox(height: 24),
+            FilledButton(
+              key: const ValueKey('invite-submit'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
+              ),
+              onPressed: _submit,
+              child: Text(reissuing ? InviteText.reissue : InviteText.create),
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _region,
-          enabled: !reissuing,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: InviteText.region,
-            errorText: _error(InviteField.region),
-            border: const OutlineInputBorder(),
-            suffixIcon: reissuing
-                ? null
-                : IconButton(
-                    tooltip: InviteText.regenerate,
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () => _fillRegion(onlyIfEmpty: false),
-                  ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<int>(
-          key: const ValueKey('espnow'),
-          isExpanded: true,
-          initialValue: _channel,
-          decoration: InputDecoration(
-            labelText: InviteText.espnow,
-            errorText: _error(InviteField.espnowChannel),
-            border: const OutlineInputBorder(),
-          ),
-          items: [
-            for (var c = espnowChannelMin; c <= espnowChannelMax; c++)
-              DropdownMenuItem(
-                value: c,
-                child: Text(c == 1 ? InviteText.espnowDefault : '$c'),
-              ),
-          ],
-          onChanged: (v) {
-            if (v != null) setState(() => _channel = v);
-          },
-        ),
-        if (reissuing) ...[
-          const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(InviteText.newSecret),
-            subtitle: const Text(InviteText.newSecretDesc),
-            value: _newSecret,
-            onChanged: (v) => setState(() {
-              _newSecret = v;
-              // A new channel has no depots until they are provisioned.
-              if (v) {
-                _depots = [];
-                _depotError = null;
-              }
-            }),
-          ),
-        ],
-        if (_failure != null) ...[
-          const SizedBox(height: 8),
-          Text(_failure!, style: TextStyle(color: theme.colorScheme.error)),
-        ],
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(reissuing ? InviteText.reissue : InviteText.create),
-        ),
-      ],
+      ),
     );
   }
 
@@ -395,6 +396,7 @@ class _InviteFormState extends State<InviteForm> {
         : formatUtc(value + widget.offsetAt(value).inSeconds);
     return InkWell(
       key: key,
+      borderRadius: BorderRadius.circular(16),
       onTap: () async {
         final current = value ?? widget.clock.unixS ?? 1767225600;
         final picked = await widget.pickTime(context, current);
@@ -403,10 +405,16 @@ class _InviteFormState extends State<InviteForm> {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          errorText: error ?? (_submitted && value == null ? InviteText.badDate : null),
-          border: const OutlineInputBorder(),
+          errorText:
+              error ?? (_submitted && value == null ? InviteText.badDate : null),
+          errorMaxLines: 2,
         ),
-        child: Text(shown.isEmpty ? ' ' : shown),
+        child: Text(
+          shown.isEmpty ? ' ' : shown,
+          style: const TextStyle(
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
       ),
     );
   }

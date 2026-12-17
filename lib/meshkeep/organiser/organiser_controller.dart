@@ -61,16 +61,32 @@ class OrganiserController extends ChangeNotifier {
     await load();
   }
 
-  /// A plan for a new invite from the create form. Returns its ID.
-  Future<String> create(Invite invite) async {
+  /// A plan for a new invite from the create form. Returns its ID. The plan
+  /// pins no depots: a depot is Provisioned only after a provisioning visit
+  /// confirms it, so any ID in [invite] is dropped.
+  Future<String> create(Invite invite) => _add(
+    Invite(
+      version: invite.version,
+      secret: invite.secret,
+      validFrom: invite.validFrom,
+      validUntil: invite.validUntil,
+      depots: const [],
+      region: invite.region,
+      eventName: invite.eventName,
+      espnowChannel: invite.espnowChannel,
+    ),
+  );
+
+  Future<String> _add(Invite invite) async {
     final p = planFromInvite(invite, newPlanId(rng), _now);
     await _put(p);
     return p.planId;
   }
 
-  /// A plan for an invite pasted in, for an event made elsewhere.
-  /// An event that already has a live plan opens it, taking the invite in
-  /// when its version is higher.
+  /// A plan for an invite pasted in, for an event made elsewhere. Its pinned
+  /// depots were provisioned there (by mkhost or another console), so they
+  /// are Provisioned. An event that already has a live plan opens it, taking
+  /// the invite in when its version is higher.
   Future<String> adopt(Invite invite) async {
     for (final p in _plans) {
       if (p.replaced || !listEquals(p.parsed.secret, invite.secret)) continue;
@@ -79,7 +95,7 @@ class OrganiserController extends ChangeNotifier {
       }
       return p.planId;
     }
-    return create(invite);
+    return _add(invite);
   }
 
   /// Takes in the plan of an opened plan file. A plan with the same channel

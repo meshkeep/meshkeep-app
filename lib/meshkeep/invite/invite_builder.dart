@@ -183,7 +183,8 @@ Invite _checked(Invite i) {
 }
 
 /// A new event's invite: version 1 and a fresh secret from [rng]. An empty
-/// region in [d] is generated from the name.
+/// region stays empty: floods go unscoped, since repeaters without the region
+/// would drop them ([suggestRegion] makes one on request).
 Invite createInvite(InviteDraft d, MkRng rng, {int? nowUnix}) {
   final problems = checkDraft(d, nowUnix: nowUnix);
   if (problems.isNotEmpty) throw InviteInvalid(problems);
@@ -194,7 +195,7 @@ Invite createInvite(InviteDraft d, MkRng rng, {int? nowUnix}) {
       version: 1,
       secret: newChannelSecret(rng: rng),
       eventName: name,
-      region: d.region.isEmpty ? suggestRegion(name, rng) : d.region,
+      region: d.region,
     ),
   );
 }
