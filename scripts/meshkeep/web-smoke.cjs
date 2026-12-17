@@ -104,13 +104,16 @@ async function consoleChecks(page, origin, base, log) {
   const pass = 'console smoke passphrase';
   await check('set passphrase', async () => {
     // Typing into the semantics inputs can drop or repeat a key while the page rebuilds: retype until both hold the passphrase.
+    const typeInto = async (nth) => {
+      // Empty the field with Backspace (select-all does not reach Flutter's text state), then type.
+      await page.locator('input').nth(nth).focus();
+      await page.keyboard.press('End');
+      for (let k = 0; k < 140; k++) await page.keyboard.press('Backspace');
+      await page.keyboard.type(pass, { delay: 40 });
+    };
     for (let i = 0; ; i++) {
-      await page.getByRole('textbox', { name: 'Passphrase', exact: true }).click({ timeout: 20000 });
-      await page.keyboard.press('Control+A');
-      await page.keyboard.type(pass, { delay: 40 });
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Control+A');
-      await page.keyboard.type(pass, { delay: 40 });
+      await typeInto(0);
+      await typeInto(1);
       const lens = await page.evaluate(() => [...document.querySelectorAll('input')].map((e) => e.value.length));
       log.push('inputs: ' + lens.join(' '));
       if (lens.length === 2 && lens.every((n) => n === pass.length)) break;
