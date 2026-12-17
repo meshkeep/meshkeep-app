@@ -1,7 +1,6 @@
 // Meshkeep: the channel screens and session (meshkeep-spec#99), over a fake
 // companion, a fake clock and either the real engine or a fake runner.
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -12,250 +11,24 @@ import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/record.dart';
-import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/engine/channel_engine.dart';
-import 'package:meshcore_open/meshkeep/engine/channel_runner.dart';
 import 'package:meshcore_open/meshkeep/engine/companion_link.dart';
-import 'package:meshcore_open/meshkeep/engine/record_store.dart';
 import 'package:meshcore_open/meshkeep/export/export_log.dart';
 import 'package:meshcore_open/meshkeep/ui/channel_screen.dart';
 import 'package:meshcore_open/meshkeep/ui/core_version.dart';
 import 'package:meshcore_open/meshkeep/ui/hidden_channels.dart';
-import 'package:meshcore_open/meshkeep/ui/host.dart';
 import 'package:meshcore_open/meshkeep/ui/join_screen.dart';
 import 'package:meshcore_open/meshkeep/ui/session.dart';
-import 'package:meshcore_open/meshkeep/ui/session_store.dart';
 import 'package:meshcore_open/meshkeep/ui/strings.dart';
 import 'package:meshcore_open/models/channel.dart';
 
 import 'bridge_cases.dart' as cases;
-import 'engine_test.dart' as e;
+import 'support/fake_clock.dart' show wall0;
+import 'support/ui_rig.dart';
 
-// Fixed before the tests were written.
-const seedUi = 0x5eed0099;
-
-final Uint8List testOwnKey = Uint8List.fromList([
-  ...e.ownPrefix,
-  ...List.filled(28, 7),
-]);
-
-/// A companion that records the real `CMD_SET_CHANNEL` frames.
-class FakeLink extends e.FakeCompanion {
-  /// When it returns a list, that is what the slots read as.
-  List<CompanionSlot>? Function()? slotsOverride;
-
-  @override
-  List<CompanionSlot> get slots => slotsOverride?.call() ?? super.slots;
-
-  @override
-  Future<void> setSlot(int index, String name, Uint8List secret) async {
-    sent.add(buildSetChannelFrame(index, name, secret));
-    slotMap[index] = CompanionSlot(index: index, name: name, secret: secret);
-  }
-
-  List<Uint8List> get setChannelFrames => [
-    for (final f in sent)
-      if (f[0] == cmdSetChannel) f,
-  ];
-}
-
-class FakeHost implements MeshkeepHost {
-  FakeHost(this.link);
-
-  @override
-  final FakeLink link;
-
-  @override
-  Uint8List? get ownKey => _ownKey;
-  final Uint8List _ownKey = testOwnKey;
-
-  @override
-  String get deviceName => 'Radio 1';
-
-  @override
-  Uint8List? scopeKey;
-
-  final ChangeNotifier notifier = ChangeNotifier();
-
-  @override
-  Listenable get changes => notifier;
-}
-
-class MemSessionStore implements MeshkeepSessionStore {
-  String? invite;
-  final List<String> log = [];
-  final e.MemoryStore records = e.MemoryStore();
-  bool cleared = false;
-
-  @override
-  Future<String?> loadInvite() async => invite;
-
-  void Function()? onSaveInvite;
-
-  @override
-  Future<void> saveInvite(String text) async {
-    invite = text;
-    onSaveInvite?.call();
-  }
-
-  @override
-  Future<void> clear() async {
-    invite = null;
-    log.clear();
-    cleared = true;
-  }
-
-  @override
-  Future<List<String>> loadLog() async => List.of(log);
-
-  @override
-  Future<void> appendLog(String line) async => log.add(line);
-
-  @override
-  Future<MeshkeepRecordStore> openRecords(String name) async => records;
-}
-
-class FakeRunner implements ChannelRunner {
-  final _events = StreamController<MemberEvent>.broadcast(sync: true);
-  final List<ViewItem> items = [];
-  final List<String> sentTexts = [];
-  final List<Uint8List> fetched = [];
-  int seq = 0;
-  void Function()? onFetch;
-
-  @override
-  Stream<MemberEvent> get events => _events.stream;
-
-  @override
-  ChannelEngineState get state => ChannelEngineState.running;
-
-  @override
-  int? get slot => 1;
-
-  @override
-  Future<void> start() async {}
-
-  @override
-  DepotObservation? depotObservation(Uint8List depot) => null;
-
-  @override
-  List<ViewItem> viewItems() => List.of(items);
-
-  MessageId id(int n) => MessageId(
-    senderPrefix: e.ownPrefix,
-    senderEpoch: e.epoch,
-    sequence: n,
-    digest: Uint8List(8),
-  );
-
-  @override
-  MessageId? send(String text) {
-    sentTexts.add(text);
-    final m = id(seq++);
-    items.add(
-      ViewItem(
-        kind: ViewItemKind.message,
-        id: m,
-        text: text,
-        state: const OutboxState(
-          kind: OutboxStateKind.queued,
-          storedDepots: 0,
-          expired: false,
-        ),
-      ),
-    );
-    emit(
-      MemberEvent(
-        kind: MemberEventKind.queued,
-        message: m,
-        senderTs: e.wall0,
-        text: text,
-      ),
-    );
-    return m;
-  }
-
-  /// Gives message [n] a new state, as the core would.
-  void setState(int n, OutboxStateKind kind, {int stored = 0}) {
-    final i = items.indexWhere((x) => x.id == id(n));
-    final st = OutboxState(kind: kind, storedDepots: stored, expired: false);
-    items[i] = ViewItem(
-      kind: ViewItemKind.message,
-      id: id(n),
-      text: items[i].text,
-      state: st,
-    );
-    emit(MemberEvent(kind: MemberEventKind.state, message: id(n), state: st));
-  }
-
-  void emit(MemberEvent ev) => _events.add(ev);
-
-  @override
-  void retry(MessageId message) {}
-
-  final List<MessageId> discarded = [];
-
-  @override
-  void discard(MessageId message) => discarded.add(message);
-
-  @override
-  void fetchOlder(Uint8List depot) {
-    fetched.add(depot);
-    onFetch?.call();
-  }
-
-  @override
-  void inviteChanged(InviteTerms terms) {}
-
-  @override
-  Future<void> settled() async {}
-
-  @override
-  Future<void> dispose() async {}
-}
-
-class Rig {
-  Rig({bool real = false, int occupied = 1}) {
-    for (var i = 1; i < occupied; i++) {
-      link.slotMap[i] = CompanionSlot(
-        index: i,
-        name: 'Other $i',
-        secret: Uint8List(16)..[0] = 100 + i,
-      );
-    }
-    host = FakeHost(link);
-    session = MeshkeepSession(
-      host: host,
-      clock: clock,
-      store: store,
-      makeRunner: real
-          ? engineRunnerFactory(clock, () => MkRng.seeded(seed: seedUi))
-          : ({
-              required host,
-              required records,
-              required invite,
-              required terms,
-              required senderPrefix,
-              required slotName,
-            }) => runner,
-    );
-  }
-
-  final FakeLink link = FakeLink();
-  final e.FakeClock clock = e.FakeClock();
-  late final FakeHost host;
-  final MemSessionStore store = MemSessionStore();
-  final FakeRunner runner = FakeRunner();
-  late final MeshkeepSession session;
-
-  Future<void> up() async {
-    link.connect();
-    await session.init();
-  }
-}
+export 'support/ui_rig.dart' show Rig;
 
 String textOf(Invite i) => buildInvite(invite: i);
 
@@ -487,7 +260,7 @@ void main() {
           ..clear()
           ..addAll([msg(0, 'first'), msg(1, 'second'), msg(2, 'third')]);
         r.runner.emit(
-          const MemberEvent(kind: MemberEventKind.checkedAt, unix: e.wall0),
+          const MemberEvent(kind: MemberEventKind.checkedAt, unix: wall0),
         );
       };
       await tester.tap(find.byType(PopupMenuButton<String>));
@@ -499,7 +272,7 @@ void main() {
       expect(find.text(MkText.missing), findsNothing);
       expect(find.text('second'), findsOneWidget);
       expect(
-        find.text(MkText.checkedAt(formatLocalHhmm(e.wall0))),
+        find.text(MkText.checkedAt(formatLocalHhmm(wall0))),
         findsOneWidget,
       );
       expect(r.session.logLines.where((l) => l.contains(',gap,')), hasLength(1));
@@ -543,7 +316,7 @@ void main() {
             sequence: 3,
             digest: Uint8List(8),
           ),
-          senderTs: e.wall0 - 600,
+          senderTs: wall0 - 600,
           text: 'Medic needed at the bridge',
           source: ReceiveSource.depot,
         ),
@@ -693,7 +466,7 @@ void main() {
           senderPrefix: Uint8List.fromList([sender, 0x22, 0x33, 0x44]),
           senderEpoch: 0x0102,
           sequence: sequence,
-          timestamp: e.wall0,
+          timestamp: wall0,
         ),
         content: RecordContent.ofText(text: text),
       );
