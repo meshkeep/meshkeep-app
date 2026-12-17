@@ -7,7 +7,7 @@ The iOS app is Meshkeep, bundle ID `m0lte.meshkeep`. The `meshkeep-ios` workflow
 - Push a tag: `git tag fieldtest-v0.1.0 <sha> && git push origin fieldtest-v0.1.0`.
 - Or run the workflow by hand from the Actions tab.
 
-The version comes from `pubspec.yaml`; the build number is the workflow run number. A green run means Apple has the build. It shows in App Store Connect under TestFlight as Processing for 10 to 30 minutes.
+The version name comes from the tag (`fieldtest-vX.Y.Z` gives `X.Y.Z`; manual runs use `0.0.0`), not `pubspec.yaml`; the build number is the workflow run number. A green run means Apple has the build. It shows in App Store Connect under TestFlight as Processing for 10 to 30 minutes.
 
 If a run fails, its log says why. A missing secret is named in the first step.
 
