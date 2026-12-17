@@ -75,7 +75,7 @@ class MeshkeepCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 2057333748;
+  int get rustContentHash => -486971931;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -394,7 +394,31 @@ abstract class MeshkeepCoreApi extends BaseApi {
     required List<Uint8List> listed,
   });
 
+  int? crateApiTestkitTestkitDepotEpoch({required TestkitDepot depot});
+
+  TestkitDepot crateApiTestkitTestkitDepotNew({
+    required List<int> secret,
+    required List<int> depot,
+    required int seed,
+    required int monoMs,
+  });
+
+  int? crateApiTestkitTestkitDepotNextDeadline({required TestkitDepot depot});
+
+  List<Uint8List> crateApiTestkitTestkitDepotOnRaw({
+    required TestkitDepot depot,
+    required int monoMs,
+    required List<int> raw,
+  });
+
+  List<Uint8List> crateApiTestkitTestkitDepotTick({
+    required TestkitDepot depot,
+    required int monoMs,
+  });
+
   Uint8List crateApiTestkitTestkitEcho({required List<int> raw});
+
+  Uint8List crateApiTestkitTestkitPayload({required List<int> raw});
 
   Uint8List crateApiTestkitTestkitSyncRecord({
     required List<int> secret,
@@ -439,6 +463,14 @@ abstract class MeshkeepCoreApi extends BaseApi {
   RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_MkRng;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_MkRngPtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_TestkitDepot;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_TestkitDepot;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_TestkitDepotPtr;
 }
 
 class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
@@ -2550,13 +2582,174 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  int? crateApiTestkitTestkitDepotEpoch({required TestkitDepot depot}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+            depot,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_u_16,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTestkitTestkitDepotEpochConstMeta,
+        argValues: [depot],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitDepotEpochConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_depot_epoch",
+        argNames: ["depot"],
+      );
+
+  @override
+  TestkitDepot crateApiTestkitTestkitDepotNew({
+    required List<int> secret,
+    required List<int> depot,
+    required int seed,
+    required int monoMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(secret, serializer);
+          sse_encode_list_prim_u_8_loose(depot, serializer);
+          sse_encode_CastedPrimitive_u_64(seed, serializer);
+          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitDepotNewConstMeta,
+        argValues: [secret, depot, seed, monoMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitDepotNewConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_depot_new",
+        argNames: ["secret", "depot", "seed", "monoMs"],
+      );
+
+  @override
+  int? crateApiTestkitTestkitDepotNextDeadline({required TestkitDepot depot}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+            depot,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_CastedPrimitive_u_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTestkitTestkitDepotNextDeadlineConstMeta,
+        argValues: [depot],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitDepotNextDeadlineConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_depot_next_deadline",
+        argNames: ["depot"],
+      );
+
+  @override
+  List<Uint8List> crateApiTestkitTestkitDepotOnRaw({
+    required TestkitDepot depot,
+    required int monoMs,
+    required List<int> raw,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+            depot,
+            serializer,
+          );
+          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
+          sse_encode_list_prim_u_8_loose(raw, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitDepotOnRawConstMeta,
+        argValues: [depot, monoMs, raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitDepotOnRawConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_depot_on_raw",
+        argNames: ["depot", "monoMs", "raw"],
+      );
+
+  @override
+  List<Uint8List> crateApiTestkitTestkitDepotTick({
+    required TestkitDepot depot,
+    required int monoMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+            depot,
+            serializer,
+          );
+          sse_encode_CastedPrimitive_u_64(monoMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTestkitTestkitDepotTickConstMeta,
+        argValues: [depot, monoMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitDepotTickConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_depot_tick",
+        argNames: ["depot", "monoMs"],
+      );
+
+  @override
   Uint8List crateApiTestkitTestkitEcho({required List<int> raw}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(raw, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2573,6 +2766,29 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "testkit_echo", argNames: ["raw"]);
 
   @override
+  Uint8List crateApiTestkitTestkitPayload({required List<int> raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(raw, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitPayloadConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitPayloadConstMeta =>
+      const TaskConstMeta(debugName: "testkit_payload", argNames: ["raw"]);
+
+  @override
   Uint8List crateApiTestkitTestkitSyncRecord({
     required List<int> secret,
     required List<int> depot,
@@ -2585,7 +2801,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_list_prim_u_8_loose(secret, serializer);
           sse_encode_list_prim_u_8_loose(depot, serializer);
           sse_encode_u_16(epoch, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2611,7 +2827,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2667,6 +2883,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   get rust_arc_decrement_strong_count_MkRng => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng;
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_TestkitDepot => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_TestkitDepot => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot;
+
   @protected
   ChannelKeys
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
@@ -2713,6 +2937,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  TestkitDepot
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   ChannelStore
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     dynamic raw,
@@ -2749,6 +2982,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  TestkitDepot
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   ChannelKeys
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
     dynamic raw,
@@ -2782,6 +3024,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return MemberImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  TestkitDepot
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -2835,6 +3086,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return MkRngImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  TestkitDepot
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -3558,6 +3818,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  TestkitDepot
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   ChannelStore
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     SseDeserializer deserializer,
@@ -3606,6 +3878,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  TestkitDepot
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   ChannelKeys
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
     SseDeserializer deserializer,
@@ -3648,6 +3932,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return MemberImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  TestkitDepot
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -3715,6 +4011,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return MkRngImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  TestkitDepot
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return TestkitDepotImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -4661,6 +4969,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    TestkitDepot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as TestkitDepotImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelStore(
     ChannelStore self,
     SseSerializer serializer,
@@ -4713,6 +5034,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    TestkitDepot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as TestkitDepotImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelKeys(
     ChannelKeys self,
     SseSerializer serializer,
@@ -4759,6 +5093,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as MemberImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    TestkitDepot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as TestkitDepotImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -4830,6 +5177,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as MkRngImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
+    TestkitDepot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as TestkitDepotImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -6069,5 +6429,27 @@ class MkRngImpl extends RustOpaque implements MkRng {
         MeshkeepCore.instance.api.rust_arc_decrement_strong_count_MkRng,
     rustArcDecrementStrongCountPtr:
         MeshkeepCore.instance.api.rust_arc_decrement_strong_count_MkRngPtr,
+  );
+}
+
+@sealed
+class TestkitDepotImpl extends RustOpaque implements TestkitDepot {
+  // Not to be used by end users
+  TestkitDepotImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  TestkitDepotImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        MeshkeepCore.instance.api.rust_arc_increment_strong_count_TestkitDepot,
+    rustArcDecrementStrongCount:
+        MeshkeepCore.instance.api.rust_arc_decrement_strong_count_TestkitDepot,
+    rustArcDecrementStrongCountPtr: MeshkeepCore
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_TestkitDepotPtr,
   );
 }

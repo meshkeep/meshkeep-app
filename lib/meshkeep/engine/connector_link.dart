@@ -12,6 +12,7 @@ class ConnectorCompanionLink implements CompanionLink {
     _was = isReady;
     _wasConnected = connector.isConnected;
     connector.addListener(_changed);
+    _source = connector.receivedFrames.listen(_onFrame);
   }
 
   final MeshCoreConnector connector;
@@ -20,6 +21,13 @@ class ConnectorCompanionLink implements CompanionLink {
   bool _wasConnected = false;
   int _connection = 0;
 
+  // The connector drains the companion's offline queue as soon as its
+  // channels load, before the engine listens. Channel data heard with no
+  // listener is held and given to the first one.
+  final _frames = StreamController<Uint8List>.broadcast(sync: true);
+  final List<Uint8List> _held = [];
+  late final StreamSubscription<Uint8List> _source;
+
   @override
   int get connection => _connection;
 
@@ -27,7 +35,29 @@ class ConnectorCompanionLink implements CompanionLink {
   Set<int> get unknownSlots => connector.unconfirmedChannelSlots;
 
   @override
-  Stream<Uint8List> get frames => connector.receivedFrames;
+  Stream<Uint8List> get frames => _framesStream;
+
+  late final Stream<Uint8List> _framesStream = Stream.multi((out) {
+    // A new listener gets what was held, then everything live.
+    final held = List.of(_held);
+    _held.clear();
+    held.forEach(out.add);
+    final sub = _frames.stream.listen(out.add);
+    out.onCancel = sub.cancel;
+  }, isBroadcast: true);
+
+  void _onFrame(Uint8List f) {
+    if (_frames.hasListener) {
+      _frames.add(f);
+    } else if (f.isNotEmpty &&
+        f[0] == mkRespChannelDataRecv &&
+        _held.length < maxHeldFrames) {
+      _held.add(Uint8List.fromList(f));
+    }
+  }
+
+  /// Channel data frames held while nothing listens.
+  static const int maxHeldFrames = 1024;
 
   @override
   Stream<bool> get readiness => _readiness.stream;
@@ -70,6 +100,8 @@ class ConnectorCompanionLink implements CompanionLink {
 
   void dispose() {
     connector.removeListener(_changed);
+    _source.cancel();
+    _frames.close();
     _readiness.close();
   }
 }

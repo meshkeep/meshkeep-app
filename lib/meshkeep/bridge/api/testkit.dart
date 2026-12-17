@@ -7,7 +7,12 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `decode`, `keys`
+// These functions are ignored because they are not marked as `pub`: `decode`, `keys`, `settle`
+
+/// The payload of the raw packet `raw`: what the companion decrypts and
+/// queues as channel data when it holds the channel in a slot.
+Uint8List testkitPayload({required List<int> raw}) =>
+    MeshkeepCore.instance.api.crateApiTestkitTestkitPayload(raw: raw);
 
 /// `raw` as heard after two repeaters passed it on: a flood with the same
 /// payload and a two-hop path.
@@ -44,3 +49,52 @@ Uint8List testkitSyncRecord({
   depot: depot,
   epoch: epoch,
 );
+
+/// A started depot for the channel with this 16-byte `secret` and 4-byte
+/// `depot` ID, in a fresh in-memory store, first called at `mono_ms`. `seed`
+/// fixes its random choices (its store epoch among them).
+TestkitDepot testkitDepotNew({
+  required List<int> secret,
+  required List<int> depot,
+  required int seed,
+  required int monoMs,
+}) => MeshkeepCore.instance.api.crateApiTestkitTestkitDepotNew(
+  secret: secret,
+  depot: depot,
+  seed: seed,
+  monoMs: monoMs,
+);
+
+/// The depot heard `raw` at `mono_ms`. Returns the raw packets it sends in
+/// reply, in transmit order.
+List<Uint8List> testkitDepotOnRaw({
+  required TestkitDepot depot,
+  required int monoMs,
+  required List<int> raw,
+}) => MeshkeepCore.instance.api.crateApiTestkitTestkitDepotOnRaw(
+  depot: depot,
+  monoMs: monoMs,
+  raw: raw,
+);
+
+/// Runs the depot's timers at `mono_ms`. Returns the raw packets it sends.
+List<Uint8List> testkitDepotTick({
+  required TestkitDepot depot,
+  required int monoMs,
+}) => MeshkeepCore.instance.api.crateApiTestkitTestkitDepotTick(
+  depot: depot,
+  monoMs: monoMs,
+);
+
+/// The earliest monotonic time the depot needs a tick, if any.
+int? testkitDepotNextDeadline({required TestkitDepot depot}) => MeshkeepCore
+    .instance
+    .api
+    .crateApiTestkitTestkitDepotNextDeadline(depot: depot);
+
+/// The depot's current store epoch, once it has one.
+int? testkitDepotEpoch({required TestkitDepot depot}) =>
+    MeshkeepCore.instance.api.crateApiTestkitTestkitDepotEpoch(depot: depot);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TestkitDepot>>
+abstract class TestkitDepot implements RustOpaqueInterface {}

@@ -5,14 +5,17 @@
 //! announcing what it holds) without a depot of its own.
 
 use flutter_rust_bridge::frb;
+use meshkeep_core::depot::store::MemStore;
+use meshkeep_core::depot::{Depot, DepotOutput};
 use meshkeep_core::identity::content_hash;
-use meshkeep_core::keys::{ChannelSecret, MemberKeys};
+use meshkeep_core::keys::{ChannelSecret, DepotChannelKeys, MemberKeys};
 use meshkeep_core::link::{self, Announce, LinkHeader, LinkKind};
 use meshkeep_core::raw::{RawPacket, Route, PT_RAW_CUSTOM};
 use meshkeep_core::sync::{MemberSync, SyncTimers};
 use meshkeep_core::types::{Path, StoreEpoch};
 
 use crate::api::error::MkError;
+use crate::api::rng::MkRng;
 use crate::convert::{depot_id, fixed};
 
 fn keys(secret: &[u8]) -> Result<MemberKeys, MkError> {
@@ -24,6 +27,13 @@ fn keys(secret: &[u8]) -> Result<MemberKeys, MkError> {
 
 fn decode(raw: &[u8]) -> Result<RawPacket, MkError> {
     Ok(RawPacket::decode(raw)?)
+}
+
+/// The payload of the raw packet `raw`: what the companion decrypts and
+/// queues as channel data when it holds the channel in a slot.
+#[frb(sync)]
+pub fn testkit_payload(raw: Vec<u8>) -> Result<Vec<u8>, MkError> {
+    Ok(decode(&raw)?.payload.to_vec())
 }
 
 /// `raw` as heard after two repeaters passed it on: a flood with the same
@@ -109,4 +119,91 @@ pub fn testkit_sync_record(
         return Err(MkError::argument("sync record format changed"));
     }
     Ok(rec)
+}
+
+/// A real depot with an in-memory store, for end-to-end tests. Persist
+/// requests are answered at once as durable.
+#[frb(opaque)]
+pub struct TestkitDepot {
+    inner: Depot<MemStore>,
+    rng: MkRng,
+}
+
+impl TestkitDepot {
+    fn settle(&mut self, now: u64, first: Vec<DepotOutput>) -> Vec<Vec<u8>> {
+        let mut sent = Vec::new();
+        let mut pending = first;
+        loop {
+            let mut again = Vec::new();
+            for o in pending {
+                match o {
+                    DepotOutput::Transmit { raw, .. } => sent.push(raw.to_vec()),
+                    DepotOutput::Persist => {
+                        again.extend(self.inner.persist_done(now, true, &mut self.rng));
+                    }
+                    _ => {}
+                }
+            }
+            if again.is_empty() {
+                return sent;
+            }
+            pending = again;
+        }
+    }
+}
+
+/// A started depot for the channel with this 16-byte `secret` and 4-byte
+/// `depot` ID, in a fresh in-memory store, first called at `mono_ms`. `seed`
+/// fixes its random choices (its store epoch among them).
+#[frb(sync)]
+pub fn testkit_depot_new(
+    secret: Vec<u8>,
+    depot: Vec<u8>,
+    seed: u64,
+    mono_ms: u64,
+) -> Result<TestkitDepot, MkError> {
+    let keys = DepotChannelKeys::for_depot(
+        &MemberKeys::derive(&ChannelSecret(fixed(&secret, "secret must be 16 bytes")?)),
+        depot_id(&depot)?,
+    );
+    let store = MemStore::new(40, 4096).map_err(|_| MkError::argument("store geometry"))?;
+    let mut d = TestkitDepot {
+        inner: Depot::with_slot(keys, Vec::new(), store, 0),
+        rng: MkRng::seeded(seed),
+    };
+    let out = d.inner.on_tick(mono_ms, &mut d.rng);
+    d.settle(mono_ms, out);
+    Ok(d)
+}
+
+/// The depot heard `raw` at `mono_ms`. Returns the raw packets it sends in
+/// reply, in transmit order.
+#[frb(sync)]
+pub fn testkit_depot_on_raw(
+    depot: &mut TestkitDepot,
+    mono_ms: u64,
+    raw: Vec<u8>,
+) -> Result<Vec<Vec<u8>>, MkError> {
+    let p = decode(&raw)?;
+    let out = depot.inner.on_raw(mono_ms, &p, &mut depot.rng);
+    Ok(depot.settle(mono_ms, out))
+}
+
+/// Runs the depot's timers at `mono_ms`. Returns the raw packets it sends.
+#[frb(sync)]
+pub fn testkit_depot_tick(depot: &mut TestkitDepot, mono_ms: u64) -> Vec<Vec<u8>> {
+    let out = depot.inner.on_tick(mono_ms, &mut depot.rng);
+    depot.settle(mono_ms, out)
+}
+
+/// The earliest monotonic time the depot needs a tick, if any.
+#[frb(sync)]
+pub fn testkit_depot_next_deadline(depot: &TestkitDepot) -> Option<u64> {
+    depot.inner.next_deadline()
+}
+
+/// The depot's current store epoch, once it has one.
+#[frb(sync)]
+pub fn testkit_depot_epoch(depot: &TestkitDepot) -> Option<u16> {
+    depot.inner.epoch().map(|e| e.0)
 }
