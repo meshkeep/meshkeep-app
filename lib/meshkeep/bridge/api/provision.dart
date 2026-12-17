@@ -8,8 +8,8 @@ import 'error.dart';
 import 'invite.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `mode_to`, `step_to`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `mode_to`, `response_of`, `step_to`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// The record for depot `depot_id` of the channel with this 16-byte secret.
 /// Each area path is `path_len || path`; at most 8, each path at most 32
@@ -62,6 +62,35 @@ Uint8List provAppStartFrame({required String appName}) => MeshkeepCore
     .instance
     .api
     .crateApiProvisionProvAppStartFrame(appName: appName);
+
+/// The outcome of the reset's reply; pass null when there was none (no
+/// reply after the resends, or the link failed).
+ProvResetOutcome resetOutcome({ProvResponse? reply}) =>
+    MeshkeepCore.instance.api.crateApiProvisionResetOutcome(reply: reply);
+
+/// A reconnected depot's `DEPOT_INFO` shows the reset done: no password and
+/// no channels.
+bool resetConfirmed({required ProvDepotInfo info}) =>
+    MeshkeepCore.instance.api.crateApiProvisionResetConfirmed(info: info);
+
+/// Classifies `HELLO`'s reply; `repeater` is what the stock handshake showed.
+ProvHelloOutcome helloOutcome({
+  required bool repeater,
+  required ProvResponse reply,
+}) => MeshkeepCore.instance.api.crateApiProvisionHelloOutcome(
+  repeater: repeater,
+  reply: reply,
+);
+
+/// After a reset in progress: tries at reconnecting, this far apart, about
+/// [`reset_wait_ms`] in all with the handshake's own resends.
+int resetReconnectTries() =>
+    MeshkeepCore.instance.api.crateApiProvisionResetReconnectTries();
+
+int resetReconnectIntervalMs() =>
+    MeshkeepCore.instance.api.crateApiProvisionResetReconnectIntervalMs();
+
+int resetWaitMs() => MeshkeepCore.instance.api.crateApiProvisionResetWaitMs();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProvClient>>
 abstract class ProvClient implements RustOpaqueInterface {
@@ -261,6 +290,45 @@ enum ProvFailure {
   sequence,
 }
 
+/// What `HELLO`'s answer says about the radio.
+enum ProvHelloKind {
+  /// A Meshkeep radio with the depot role.
+  depot,
+
+  /// A Meshkeep radio without it.
+  noDepotRole,
+
+  /// A repeater build answering `UNKNOWN_OP`: a depot whose store or core
+  /// failed to start. It takes only `DEPOT_RESET`, sent without a session.
+  stoppedDepot,
+
+  /// Any other status, in [`ProvHelloOutcome::status`].
+  refused,
+
+  /// `OK` with a body that does not parse.
+  unreadable,
+}
+
+class ProvHelloOutcome {
+  final ProvHelloKind kind;
+
+  /// The reply's status.
+  final int status;
+
+  const ProvHelloOutcome({required this.kind, required this.status});
+
+  @override
+  int get hashCode => kind.hashCode ^ status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvHelloOutcome &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          status == other.status;
+}
+
 /// `HELLO`'s reply body.
 class ProvHelloReply {
   final int protocol;
@@ -348,6 +416,38 @@ enum ProvMode {
 
   /// A repeater build: only Meshkeep and error frames, 2 to 176 bytes.
   repeater,
+}
+
+/// What a `DEPOT_RESET` exchange ended in.
+enum ProvResetKind {
+  /// `OK`: the depot is erasing and will reboot.
+  wiped,
+
+  /// No reply, `NO_SESSION` or a dropped link: reconnect and confirm.
+  inProgress,
+
+  /// Any other status, in [`ProvResetOutcome::status`].
+  refused,
+}
+
+class ProvResetOutcome {
+  final ProvResetKind kind;
+
+  /// The refusing status; 0 otherwise.
+  final int status;
+
+  const ProvResetOutcome({required this.kind, required this.status});
+
+  @override
+  int get hashCode => kind.hashCode ^ status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvResetOutcome &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          status == other.status;
 }
 
 /// A reply frame: `RESP_CODE_MESHKEEP || op || tag || status || body`.
