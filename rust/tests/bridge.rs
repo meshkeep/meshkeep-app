@@ -390,6 +390,7 @@ mod reset {
             u32::from(reset_reconnect_tries()) * reset_reconnect_interval_ms() <= reset_wait_ms()
         );
     }
+}
 
 #[test]
 fn sealed_plan_vector_opens_and_round_trips() {
