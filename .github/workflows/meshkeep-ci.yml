@@ -189,6 +189,37 @@ jobs:
             echo "build/web: $(du -sb build/web | cut -f1) bytes"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The Meshkeep bridge integration test in the Linux desktop app.
+  linux-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libasound2-dev libunwind-dev xvfb
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
+      - run: scripts/onnx.sh off
+      - run: xvfb-run -a flutter test integration_test/meshkeep_bridge_test.dart -d linux
+        env:
+          MESHCORE_BUILD_APPIMAGE: "0"
+
   # The bridge test inside the Linux desktop app: proves the build hook
   # bundles the Rust core and the app loads it.
   linux-desktop:
