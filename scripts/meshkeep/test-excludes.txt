@@ -1,0 +1,4 @@
+# Upstream app test files left out of the meshkeep-ci test run.
+# One path per line, with a # comment naming the cause.
+# Never list a file under test/meshkeep/: fix the test instead.
+test/screens/copy_messages_test.dart  # upstream test fails on upstream CI since 2026-12-07

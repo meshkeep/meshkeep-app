@@ -73,10 +73,9 @@ jobs:
             rust/src/frb_generated.rs
           if-no-files-found: ignore
       - run: flutter analyze --fatal-infos --fatal-warnings
-      # test/screens/copy_messages_test.dart fails on upstream itself (red on
-      # upstream CI since 2026-12-07), so it is left out here. Only that file.
-      # Remove when upstream fixes it.
-      - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
+      # Excluded upstream test files are listed, with their causes, in
+      # scripts/meshkeep/test-excludes.txt.
+      - run: scripts/meshkeep/test-files.sh | xargs flutter test -r github
       # test/meshkeep/brand_screens_test.dart writes the channel screen, light and dark.
       - uses: actions/upload-artifact@v4
         if: always()
