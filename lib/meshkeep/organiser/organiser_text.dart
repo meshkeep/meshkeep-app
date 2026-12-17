@@ -28,7 +28,7 @@ abstract final class OrgText {
   static const String areaPaths = 'Area paths (hex, one per line)';
   static const String notes = 'Notes';
   static const String noId = 'No ID yet';
-  static const String visitDue = 'Visit due';
+  static const String visitDue = 'Needs a visit';
   static const String planned = 'Planned';
   static const String provisioned = 'Provisioned';
   static const String retiredState = 'Retired';

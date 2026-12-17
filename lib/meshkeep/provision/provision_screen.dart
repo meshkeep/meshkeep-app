@@ -11,6 +11,7 @@ import '../ui/scan_screen.dart';
 import 'controller.dart';
 import 'frames.dart' show hex;
 import 'messages.dart';
+import 'plan_visit.dart';
 import 'provisioner.dart';
 
 /// Opens a scanner and returns the text it read, or null.
@@ -24,12 +25,16 @@ class MeshkeepProvisionScreen extends StatefulWidget {
     this.onShare,
     this.initialInvite,
     this.initialPaths = const [],
+    this.visit,
   });
 
   /// An invite to start from, and area paths for the depot (`path_len ||
   /// path`), as the organiser's plan has them.
   final Invite? initialInvite;
   final List<Uint8List> initialPaths;
+
+  /// Set when opened from a plan's depot entry.
+  final PlanVisit? visit;
 
   final ProvisionController controller;
   final InviteScanner? scanner;
@@ -352,6 +357,7 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
           child: const Text(ProvText.add),
         ),
       ),
+      ..._planVisit(context),
       const SizedBox(height: 16),
       Text(ProvText.channels, style: Theme.of(context).textTheme.titleSmall),
       if (c.held.isEmpty) const Text(ProvText.noChannels),
@@ -441,6 +447,60 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
           ),
         ],
       ),
+    ];
+  }
+
+  /// The plan's depot: read it, check its paths, remove it once the event
+  /// is over.
+  List<Widget> _planVisit(BuildContext context) {
+    final v = widget.visit;
+    final id = c.lastAdded ?? v?.depotId;
+    if (v == null || id == null) return const [];
+    HeldChannel? mine;
+    for (final h in c.held) {
+      if (hex(h.depotId) == hex(id)) mine = h;
+    }
+    final want = v.expectedDigest;
+    final differ =
+        mine != null &&
+        want != null &&
+        hex(mine.data.digest) != hex(want);
+    return [
+      if (differ)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            ProvText.pathsDiffer,
+            key: const Key('provision-paths-differ'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      if (v.depotId != null)
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton(
+              key: const Key('provision-read'),
+              onPressed: c.busy ? null : c.refreshVisit,
+              child: const Text(ProvText.readDepot),
+            ),
+            if (v.canRemoveAfter)
+              TextButton(
+                key: const Key('provision-remove-event'),
+                onPressed: c.busy
+                    ? null
+                    : () async {
+                        if (await _confirm(
+                          ProvText.removeAfterConfirm,
+                          ProvText.removeAfter,
+                        )) {
+                          await c.remove(v.depotId!);
+                        }
+                      },
+                child: const Text(ProvText.removeAfter),
+              ),
+          ],
+        ),
     ];
   }
 

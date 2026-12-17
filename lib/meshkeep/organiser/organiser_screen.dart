@@ -25,6 +25,9 @@ import 'plan_file.dart' show PlanFileText;
 import 'plan_file_io.dart';
 import 'plan_file_ui.dart';
 import 'plan_ops.dart' show pinnedInvite;
+import 'visit/area_path_editor.dart';
+import 'visit/visit_panel.dart';
+import 'visit/visit_text.dart';
 
 const double twoPaneWidth = 900;
 
@@ -57,6 +60,7 @@ class OrganiserEnv {
     this.pickTime = pickLocalDateTime,
     this.healthSource,
     this.planFiles = const PlanFileIo(),
+    this.repeaters,
   });
 
   final EngineClock clock;
@@ -70,6 +74,10 @@ class OrganiserEnv {
   /// a null result, means no radio is joined to the channel.
   final HealthSource? Function(EventPlan plan)? healthSource;
   final PlanFileIo planFiles;
+
+  /// Repeaters the connected radio knows a path to, for the area path
+  /// editor. Null: none.
+  final List<RepeaterChoice> Function()? repeaters;
 }
 
 class OrganiserScreen extends StatefulWidget {
@@ -468,7 +476,11 @@ class EventDetailView extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(plan.depots[i].label),
-              subtitle: Text(plan.depots[i].idHex),
+              subtitle: Text(
+                plan.depots[i].lastVisit?['removed'] == true
+                    ? '${plan.depots[i].idHex}. ${VisitText.removed}'
+                    : plan.depots[i].idHex,
+              ),
             ),
         ],
       ],
@@ -569,7 +581,10 @@ class EventDetailView extends StatelessWidget {
   Future<void> _editDepot(BuildContext context, EventPlan plan, int? i) async {
     final r = await showDialog<_DepotEdit>(
       context: context,
-      builder: (_) => _DepotDialog(existing: i == null ? null : plan.depots[i]),
+      builder: (_) => _DepotDialog(
+        existing: i == null ? null : plan.depots[i],
+        choices: env.repeaters?.call() ?? const [],
+      ),
     );
     if (r == null) return;
     if (i == null) {
@@ -647,8 +662,34 @@ class _DepotCard extends StatelessWidget {
               Text(
                 OrgText.visitDue,
                 style: TextStyle(color: theme.colorScheme.error),
+              )
+            else if (depot.lastVisit?['pathsMatch'] == false)
+              Text(
+                VisitText.pathsDiffer,
+                key: const Key('depot-paths-differ'),
+                style: TextStyle(color: theme.colorScheme.error),
               ),
             if (depot.notes.isNotEmpty) Text(depot.notes),
+            if (depot.lastVisit != null)
+              ExpansionTile(
+                key: const Key('depot-visit-tile'),
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                dense: true,
+                title: Text(VisitText.title, style: theme.textTheme.bodyMedium),
+                expandedAlignment: Alignment.centerLeft,
+                children: [VisitPanel(visit: depot.lastVisit!)],
+              ),
+            // A replaced plan is read-only, but its depots still hold the
+            // old channel: they can be visited to remove it.
+            if (readOnly &&
+                depot.state == DepotState.provisioned &&
+                depot.id != null)
+              TextButton(
+                key: const Key('depot-visit-old'),
+                onPressed: onProvision,
+                child: const Text(VisitText.visit),
+              ),
             if (!readOnly)
               Wrap(
                 spacing: 8,
@@ -656,7 +697,11 @@ class _DepotCard extends StatelessWidget {
                   TextButton(
                     key: const Key('depot-provision'),
                     onPressed: onProvision,
-                    child: const Text(OrgText.provision),
+                    child: Text(
+                      depot.state == DepotState.provisioned
+                          ? VisitText.visit
+                          : OrgText.provision,
+                    ),
                   ),
                   TextButton(
                     key: const Key('depot-edit'),
@@ -693,9 +738,10 @@ class _DepotEdit {
 }
 
 class _DepotDialog extends StatefulWidget {
-  const _DepotDialog({this.existing});
+  const _DepotDialog({this.existing, this.choices = const []});
 
   final PlannedDepot? existing;
+  final List<RepeaterChoice> choices;
 
   @override
   State<_DepotDialog> createState() => _DepotDialogState();
@@ -767,17 +813,10 @@ class _DepotDialogState extends State<_DepotDialog> {
               ),
             ),
             const SizedBox(height: 8),
-            TextField(
-              key: const Key('depot-paths'),
+            AreaPathField(
               controller: _paths,
-              minLines: 2,
-              maxLines: 6,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: OrgText.areaPaths,
-                errorText: _pathError,
-              ),
+              choices: widget.choices,
+              error: _pathError,
             ),
             const SizedBox(height: 8),
             TextField(

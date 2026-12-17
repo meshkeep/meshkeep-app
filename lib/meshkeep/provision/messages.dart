@@ -64,6 +64,12 @@ abstract final class ProvText {
   static const String doneNote = 'Provisioning ended.';
   static const String added = 'Channel on the depot.';
   static const String removed = 'Channel removed.';
+  static const String visitRead = 'Depot read.';
+  static const String readDepot = 'Read depot';
+  static const String removeAfter = 'Remove after the event';
+  static const String removeAfterConfirm =
+      'Removes this event from the depot and its held messages.';
+  static const String pathsDiffer = 'Area paths differ from the plan.';
   static const String settingsSaved = 'Settings saved.';
 
   static String slotLine(String id, int held, int paths) =>

@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import '../bridge/api/invite.dart';
 import '../bridge/api/keys.dart';
 import '../bridge/api/provision.dart';
+import 'announcements.dart';
 import 'client.dart';
 import 'frames.dart';
 
@@ -97,6 +98,9 @@ class DepotProvisioner {
   /// True once the stock handshake showed a depot built on the repeater.
   bool repeater = false;
 
+  /// What `HELLO` said, once the depot answered it.
+  ProvHelloReply? hello;
+
   /// Wrong passwords in a row, for the "try again" hint.
   int denied = 0;
 
@@ -127,10 +131,10 @@ class DepotProvisioner {
     }
     final reply = await client.run(client.core.hello(eventVersion: 1));
     // The core's reading of HELLO (wire format section 8).
-    final hello = helloOutcome(repeater: repeater, reply: reply);
-    switch (hello.kind) {
+    final outcome = helloOutcome(repeater: repeater, reply: reply);
+    switch (outcome.kind) {
       case ProvHelloKind.depot:
-        break;
+        hello = parseHelloReply(body: reply.body);
       case ProvHelloKind.stoppedDepot:
         throw ProvisionException(
           ProvisionFailure.stoppedDepot,
@@ -196,6 +200,22 @@ class DepotProvisioner {
 
   void _checkPassword(String p) {
     if (!passwordFits(p)) throw ArgumentError('password length');
+  }
+
+  /// The last announcements of the channel at slot [index], newest first.
+  Future<List<Announcement>> announcements(int index) async {
+    final r = await _ok(
+      opDepotAnnouncements,
+      await client.run(client.core.depotAnnouncements(index: index)),
+    );
+    final a = parseAnnouncements(r.body);
+    if (a == null) {
+      throw const ProvisionException(
+        ProvisionFailure.badReply,
+        op: opDepotAnnouncements,
+      );
+    }
+    return a.entries;
   }
 
   /// Every depot channel, in slot order.
