@@ -160,7 +160,7 @@ jobs:
       - run: scripts/meshkeep/build-web-core.sh
       - name: Smoke entry point (the core in a browser)
         run: |
-          flutter build web --release --no-pub --no-web-resources-cdn --target lib/meshkeep/web/smoke_main.dart
+          flutter build web --release --no-pub --no-web-resources-cdn --base-href /console/ --target lib/meshkeep/web/smoke_main.dart
           mv build/web build/web-smoke
       - name: Smoke test in headless Chrome
         run: |
