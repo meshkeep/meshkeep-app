@@ -5,7 +5,8 @@ name: meshkeep-web
 # Builds with the Rust core as WebAssembly under base href /console/, tests it in
 # headless Chrome (no request to another origin, no CSP violation, Organiser
 # section and version footer, service worker, offline reopen), then on a tag
-# attaches meshkeep-console-<tag>.tar.gz and its SHA-256 to the GitHub Release.
+# attaches meshkeep-console-<tag>.tar.gz and its SHA-256 to the GitHub Release (a
+# separate job: only it has contents: write and the token).
 # A manual run uploads the same archive as a workflow artifact and releases nothing.
 # The website pins the tag and the hash in console.lock (meshkeep.github.io).
 on:
@@ -22,13 +23,8 @@ jobs:
     name: Console web build
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      IS_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Version name from the tag
         id: version
         run: |
@@ -53,12 +49,8 @@ jobs:
         with:
           workspaces: rust -> target
           cache-targets: false
-      - name: wasm-bindgen-cli at the version in rust/Cargo.lock
-        run: |
-          v=$(grep -A1 '^name = "wasm-bindgen"$' rust/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          test -n "$v"
-          curl -sSfL "https://github.com/rustwasm/wasm-bindgen/releases/download/$v/wasm-bindgen-$v-x86_64-unknown-linux-musl.tar.gz" | tar xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/wasm-bindgen-$v-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - name: wasm-bindgen-cli at the version in rust/Cargo.lock, checked against its recorded SHA-256
+        run: scripts/meshkeep/install-wasm-bindgen.sh "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: flutter pub get
       - run: scripts/meshkeep/build-web-core.sh
       - name: Build the console
@@ -92,13 +84,36 @@ jobs:
             echo "Console archive: $(stat -c %s "out/$f") bytes."
             echo "SHA-256: $(cut -d' ' -f1 "out/$f.sha256")"
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: meshkeep-console
           path: out
           if-no-files-found: error
-      - name: Attach to the GitHub Release
-        if: env.IS_TAG == 'true'
+
+  release:
+    name: Attach to the GitHub Release
+    needs: console
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshkeep-console
+          path: out
+      - name: Version name from the tag
+        id: version
+        run: |
+          name="${GITHUB_REF_NAME#fieldtest-v}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Attach
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > notes.txt
@@ -107,4 +122,4 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --title "Meshkeep ${{ steps.version.outputs.name }}" --notes-file notes.txt >/dev/null 2>&1 \
             || true
-          gh release upload "$GITHUB_REF_NAME" "${{ steps.archive.outputs.file }}" "${{ steps.archive.outputs.sha }}" --clobber
+          gh release upload "$GITHUB_REF_NAME" out/meshkeep-console-"$GITHUB_REF_NAME".tar.gz out/meshkeep-console-"$GITHUB_REF_NAME".tar.gz.sha256 --clobber
