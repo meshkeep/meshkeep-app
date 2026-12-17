@@ -422,6 +422,29 @@ fn sealed_plan_vector_opens_and_round_trips() {
     );
 }
 
+#[test]
+fn stored_record_seals_under_a_data_key() {
+    use meshkeep_bridge::api::seal::{open_plan, open_with_key, seal_plan, seal_with_key};
+    let mut rng = MkRng::seeded(0x5eed0219);
+    let key = vec![7u8; 32];
+    let a = seal_with_key(b"secret".to_vec(), key.clone(), &mut rng).unwrap();
+    let b = seal_with_key(b"secret".to_vec(), key.clone(), &mut rng).unwrap();
+    assert_eq!(&a[..5], b"MKSK\x01");
+    assert_ne!(a, b, "fresh nonce per write");
+    assert_eq!(open_with_key(a.clone(), key.clone()).unwrap(), b"secret");
+    assert_eq!(
+        open_with_key(a.clone(), vec![8u8; 32]).unwrap_err().code,
+        "SealFailed"
+    );
+    assert_eq!(
+        open_with_key(a, vec![7u8; 31]).unwrap_err().code,
+        "BadKeyLength"
+    );
+    let file = seal_plan(key.clone(), "correct horse".into(), &mut rng).unwrap();
+    assert_eq!(&file[..4], b"MKPL");
+    assert_eq!(open_plan(file, "correct horse".into()).unwrap(), key);
+}
+
 fn hex_to_bytes(s: &str) -> Vec<u8> {
     (0..s.len())
         .step_by(2)

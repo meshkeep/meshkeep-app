@@ -8,7 +8,7 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'rng.dart';
 
-// These functions are ignored because they are not marked as `pub`: `seal_with`
+// These functions are ignored because they are not marked as `pub`: `data_key`, `seal_with`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Seals `plaintext` as a plan file under `passphrase` (8 to 128 bytes after
@@ -31,3 +31,20 @@ Uint8List openPlan({required List<int> file, required String passphrase}) =>
       file: file,
       passphrase: passphrase,
     );
+
+/// Seals `plaintext` as a stored record (`MKSK`) under a 32-byte data key,
+/// with a fresh nonce from `rng`. The key is zeroed here after use.
+Uint8List sealWithKey({
+  required List<int> plaintext,
+  required List<int> key,
+  required MkRng rng,
+}) => MeshkeepCore.instance.api.crateApiSealSealWithKey(
+  plaintext: plaintext,
+  key: key,
+  rng: rng,
+);
+
+/// Opens a stored record. A wrong key and a damaged record are one error
+/// (`SealFailed`).
+Uint8List openWithKey({required List<int> sealed, required List<int> key}) =>
+    MeshkeepCore.instance.api.crateApiSealOpenWithKey(sealed: sealed, key: key);

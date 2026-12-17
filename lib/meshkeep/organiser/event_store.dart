@@ -1,7 +1,8 @@
 // Meshkeep: where event plans are kept. The interface is all the console
-// needs, so the web build's sealed store (#219) and the plan files (#214)
-// plug in behind it. The native store is one JSON file per plan under the
-// app's support directory, as the channel's own records are.
+// needs, so the web build's sealed store (vault/sealed_event_store.dart)
+// and the plan files plug in behind it. The native store is one JSON file
+// per plan under the app's support directory, as the channel's own records
+// are.
 
 import 'dart:convert';
 import 'dart:io';
@@ -86,8 +87,7 @@ class FileEventStore implements EventStore {
   }
 }
 
-/// Plans held in memory: tests, and the web build until its sealed store
-/// (#219) exists. The text is round-tripped so it behaves like the files.
+/// Plans held in memory, for tests. The text is round-tripped so it behaves like the files.
 class MemEventStore implements EventStore {
   final Map<String, String> _plans = {};
 

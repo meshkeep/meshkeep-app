@@ -13,6 +13,7 @@ import '../bridge/api/types.dart';
 import '../bridge/api/view.dart';
 import '../engine/channel_engine.dart';
 import '../engine/channel_runner.dart';
+import '../vault/vault.dart';
 import '../engine/clock.dart';
 import '../engine/record_store.dart';
 import '../export/export_log.dart';
@@ -82,6 +83,9 @@ class MeshkeepSession extends ChangeNotifier {
   final EngineClock clock;
   final MeshkeepSessionStore store;
   final RunnerFactory makeRunner;
+
+  bool _paused = false;
+  Future<void> _startDone = Future<void>.value();
 
   Invite? _invite;
   ChannelRunner? _runner;
@@ -299,13 +303,17 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> _maybeStart() async {
     final inv = _invite;
     final key = host.ownKey;
-    if (inv == null || _runner != null || _starting) return;
+    if (inv == null || _runner != null || _starting || _paused) return;
     if (key == null || !host.link.isReady) return;
     _starting = true;
+    final done = Completer<void>();
+    _startDone = done.future;
     try {
       final name = '${hexOf(key.sublist(0, 4))}-'
           '${hexOf(inv.secret.sublist(0, 4))}';
       final records = await store.openRecords(name);
+      // Locked while the records opened: nothing may start.
+      if (_paused) return;
       _scopeSent = host.scopeKey;
       final r = makeRunner(
         host: host,
@@ -325,7 +333,36 @@ class MeshkeepSession extends ChangeNotifier {
       notifyListeners();
     } finally {
       _starting = false;
+      done.complete();
     }
+  }
+
+  /// Web build: stops the channel runner before the vault forgets its key,
+  /// so nothing writes while locked, and starts it again on unlock.
+  void bindVault(Vault vault) {
+    vault.beforeLock.add(() async {
+      _paused = true;
+      // A start in flight finishes first, so it cannot leave a runner behind.
+      await _startDone;
+      await _stop();
+      notifyListeners();
+    });
+    // The store was cleared: forget the channel held in memory too.
+    vault.afterForgot.add(() {
+      _invite = null;
+      _items = const [];
+      _gaps = {};
+      _checkedAt = null;
+      _notice = null;
+      _log = ExportLog();
+      notifyListeners();
+    });
+    vault.addListener(() {
+      if (_paused && vault.unlocked) {
+        _paused = false;
+        unawaited(_maybeStart());
+      }
+    });
   }
 
   Future<void> _stop() async {

@@ -37,6 +37,13 @@ class OrganiserController extends ChangeNotifier {
 
   int get _now => clock.unixS ?? 0;
 
+  /// Drops the plans held in memory (the web console locks or is cleared).
+  void reset() {
+    _plans = const [];
+    loaded = false;
+    notifyListeners();
+  }
+
   Future<void> load() async {
     final all = await store.list();
     all.sort((a, b) {

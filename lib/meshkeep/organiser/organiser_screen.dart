@@ -15,6 +15,7 @@ import '../invite/invite_share.dart';
 import '../invite/invite_text.dart';
 import '../provision/frames.dart' show hex, parseAreaPath, maxAreaPaths;
 import '../ui/strings.dart';
+import '../vault/vault_screen.dart' show VaultScreenText;
 import 'health/health_model.dart' show HealthSource;
 import 'health/health_text.dart';
 import 'health/health_view.dart';
@@ -61,6 +62,7 @@ class OrganiserEnv {
     this.healthSource,
     this.planFiles = const PlanFileIo(),
     this.repeaters,
+    this.onLock,
   });
 
   final EngineClock clock;
@@ -78,6 +80,9 @@ class OrganiserEnv {
   /// Repeaters the connected radio knows a path to, for the area path
   /// editor. Null: none.
   final List<RepeaterChoice> Function()? repeaters;
+
+  /// Web build: forgets the console passphrase key. Null elsewhere.
+  final VoidCallback? onLock;
 }
 
 class OrganiserScreen extends StatefulWidget {
@@ -182,6 +187,13 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
                 icon: const Icon(Icons.file_open),
                 onPressed: _importFile,
               ),
+              if (widget.env.onLock != null)
+                IconButton(
+                  key: const Key('org-lock'),
+                  tooltip: VaultScreenText.lock,
+                  icon: const Icon(Icons.lock_outline),
+                  onPressed: widget.env.onLock,
+                ),
             ],
           ),
           floatingActionButton: FloatingActionButton.extended(
