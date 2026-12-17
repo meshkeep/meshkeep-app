@@ -139,6 +139,9 @@ class FakeRunner implements ChannelRunner {
   Future<void> start() async {}
 
   @override
+  DepotObservation? depotObservation(Uint8List depot) => null;
+
+  @override
   List<ViewItem> viewItems() => List.of(items);
 
   MessageId id(int n) => MessageId(

@@ -21,6 +21,8 @@ A thin mapping of meshkeep-core: invites and region names, channel keys, record 
 
 `Member` is the only surface for running a channel. It composes the outbox, member sync and the view, routes between them and owns durability ordering ([core interface, rules](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/core-interface.md#rules)): `pollTransmit` gives nothing while an output waits or a `Persist` is unanswered, a failed write is retried and then reported as a storage fault, and a record of a newer format makes `start` refuse. Records are keyed `RecordKey { class, id }`. Nothing is routed in the bridge.
 
+`Member.depotObservation(depot)` gives what the member has heard from a pinned depot (last announcement times, epoch, oldest held age, zero-hop, path known, last reply), in RAM only; the organiser's Health tab (`lib/meshkeep/organiser/health/`) reads it through `ChannelRunner`.
+
 `testkit*` functions build what other stations send (a flood heard repeated, a depot announcement, a confirmed member sync record) for the app's tests. The app does not call them. `testkitDepot*` runs a real core depot with an in-memory store, which `test/meshkeep/e2e_test.dart` puts behind a fake mesh with two engines on one fake clock (the same cases run in Rust in `rust/tests/depot_e2e.rs`).
 
 ## Channel engine

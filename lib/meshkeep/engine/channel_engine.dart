@@ -252,6 +252,11 @@ class MeshkeepChannelEngine {
         i,
   ];
 
+  /// What the core has heard from a pinned depot; null if not pinned or the
+  /// engine is not running.
+  DepotObservation? depotObservation(Uint8List depot) =>
+      _member?.depotObservation(depot: depot);
+
   OutboxState? outboxState(MessageId message) =>
       _member?.outboxState(message: message);
 

@@ -22,6 +22,7 @@ use meshkeep_core::member::{
     Member as CoreMember, MemberConfig, MemberEvent as CoreEvent, MemberOutput as CoreOutput,
     MemberTerms, ReceiveSource as CoreSource, RecordKey as CoreKey, RxMeta,
 };
+use meshkeep_core::observe::DepotObservation as CoreObservation;
 use meshkeep_core::outbox::Refusal as CoreRefusal;
 use meshkeep_core::sync::SyncState as CoreSyncState;
 use meshkeep_core::time::Now;
@@ -334,6 +335,37 @@ fn sync_state(s: CoreSyncState) -> SyncState {
     }
 }
 
+/// What this member has heard from one pinned depot, in RAM only. Each
+/// `*_unix` is the receive time by the caller's clock (none if it had none
+/// then); each `*_mono_ms` the same moment on the monotonic clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DepotObservation {
+    pub last_announce_unix: Option<u32>,
+    pub last_announce_mono_ms: Option<u64>,
+    /// Store epoch the last announce carried.
+    pub epoch: Option<u16>,
+    /// Age of the oldest packet held as of the last announce, in seconds.
+    pub oldest_held_s: Option<u32>,
+    pub heard_zero_hop: bool,
+    /// A path to the depot is confirmed by a reply.
+    pub path_known: bool,
+    pub last_reply_unix: Option<u32>,
+    pub last_reply_mono_ms: Option<u64>,
+}
+
+fn observation(o: CoreObservation) -> DepotObservation {
+    DepotObservation {
+        last_announce_unix: o.last_announce_unix,
+        last_announce_mono_ms: o.last_announce_mono_ms,
+        epoch: o.epoch.map(|e| e.0),
+        oldest_held_s: o.oldest_held_s,
+        heard_zero_hop: o.heard_zero_hop,
+        path_known: o.path_known,
+        last_reply_unix: o.last_reply_unix,
+        last_reply_mono_ms: o.last_reply_mono_ms,
+    }
+}
+
 fn now(mono_ms: u64, unix_s: Option<u32>) -> Now {
     Now::new(mono_ms, unix_s)
 }
@@ -593,6 +625,16 @@ impl Member {
     #[frb(sync)]
     pub fn sync_state(&self, depot: Vec<u8>) -> Result<Option<SyncState>, MkError> {
         Ok(self.inner.sync_state(depot_id(&depot)?).map(sync_state))
+    }
+
+    /// What this member has heard from a pinned depot; none if the depot is
+    /// not pinned.
+    #[frb(sync)]
+    pub fn depot_observation(&self, depot: Vec<u8>) -> Result<Option<DepotObservation>, MkError> {
+        Ok(self
+            .inner
+            .depot_observation(depot_id(&depot)?)
+            .map(observation))
     }
 
     /// Epochs confirmed for a depot, current last.

@@ -218,6 +218,18 @@ fn member_floods_once_then_echo_and_announcement_store_it() {
     assert_eq!(st.stored_depots, 1);
     assert_eq!(floods(&sent), 1, "nothing flooded again");
 
+    let o = m.depot_observation(depot.clone()).unwrap().unwrap();
+    assert_eq!(o.last_announce_mono_ms, Some(3_000));
+    assert_eq!(o.last_announce_unix, unix);
+    assert_eq!(o.epoch, Some(0x0101));
+    assert!(o.last_reply_unix.is_none() && !o.path_known);
+    assert_eq!(
+        m.depot_observation(vec![9, 9, 9, 9]).unwrap(),
+        None,
+        "not pinned"
+    );
+    assert!(m.depot_observation(vec![1, 2]).is_err());
+
     // A restart from the records keeps the message.
     let mut m2 = Member::new(
         SECRET.to_vec(),

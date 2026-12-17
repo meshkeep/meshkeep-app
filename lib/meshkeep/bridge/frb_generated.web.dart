@@ -294,6 +294,9 @@ abstract class MeshkeepCoreApiImplPlatform
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  DepotObservation dco_decode_box_autoadd_depot_observation(dynamic raw);
+
+  @protected
   HistoryEntry dco_decode_box_autoadd_history_entry(dynamic raw);
 
   @protected
@@ -378,6 +381,9 @@ abstract class MeshkeepCoreApiImplPlatform
   ContentKind dco_decode_content_kind(dynamic raw);
 
   @protected
+  DepotObservation dco_decode_depot_observation(dynamic raw);
+
+  @protected
   HistoryEntry dco_decode_history_entry(dynamic raw);
 
   @protected
@@ -451,6 +457,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  DepotObservation? dco_decode_opt_box_autoadd_depot_observation(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_i_8(dynamic raw);
@@ -840,6 +849,11 @@ abstract class MeshkeepCoreApiImplPlatform
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  DepotObservation sse_decode_box_autoadd_depot_observation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HistoryEntry sse_decode_box_autoadd_history_entry(
     SseDeserializer deserializer,
   );
@@ -946,6 +960,9 @@ abstract class MeshkeepCoreApiImplPlatform
   ContentKind sse_decode_content_kind(SseDeserializer deserializer);
 
   @protected
+  DepotObservation sse_decode_depot_observation(SseDeserializer deserializer);
+
+  @protected
   HistoryEntry sse_decode_history_entry(SseDeserializer deserializer);
 
   @protected
@@ -1025,6 +1042,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  DepotObservation? sse_decode_opt_box_autoadd_depot_observation(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_i_8(SseDeserializer deserializer);
@@ -1483,6 +1505,12 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_depot_observation(
+    DepotObservation self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_history_entry(
     HistoryEntry self,
     SseSerializer serializer,
@@ -1630,6 +1658,12 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_content_kind(ContentKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_depot_observation(
+    DepotObservation self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_history_entry(HistoryEntry self, SseSerializer serializer);
 
   @protected
@@ -1724,6 +1758,12 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_depot_observation(
+    DepotObservation? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_i_8(int? self, SseSerializer serializer);

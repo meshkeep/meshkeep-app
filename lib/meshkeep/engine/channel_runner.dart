@@ -32,6 +32,9 @@ abstract class ChannelRunner {
 
   void inviteChanged(InviteTerms terms);
 
+  /// What the core has heard from a pinned depot; null if not pinned.
+  DepotObservation? depotObservation(Uint8List depot);
+
   /// Completes once every input so far has been handled.
   Future<void> settled();
 
@@ -69,6 +72,10 @@ class EngineRunner implements ChannelRunner {
 
   @override
   void inviteChanged(InviteTerms terms) => engine.inviteChanged(terms);
+
+  @override
+  DepotObservation? depotObservation(Uint8List depot) =>
+      engine.depotObservation(depot);
 
   @override
   Future<void> settled() => engine.settled();
