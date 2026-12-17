@@ -89,6 +89,13 @@ MUT=_m regress "font licence removed" assets/fonts/IBMPlexSans-OFL.txt
 _m() { rm -f assets/fonts/IBMPlexSans-Medium.ttf; }
 MUT=_m regress "font file removed" assets/fonts/IBMPlexSans-Medium.ttf
 
+t "Meshkeep entry off the channels screen" lib/screens/channels_screen.dart 's/const MeshkeepEntry\(\),//'
+t "Organiser card removed" lib/screens/channels_screen.dart 's/openMeshkeepOrganiser\(context\);//'
+t "QR scanner hand-over removed" lib/screens/community_qr_scanner_screen.dart 's/meshkeepHandlesScan\(data\)/false/g'
+t "depot Wi-Fi binder unregistered" android/app/src/main/kotlin/com/meshcore/meshcore_open/MainActivity.kt 's/m0lte\.meshkeep\.DepotWifiBinder\([^\n]*\n//'
+t "appTitle reverted" lib/l10n/app_en.arb 's/"appTitle": "Meshkeep"/"appTitle": "MeshCore Open"/'
+_m() { rm -f .github/workflows/meshkeep-web.yml; }
+MUT=_m regress "meshkeep-web.yml removed" .github/workflows/meshkeep-web.yml
 t "bridge dependency removed" pubspec.yaml 's/  flutter_rust_bridge: [^\n]*\n//'
 t "bridge hooks dependency removed" pubspec.yaml 's/  flutter_rust_bridge_hooks: [^\n]*\n//'
 t "core not loaded at start" lib/main.dart 's/await initMeshkeepCore\(\);//'

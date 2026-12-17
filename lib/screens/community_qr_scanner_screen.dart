@@ -9,7 +9,6 @@ import '../connector/meshcore_connector.dart';
 import '../helpers/snack_bar_builder.dart';
 import '../helpers/utf8_length_limiter.dart';
 import '../l10n/l10n.dart';
-import '../meshkeep/core_status.dart';
 import '../meshkeep/ui/entry.dart';
 import '../models/community.dart';
 import '../storage/community_store.dart';
@@ -19,8 +18,6 @@ import '../utils/radio_guard.dart';
 import '../widgets/adaptive_app_bar_title.dart';
 import '../widgets/mesh_ui.dart';
 import '../widgets/qr_scanner_widget.dart';
-
-bool _isMeshkeepInvite(String data) => data.trim().startsWith('MESHKEEP:');
 
 /// Screen for scanning community and channel QR codes.
 ///
@@ -73,7 +70,7 @@ class _CommunityQrScannerScreenState extends State<CommunityQrScannerScreen> {
           : QrScannerWidget(
               onScanned: (data) => _handleScannedData(context, data),
               validator: (data) =>
-                  (_isMeshkeepInvite(data) ||
+                  (meshkeepHandlesScan(data) ||
                       Community.isValidQrData(data) ||
                       parseChannelQr(data) != null) &&
                   !_isRecentlyCancelled(data),
@@ -101,7 +98,7 @@ class _CommunityQrScannerScreenState extends State<CommunityQrScannerScreen> {
     var leaving = false;
 
     try {
-      if (meshkeepCoreReady && _isMeshkeepInvite(data)) {
+      if (meshkeepHandlesScan(data)) {
         // Hand over to the Meshkeep join flow in place of this screen.
         leaving = true;
         await openMeshkeepJoin(context, invite: data.trim(), replace: true);

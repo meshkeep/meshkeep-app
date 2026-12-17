@@ -57,6 +57,11 @@ Future<void> shareExport(ExportFile f) {
   );
 }
 
+/// Whether a code read by the app's QR scanner is a Meshkeep invite this
+/// build can join. The scanner then hands it to [openMeshkeepJoin].
+bool meshkeepHandlesScan(String data) =>
+    meshkeepCoreReady && isMeshkeepInvite(data);
+
 /// Opens the join flow, optionally with an invite already read. [replace]
 /// swaps the current route (the QR scanner) for it.
 Future<void> openMeshkeepJoin(
