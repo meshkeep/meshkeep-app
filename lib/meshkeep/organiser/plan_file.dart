@@ -37,7 +37,6 @@ abstract final class PlanFileText {
   static const String older = 'This file is older than the plan you have.';
   static const String replaceTitle = 'Replace this plan?';
   static const String replace = 'Replace';
-  static const String open = 'Open';
   static const String saveFailed = 'Could not save the file.';
   static const String readFailed = 'Could not read the file.';
 

@@ -3,6 +3,9 @@
 // text or keys.
 
 import '../bridge/api/types.dart';
+import '../util/hex.dart';
+
+export '../util/hex.dart' show hexOf;
 
 const List<String> exportColumns = [
   'wall_time_utc',
@@ -57,9 +60,6 @@ class ExportLog {
       '# $coreVersion\n${exportColumns.join(',')}\n${lines.join('\n')}'
       '${lines.isEmpty ? '' : '\n'}';
 }
-
-String hexOf(List<int> b) =>
-    b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
 /// Sender key prefix hex, epoch, sequence.
 String messageIdText(MessageId m) =>

@@ -129,15 +129,9 @@ class MeshkeepSession extends ChangeNotifier {
     if (inv == null || r == null || since == null || !host.link.isReady) {
       return null;
     }
-    if (inv.secret.length != secret.length) return null;
-    for (var i = 0; i < secret.length; i++) {
-      if (inv.secret[i] != secret[i]) return null;
-    }
+    if (!listEquals(inv.secret, secret)) return null;
     return (runner: r, sinceMonoMs: since);
   }
-
-  /// What the core is told is the companion's flood scope now.
-  Uint8List? get scopeKey => host.scopeKey;
 
   /// Loads the stored invite and results log and follows the connection.
   /// Call once.
@@ -193,7 +187,7 @@ class MeshkeepSession extends ChangeNotifier {
     await _stop();
     // Only the slot that holds this channel is cleared.
     for (final s in host.link.slots) {
-      if (s.index == slot && _same(s.secret, inv.secret)) {
+      if (s.index == slot && listEquals(s.secret, inv.secret)) {
         await host.link.setSlot(s.index, '', Uint8List(16));
       }
     }
@@ -291,7 +285,7 @@ class MeshkeepSession extends ChangeNotifier {
     final inv = _invite;
     if (r == null || inv == null) return;
     final k = host.scopeKey;
-    if (!_sameNullable(k, _scopeSent)) {
+    if (!listEquals(k, _scopeSent)) {
       _scopeSent = k;
       r.inviteChanged(scopedTerms(inv, k));
     }
@@ -498,16 +492,6 @@ class MeshkeepSession extends ChangeNotifier {
     super.dispose();
   }
 
-  static bool _same(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
-
-  static bool _sameNullable(Uint8List? a, Uint8List? b) =>
-      (a == null && b == null) || (a != null && b != null && _same(a, b));
 }
 
 typedef MkRngMaker = MkRng Function();

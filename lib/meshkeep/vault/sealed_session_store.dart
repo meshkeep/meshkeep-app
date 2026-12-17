@@ -9,13 +9,11 @@ import '../bridge/api/store.dart';
 import '../bridge/api/types.dart';
 import '../engine/record_store.dart';
 import '../ui/session_store.dart';
+import '../util/hex.dart';
 import 'vault.dart';
 import 'vault_storage.dart';
 
 const String _session = 'session';
-
-String _hex(List<int> b) =>
-    b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
 Uint8List _unhex(String s) => Uint8List.fromList([
   for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16),
@@ -91,7 +89,7 @@ class SealedRecordStore implements MeshkeepRecordStore {
   final String _hist;
   int? _next;
 
-  String _recKey(RecordKey k) => '${k.class_}-${_hex(k.id)}';
+  String _recKey(RecordKey k) => '${k.class_}-${hexOf(k.id)}';
 
   @override
   Future<Map<RecordKey, Uint8List>> loadRecords() async {
@@ -144,14 +142,14 @@ int _max(int a, int b) => a > b ? a : b;
 
 Map<String, Object?> _entryJson(HistoryEntry e) => {
   'kind': e.kind.index,
-  if (e.payload != null) 'payload': _hex(e.payload!),
+  if (e.payload != null) 'payload': hexOf(e.payload!),
   if (e.received != null) 'received': e.received,
   if (e.message != null)
     'message': {
-      'prefix': _hex(e.message!.senderPrefix),
+      'prefix': hexOf(e.message!.senderPrefix),
       'epoch': e.message!.senderEpoch,
       'seq': e.message!.sequence,
-      'digest': _hex(e.message!.digest),
+      'digest': hexOf(e.message!.digest),
     },
   if (e.senderTs != null) 'senderTs': e.senderTs,
   if (e.text != null) 'text': e.text,

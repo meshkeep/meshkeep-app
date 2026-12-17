@@ -5,6 +5,8 @@
 
 import 'dart:typed_data';
 
+import '../util/hex.dart';
+
 const int cmdMeshkeep = 0xD0;
 const int respMeshkeep = 0x50;
 
@@ -48,7 +50,6 @@ const int passwordMin = 8;
 const int passwordMax = 63;
 const int frameMin = 64;
 const int frameMax = 173;
-const int maxDepotChannels = 9;
 const int maxAreaPaths = 8;
 const int maxPathBytes = 32;
 
@@ -83,8 +84,7 @@ String statusName(int s) {
   return s >= 0x80 ? 'MK_ERR_${s - 0x80}' : 'STATUS_$s';
 }
 
-String hex(List<int> b) =>
-    b.map((e) => e.toRadixString(16).padLeft(2, '0')).join();
+String hex(List<int> b) => hexOf(b);
 
 /// Bytes from hex, ignoring spaces and colons; null if malformed.
 Uint8List? unhex(String s) {
