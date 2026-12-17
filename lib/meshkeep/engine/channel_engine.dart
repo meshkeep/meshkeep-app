@@ -215,6 +215,10 @@ class MeshkeepChannelEngine {
     (m, mono, unix) => m.send(monoMs: mono, unixS: unix, text: text),
   );
 
+  void discard(MessageId message) => _input(
+    (m, mono, unix) => m.discard(monoMs: mono, unixS: unix, message: message),
+  );
+
   void retry(MessageId message) => _input(
     (m, mono, unix) => m.retry(monoMs: mono, unixS: unix, message: message),
   );
