@@ -7,10 +7,16 @@
 // Fails on: a failed check, a request to another origin, a CSP violation, an
 // uncaught page error.
 //
-//   node web-smoke.cjs <build/web dir> [base path, default /] [reload]
+//   node web-smoke.cjs <build/web dir> [base path, default /] [reload|console]
 //
 // With "reload" the page is loaded a second time in the same browser profile
 // and both results must pass (the vault test: create, reload, unlock).
+//
+// With "console" the target is the console build itself (MESHKEEP_CONSOLE):
+// the server sends no policy header, so the one in index.html is what is
+// tested. The test sets the console passphrase, checks that the Organiser
+// section and the version footer render, that a service worker scoped to the
+// base path holds the build, and that the console reopens offline.
 //
 // Needs playwright-core on NODE_PATH. Chrome: CHROME_BIN, else the "chrome"
 // channel.
@@ -44,7 +50,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
-function serve(root, base) {
+function serve(root, base, sendPolicy) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -61,12 +67,68 @@ function serve(root, base) {
       }
       res.writeHead(200, {
         'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-        'Content-Security-Policy': CSP,
+        ...(sendPolicy ? { 'Content-Security-Policy': CSP } : {}),
       });
       fs.createReadStream(file).pipe(res);
     });
     server.listen(0, '127.0.0.1', () => resolve(server));
   });
+}
+
+// Flutter draws to a canvas; its semantics tree is the readable page. The
+// placeholder is clicked from script, as Flutter's own web tests do.
+function shows(page, text) {
+  return page.waitForFunction(
+    (t) => [...document.querySelectorAll('flt-semantics')].some(
+      (e) => (e.getAttribute('aria-label') || '').includes(t) || (e.textContent || '').includes(t),
+    ),
+    text,
+    { timeout: 90000 },
+  );
+}
+
+async function consoleChecks(page, origin, base, log) {
+  const out = {};
+  const check = async (name, fn) => {
+    try {
+      out[name] = !!(await fn());
+    } catch (e) {
+      out[name] = false;
+      log.push(`${name}: ${e.message}`);
+    }
+  };
+  await page.waitForSelector('flt-semantics-placeholder', { state: 'attached', timeout: 90000 });
+  await page.evaluate(() => document.querySelector('flt-semantics-placeholder').click());
+  await check('passphrase screen', async () => { await shows(page, 'Console passphrase'); return true; });
+  const pass = 'console smoke passphrase';
+  await page.getByRole('textbox', { name: 'Passphrase', exact: true }).fill(pass);
+  await page.getByRole('textbox', { name: 'Repeat passphrase' }).fill(pass);
+  await page.getByRole('button', { name: 'Set passphrase' }).click();
+  await check('organiser section', async () => { await shows(page, 'No events yet.'); return true; });
+  await check('footer shows app and core version', async () => {
+    await shows(page, 'Meshkeep');
+    return page.waitForFunction(
+      () => [...document.querySelectorAll('flt-semantics')].some(
+        (e) => /Meshkeep \S+ \| meshkeep-core [0-9a-f]{7}/.test((e.getAttribute('aria-label') || '') + (e.textContent || '')),
+      ),
+      null,
+      { timeout: 30000 },
+    );
+  });
+  await check('service worker scoped to the base path', async () => {
+    const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+    return scope === `${origin}${base}`;
+  });
+  await check('reopens offline', async () => {
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.waitForSelector('flt-semantics-placeholder', { state: 'attached', timeout: 90000 });
+    await page.evaluate(() => document.querySelector('flt-semantics-placeholder').click());
+    await shows(page, 'Unlock');
+    return true;
+  });
+  out.ok = Object.values(out).every((v) => v === true);
+  return out;
 }
 
 async function main() {
@@ -77,7 +139,12 @@ async function main() {
     if (!fs.existsSync(path.join(root, f))) throw new Error(`${f} is not in the build`);
   }
 
-  const server = await serve(root, base);
+  const mode = process.argv[4];
+  const consoleMode = mode === 'console';
+  if (consoleMode && !fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes(CSP)) {
+    throw new Error('index.html does not carry the console Content-Security-Policy');
+  }
+  const server = await serve(root, base, !consoleMode);
   const origin = `http://127.0.0.1:${server.address().port}`;
   const launch = process.env.CHROME_BIN
     ? { executablePath: process.env.CHROME_BIN }
@@ -114,6 +181,20 @@ async function main() {
     });
 
     await page.goto(`${origin}${base}`);
+    if (consoleMode) {
+      result = await consoleChecks(page, origin, base, log);
+      for (const v of await page.evaluate(() => window.__csp)) problems.push(`CSP violation: ${v}`);
+      console.log(`requests: ${seen.size}, all to ${origin}`);
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.ok) problems.push('a console check failed');
+      if (problems.length) {
+        console.error(log.join('\n'));
+        console.error(problems.join('\n'));
+        process.exit(1);
+      }
+      console.log('console smoke: ok');
+      return;
+    }
     try {
       await page.waitForFunction(() => window.__mkSmoke !== undefined, null, { timeout: 90000 });
     } catch (e) {

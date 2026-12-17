@@ -20,6 +20,7 @@ import 'games/chess/chess_service.dart';
 import 'helpers/message_url_image_helper.dart';
 import 'meshkeep/brand/font_licence.dart';
 import 'meshkeep/bridge_init.dart';
+import 'meshkeep/organiser/console_home.dart';
 import 'meshkeep/vault/vault_entry.dart';
 import 'models/image_codec_support.dart';
 import 'screens/connect_screen.dart';
@@ -444,7 +445,9 @@ class _MeshCoreAppState extends State<MeshCoreApp> with WidgetsBindingObserver {
 
   // Chosen once: the settings Consumer below rebuilds MaterialApp, and a new
   // home there would replace the route the user is on.
-  late final Widget _home = widget.connector.hasRadioData
+  late final Widget _home = meshkeepConsole
+      ? const ConsoleHome()
+      : widget.connector.hasRadioData
       ? const ChannelsScreen()
       : const ConnectScreen();
 
