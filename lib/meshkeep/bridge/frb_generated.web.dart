@@ -10,9 +10,11 @@ import 'api/error.dart';
 import 'api/invite.dart';
 import 'api/keys.dart';
 import 'api/member.dart';
+import 'api/provision.dart';
 import 'api/record.dart';
 import 'api/rng.dart';
 import 'api/store.dart';
+import 'api/test_depot.dart';
 import 'api/testkit.dart';
 import 'api/types.dart';
 import 'api/view.dart';
@@ -50,6 +52,22 @@ abstract class MeshkeepCoreApiImplPlatform
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ProvClientPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ProvDeframerPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ProvExchangePtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_TestDepotPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_TestkitDepotPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot;
 
@@ -84,6 +102,30 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ProvClient
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    dynamic raw,
+  );
+
+  @protected
+  ProvDeframer
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    dynamic raw,
+  );
+
+  @protected
+  ProvExchange
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    dynamic raw,
+  );
+
+  @protected
+  TestDepot
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    dynamic raw,
+  );
+
+  @protected
   TestkitDepot
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     dynamic raw,
@@ -114,6 +156,30 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ProvClient
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    dynamic raw,
+  );
+
+  @protected
+  ProvDeframer
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    dynamic raw,
+  );
+
+  @protected
+  ProvExchange
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    dynamic raw,
+  );
+
+  @protected
+  TestDepot
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    dynamic raw,
+  );
+
+  @protected
   TestkitDepot
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     dynamic raw,
@@ -140,6 +206,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   Member
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+    dynamic raw,
+  );
+
+  @protected
+  TestDepot
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
   );
 
@@ -179,6 +251,30 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   MkRng
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
+    dynamic raw,
+  );
+
+  @protected
+  ProvClient
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    dynamic raw,
+  );
+
+  @protected
+  ProvDeframer
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    dynamic raw,
+  );
+
+  @protected
+  ProvExchange
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    dynamic raw,
+  );
+
+  @protected
+  TestDepot
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
   );
 
@@ -228,6 +324,27 @@ abstract class MeshkeepCoreApiImplPlatform
   OutboxState dco_decode_box_autoadd_outbox_state(dynamic raw);
 
   @protected
+  ProvChannelRead dco_decode_box_autoadd_prov_channel_read(dynamic raw);
+
+  @protected
+  ProvChannelReply dco_decode_box_autoadd_prov_channel_reply(dynamic raw);
+
+  @protected
+  ProvDepotInfo dco_decode_box_autoadd_prov_depot_info(dynamic raw);
+
+  @protected
+  ProvFailure dco_decode_box_autoadd_prov_failure(dynamic raw);
+
+  @protected
+  ProvHelloReply dco_decode_box_autoadd_prov_hello_reply(dynamic raw);
+
+  @protected
+  ProvMode dco_decode_box_autoadd_prov_mode(dynamic raw);
+
+  @protected
+  ProvResponse dco_decode_box_autoadd_prov_response(dynamic raw);
+
+  @protected
   ReceiveSource dco_decode_box_autoadd_receive_source(dynamic raw);
 
   @protected
@@ -253,6 +370,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
   ContentKind dco_decode_content_kind(dynamic raw);
@@ -351,6 +471,27 @@ abstract class MeshkeepCoreApiImplPlatform
   OutboxState? dco_decode_opt_box_autoadd_outbox_state(dynamic raw);
 
   @protected
+  ProvChannelRead? dco_decode_opt_box_autoadd_prov_channel_read(dynamic raw);
+
+  @protected
+  ProvChannelReply? dco_decode_opt_box_autoadd_prov_channel_reply(dynamic raw);
+
+  @protected
+  ProvDepotInfo? dco_decode_opt_box_autoadd_prov_depot_info(dynamic raw);
+
+  @protected
+  ProvFailure? dco_decode_opt_box_autoadd_prov_failure(dynamic raw);
+
+  @protected
+  ProvHelloReply? dco_decode_opt_box_autoadd_prov_hello_reply(dynamic raw);
+
+  @protected
+  ProvMode? dco_decode_opt_box_autoadd_prov_mode(dynamic raw);
+
+  @protected
+  ProvResponse? dco_decode_opt_box_autoadd_prov_response(dynamic raw);
+
+  @protected
   ReceiveSource? dco_decode_opt_box_autoadd_receive_source(dynamic raw);
 
   @protected
@@ -375,6 +516,9 @@ abstract class MeshkeepCoreApiImplPlatform
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
+
+  @protected
   List<Uint8List>? dco_decode_opt_list_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -385,6 +529,33 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxStateKind dco_decode_outbox_state_kind(dynamic raw);
+
+  @protected
+  ProvChannelRead dco_decode_prov_channel_read(dynamic raw);
+
+  @protected
+  ProvChannelReply dco_decode_prov_channel_reply(dynamic raw);
+
+  @protected
+  ProvDepotInfo dco_decode_prov_depot_info(dynamic raw);
+
+  @protected
+  ProvFailure dco_decode_prov_failure(dynamic raw);
+
+  @protected
+  ProvHelloReply dco_decode_prov_hello_reply(dynamic raw);
+
+  @protected
+  ProvMode dco_decode_prov_mode(dynamic raw);
+
+  @protected
+  ProvResponse dco_decode_prov_response(dynamic raw);
+
+  @protected
+  ProvStep dco_decode_prov_step(dynamic raw);
+
+  @protected
+  ProvStepKind dco_decode_prov_step_kind(dynamic raw);
 
   @protected
   ReceiveSource dco_decode_receive_source(dynamic raw);
@@ -465,6 +636,30 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ProvClient
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvDeframer
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvExchange
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TestDepot
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TestkitDepot
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     SseDeserializer deserializer,
@@ -495,6 +690,30 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ProvClient
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvDeframer
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvExchange
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TestDepot
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TestkitDepot
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     SseDeserializer deserializer,
@@ -521,6 +740,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   Member
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TestDepot
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
   );
 
@@ -560,6 +785,30 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   MkRng
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvClient
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvDeframer
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvExchange
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TestDepot
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
   );
 
@@ -615,6 +864,37 @@ abstract class MeshkeepCoreApiImplPlatform
   OutboxState sse_decode_box_autoadd_outbox_state(SseDeserializer deserializer);
 
   @protected
+  ProvChannelRead sse_decode_box_autoadd_prov_channel_read(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvChannelReply sse_decode_box_autoadd_prov_channel_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvDepotInfo sse_decode_box_autoadd_prov_depot_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvFailure sse_decode_box_autoadd_prov_failure(SseDeserializer deserializer);
+
+  @protected
+  ProvHelloReply sse_decode_box_autoadd_prov_hello_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvMode sse_decode_box_autoadd_prov_mode(SseDeserializer deserializer);
+
+  @protected
+  ProvResponse sse_decode_box_autoadd_prov_response(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReceiveSource sse_decode_box_autoadd_receive_source(
     SseDeserializer deserializer,
   );
@@ -646,6 +926,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
   ContentKind sse_decode_content_kind(SseDeserializer deserializer);
@@ -758,6 +1041,39 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  ProvChannelRead? sse_decode_opt_box_autoadd_prov_channel_read(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvChannelReply? sse_decode_opt_box_autoadd_prov_channel_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvDepotInfo? sse_decode_opt_box_autoadd_prov_depot_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvFailure? sse_decode_opt_box_autoadd_prov_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvHelloReply? sse_decode_opt_box_autoadd_prov_hello_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvMode? sse_decode_opt_box_autoadd_prov_mode(SseDeserializer deserializer);
+
+  @protected
+  ProvResponse? sse_decode_opt_box_autoadd_prov_response(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReceiveSource? sse_decode_opt_box_autoadd_receive_source(
     SseDeserializer deserializer,
   );
@@ -792,6 +1108,9 @@ abstract class MeshkeepCoreApiImplPlatform
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
   List<Uint8List>? sse_decode_opt_list_list_prim_u_8_strict(
     SseDeserializer deserializer,
   );
@@ -804,6 +1123,33 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   OutboxStateKind sse_decode_outbox_state_kind(SseDeserializer deserializer);
+
+  @protected
+  ProvChannelRead sse_decode_prov_channel_read(SseDeserializer deserializer);
+
+  @protected
+  ProvChannelReply sse_decode_prov_channel_reply(SseDeserializer deserializer);
+
+  @protected
+  ProvDepotInfo sse_decode_prov_depot_info(SseDeserializer deserializer);
+
+  @protected
+  ProvFailure sse_decode_prov_failure(SseDeserializer deserializer);
+
+  @protected
+  ProvHelloReply sse_decode_prov_hello_reply(SseDeserializer deserializer);
+
+  @protected
+  ProvMode sse_decode_prov_mode(SseDeserializer deserializer);
+
+  @protected
+  ProvResponse sse_decode_prov_response(SseDeserializer deserializer);
+
+  @protected
+  ProvStep sse_decode_prov_step(SseDeserializer deserializer);
+
+  @protected
+  ProvStepKind sse_decode_prov_step_kind(SseDeserializer deserializer);
 
   @protected
   ReceiveSource sse_decode_receive_source(SseDeserializer deserializer);
@@ -892,6 +1238,34 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    ProvClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    ProvDeframer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    ProvExchange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    TestDepot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     TestkitDepot self,
     SseSerializer serializer,
@@ -927,6 +1301,34 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    ProvClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    ProvDeframer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    ProvExchange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    TestDepot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     TestkitDepot self,
     SseSerializer serializer,
@@ -957,6 +1359,13 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
     Member self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    TestDepot self,
     SseSerializer serializer,
   );
 
@@ -1002,6 +1411,34 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
     MkRng self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    ProvClient self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    ProvDeframer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    ProvExchange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    TestDepot self,
     SseSerializer serializer,
   );
 
@@ -1076,6 +1513,48 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_prov_channel_read(
+    ProvChannelRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_prov_channel_reply(
+    ProvChannelReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_prov_depot_info(
+    ProvDepotInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_prov_failure(
+    ProvFailure self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_prov_hello_reply(
+    ProvHelloReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_prov_mode(
+    ProvMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_prov_response(
+    ProvResponse self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_receive_source(
     ReceiveSource self,
     SseSerializer serializer,
@@ -1119,6 +1598,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_content_kind(ContentKind self, SseSerializer serializer);
@@ -1253,6 +1735,48 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_prov_channel_read(
+    ProvChannelRead? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_channel_reply(
+    ProvChannelReply? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_depot_info(
+    ProvDepotInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_failure(
+    ProvFailure? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_hello_reply(
+    ProvHelloReply? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_mode(
+    ProvMode? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_response(
+    ProvResponse? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_receive_source(
     ReceiveSource? self,
     SseSerializer serializer,
@@ -1295,6 +1819,9 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_list_list_prim_u_8_strict(
     List<Uint8List>? self,
     SseSerializer serializer,
@@ -1314,6 +1841,42 @@ abstract class MeshkeepCoreApiImplPlatform
     OutboxStateKind self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_prov_channel_read(
+    ProvChannelRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_prov_channel_reply(
+    ProvChannelReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_prov_depot_info(ProvDepotInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_failure(ProvFailure self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_hello_reply(
+    ProvHelloReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_prov_mode(ProvMode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_response(ProvResponse self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_step(ProvStep self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_step_kind(ProvStepKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_receive_source(ReceiveSource self, SseSerializer serializer);
@@ -1453,6 +2016,70 @@ class MeshkeepCoreWire implements BaseWire {
       );
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+        ptr,
+      );
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+        ptr,
+      );
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+        ptr,
+      );
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     int ptr,
   ) => wasmModule
@@ -1522,6 +2149,46 @@ extension type MeshkeepCoreWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMkRng(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvDeframer(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     int ptr,
   );
 

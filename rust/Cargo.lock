@@ -533,7 +533,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "meshkeep-core"
 version = "0.0.0"
-source = "git+https://github.com/meshkeep/meshkeep-core?rev=b74db7016229fdd3005e971add1c6cd4c747cf20#b74db7016229fdd3005e971add1c6cd4c747cf20"
+source = "git+https://github.com/meshkeep/meshkeep-core?rev=d40a9804ce26717f111e8852a47f56cc1a3be426#d40a9804ce26717f111e8852a47f56cc1a3be426"
 dependencies = [
  "aes",
  "ctr",
@@ -544,6 +544,7 @@ dependencies = [
  "raptorq",
  "sha2",
  "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -931,3 +932,9 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"

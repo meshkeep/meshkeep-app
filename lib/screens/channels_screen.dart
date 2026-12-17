@@ -42,6 +42,7 @@ import 'contacts_screen.dart';
 import 'map_screen.dart';
 import '../review_mode/review_mode_banner.dart';
 import '../meshkeep/ui/entry.dart';
+import '../meshkeep/provision/provision.dart';
 import '../meshkeep/ui/strings.dart';
 import '../meshkeep/ui/hidden_channels.dart';
 
@@ -1692,6 +1693,16 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                             onActivate: () {
                               Navigator.pop(sheetContext);
                               openMeshkeepJoin(context);
+                            },
+                          ),
+                          buildOptionCard(
+                            optionIndex: 7,
+                            icon: Icons.settings_input_antenna,
+                            title: ProvText.entry,
+                            subtitle: ProvText.entryDesc,
+                            onActivate: () {
+                              Navigator.pop(sheetContext);
+                              openMeshkeepProvision(context);
                             },
                           ),
                           SectionHeader(
