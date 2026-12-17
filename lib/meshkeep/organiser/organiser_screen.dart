@@ -62,7 +62,6 @@ class OrganiserEnv {
     this.healthSource,
     this.planFiles = const PlanFileIo(),
     this.repeaters,
-
     this.onLock,
   });
 

@@ -4,6 +4,7 @@
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -13,7 +14,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/store.dart';
+import 'package:meshcore_open/meshkeep/engine/record_store.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
+import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
+import 'package:meshcore_open/meshkeep/ui/session.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan.dart';
@@ -23,6 +27,10 @@ import 'package:meshcore_open/meshkeep/vault/sealed_session_store.dart';
 import 'package:meshcore_open/meshkeep/vault/vault.dart';
 import 'package:meshcore_open/meshkeep/vault/vault_screen.dart';
 import 'package:meshcore_open/meshkeep/vault/vault_storage.dart';
+
+import 'bridge_cases.dart' as cases;
+import 'engine_test.dart' as e;
+import 'ui_test.dart' show FakeHost, FakeLink, FakeRunner;
 
 // Fixed before the tests were written.
 const seedRng = 0x5eed0219;
@@ -66,6 +74,7 @@ bool contains(List<int> hay, List<int> needle) {
 
 void main() {
   setUpAll(() async => MeshkeepCore.init());
+  sessionTests();
 
   group('vault', () {
     test('first use sets the passphrase and leaves the vault open', () async {
@@ -342,6 +351,161 @@ void main() {
       await t.pumpAndSettle();
       expect(s.dump(), isEmpty);
       expect(find.byKey(const Key('vault-again')), findsOneWidget);
+    });
+  });
+}
+
+/// A runner that notes whether the vault was open at each call.
+class WatchRunner extends FakeRunner {
+  WatchRunner(this.vault);
+
+  final Vault vault;
+  int starts = 0;
+  int disposes = 0;
+  bool disposedWhileLocked = false;
+  bool get running => starts > disposes;
+
+  @override
+  Future<void> start() async => starts++;
+
+  @override
+  Future<void> dispose() async {
+    disposes++;
+    if (!vault.unlocked) disposedWhileLocked = true;
+  }
+}
+
+class SessionRig {
+  SessionRig(this.vault, this.storage, {Future<void>? openGate}) {
+    link = FakeLink();
+    session = MeshkeepSession(
+      host: FakeHost(link),
+      clock: e.FakeClock(),
+      store: _GatedStore(SealedSessionStore(vault, storage), () => openGate),
+      makeRunner:
+          ({
+            required host,
+            required records,
+            required invite,
+            required terms,
+            required senderPrefix,
+            required slotName,
+          }) {
+            final r = WatchRunner(vault);
+            runners.add(r);
+            return r;
+          },
+    );
+    session.bindVault(vault);
+  }
+
+  final Vault vault;
+  final MemVaultStorage storage;
+  late final FakeLink link;
+  late final MeshkeepSession session;
+  final List<WatchRunner> runners = [];
+}
+
+/// Holds openRecords until a gate future completes, to land a lock mid-start.
+class _GatedStore extends SealedSessionStore {
+  _GatedStore(SealedSessionStore inner, this.gate)
+    : super(inner.vault, inner.storage);
+
+  final Future<void>? Function() gate;
+
+  @override
+  Future<MeshkeepRecordStore> openRecords(String name) async {
+    final g = gate();
+    if (g != null) await g;
+    return super.openRecords(name);
+  }
+}
+
+void sessionTests() {
+  group('session and the vault', () {
+    Future<(SessionRig, MemVaultStorage)> joined({Future<void>? gate}) async {
+      final s = MemVaultStorage();
+      final v = makeVault(s);
+      await v.setUp(pass);
+      final r = SessionRig(v, s, openGate: gate);
+      r.link.connect();
+      await r.session.init();
+      await r.session.join(cases.inviteText);
+      return (r, s);
+    }
+
+    test('lock disposes the runner before the key goes; unlock restarts it',
+        () async {
+      final (r, s) = await joined();
+      expect(r.runners.single.running, isTrue);
+      final before = s.dump().length;
+      await r.vault.lock();
+      expect(r.runners.single.running, isFalse);
+      expect(r.runners.single.disposedWhileLocked, isFalse);
+      expect(r.session.running, isFalse);
+      expect(s.dump().length, before, reason: 'nothing written while locked');
+      await r.vault.unlock(pass);
+      await Future<void>.delayed(Duration.zero);
+      expect(r.runners.length, 2);
+      expect(r.runners.last.running, isTrue);
+      expect(r.session.running, isTrue);
+    });
+
+    test('a lock during a start leaves no runner running', () async {
+      final gate = Completer<void>();
+      final s = MemVaultStorage();
+      final v = makeVault(s);
+      await v.setUp(pass);
+      final r = SessionRig(v, s, openGate: gate.future);
+      r.link.connect();
+      await r.session.init();
+      // join saves the invite, then starts; the start waits on the gate.
+      final joining = r.session.join(cases.inviteText);
+      await Future<void>.delayed(Duration.zero);
+      final locking = v.lock();
+      await Future<void>.delayed(Duration.zero);
+      gate.complete();
+      await joining;
+      await locking;
+      expect(r.runners.where((x) => x.running), isEmpty);
+      expect(r.session.running, isFalse);
+      expect(v.unlocked, isFalse);
+    });
+
+    test('forgot then set-up does not bring the old channel back', () async {
+      final (r, s) = await joined();
+      await r.vault.forgot();
+      expect(r.session.joined, isFalse);
+      expect(s.dump(), isEmpty);
+      await r.vault.setUp('another passphrase');
+      await Future<void>.delayed(Duration.zero);
+      expect(r.runners.length, 1);
+      expect(r.runners.single.running, isFalse);
+      expect(r.session.running, isFalse);
+      expect(await SealedSessionStore(r.vault, s).loadInvite(), isNull);
+    });
+
+    test('the organiser forgets its plans on lock and on forgot', () async {
+      final s = MemVaultStorage();
+      final v = makeVault(s);
+      await v.setUp(pass);
+      final c = OrganiserController(
+        store: SealedEventStore(v, s),
+        clock: e.FakeClock(),
+        rng: MkRng.seeded(seed: seedRng),
+      );
+      v.beforeLock.add(() async => c.reset());
+      v.afterForgot.add(c.reset);
+      await SealedEventStore(v, s).put(makePlan());
+      await c.load();
+      expect(c.plans, hasLength(1));
+      await v.lock();
+      expect(c.plans, isEmpty);
+      await v.unlock(pass);
+      await c.load();
+      expect(c.plans, hasLength(1));
+      await v.forgot();
+      expect(c.plans, isEmpty);
     });
   });
 }

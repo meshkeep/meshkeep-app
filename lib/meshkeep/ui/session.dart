@@ -85,6 +85,7 @@ class MeshkeepSession extends ChangeNotifier {
   final RunnerFactory makeRunner;
 
   bool _paused = false;
+  Future<void> _startDone = Future<void>.value();
 
   Invite? _invite;
   ChannelRunner? _runner;
@@ -305,10 +306,14 @@ class MeshkeepSession extends ChangeNotifier {
     if (inv == null || _runner != null || _starting || _paused) return;
     if (key == null || !host.link.isReady) return;
     _starting = true;
+    final done = Completer<void>();
+    _startDone = done.future;
     try {
       final name = '${hexOf(key.sublist(0, 4))}-'
           '${hexOf(inv.secret.sublist(0, 4))}';
       final records = await store.openRecords(name);
+      // Locked while the records opened: nothing may start.
+      if (_paused) return;
       _scopeSent = host.scopeKey;
       final r = makeRunner(
         host: host,
@@ -328,6 +333,7 @@ class MeshkeepSession extends ChangeNotifier {
       notifyListeners();
     } finally {
       _starting = false;
+      done.complete();
     }
   }
 
@@ -336,7 +342,19 @@ class MeshkeepSession extends ChangeNotifier {
   void bindVault(Vault vault) {
     vault.beforeLock.add(() async {
       _paused = true;
+      // A start in flight finishes first, so it cannot leave a runner behind.
+      await _startDone;
       await _stop();
+      notifyListeners();
+    });
+    // The store was cleared: forget the channel held in memory too.
+    vault.afterForgot.add(() {
+      _invite = null;
+      _items = const [];
+      _gaps = {};
+      _checkedAt = null;
+      _notice = null;
+      _log = ExportLog();
       notifyListeners();
     });
     vault.addListener(() {

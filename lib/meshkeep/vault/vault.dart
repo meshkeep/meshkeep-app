@@ -6,6 +6,8 @@
 
 import 'dart:math';
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../bridge/api/error.dart';
@@ -63,13 +65,20 @@ class Vault extends ChangeNotifier {
       for (var i = 0; i < 32; i++) _random.nextInt(256),
     ]);
     try {
-      final sealed = core.sealPlan(plaintext: key, passphrase: passphrase, rng: _rng);
+      final sealed = core.sealPlan(
+        plaintext: key,
+        passphrase: passphrase,
+        rng: _rng,
+      );
       await storage.put(_meta, _keyRecord, sealed);
     } on MkError catch (e) {
       key.fillRange(0, key.length, 0);
       throw VaultException(
         e.code == 'BadPassphraseLength' ? VaultText.badLength : VaultText.wrong,
       );
+    } on Object {
+      key.fillRange(0, key.length, 0);
+      rethrow;
     }
     _key = key;
     notifyListeners();
@@ -91,6 +100,9 @@ class Vault extends ChangeNotifier {
   /// Run, in order, before the key is forgotten: stop whatever writes.
   final List<Future<void> Function()> beforeLock = [];
 
+  /// Run after the storage is cleared: drop whatever is held in memory.
+  final List<FutureOr<void> Function()> afterForgot = [];
+
   /// Forgets the key, once [beforeLock] has finished. Stored records stay,
   /// sealed.
   Future<void> lock() async {
@@ -109,6 +121,9 @@ class Vault extends ChangeNotifier {
   Future<void> forgot() async {
     await lock();
     await storage.clear();
+    for (final f in List.of(afterForgot)) {
+      await f();
+    }
     notifyListeners();
   }
 

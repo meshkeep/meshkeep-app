@@ -31,13 +31,23 @@ OrganiserController? _shared;
 
 /// The section's one controller, over the app's plan files. The web build
 /// keeps them in IndexedDB, sealed under the console passphrase.
-OrganiserController meshkeepOrganiser() => _shared ??= OrganiserController(
-  store: kIsWeb
-      ? SealedEventStore(meshkeepVault(), meshkeepVault().storage)
-      : FileEventStore(),
-  clock: SystemEngineClock(),
-  rng: MkRng.os(),
-);
+OrganiserController meshkeepOrganiser() {
+  final existing = _shared;
+  if (existing != null) return existing;
+  final c = OrganiserController(
+    store: kIsWeb
+        ? SealedEventStore(meshkeepVault(), meshkeepVault().storage)
+        : FileEventStore(),
+    clock: SystemEngineClock(),
+    rng: MkRng.os(),
+  );
+  if (kIsWeb) {
+    // Plans do not stay in memory while locked or after the store is cleared.
+    meshkeepVault().beforeLock.add(() async => c.reset());
+    meshkeepVault().afterForgot.add(c.reset);
+  }
+  return _shared = c;
+}
 
 /// Tests put their own controller in place of the app's.
 @visibleForTesting
@@ -86,7 +96,6 @@ Future<void> openMeshkeepOrganiser(BuildContext context) {
           rng: MkRng.os(),
           openProvision: openProvisionForPlan,
           repeaters: () => repeaterChoices(connector.allContactsUnfiltered),
-
           onLock: kIsWeb ? () => unawaited(meshkeepVault().lock()) : null,
           healthSource: (plan) {
             final r = session.runnerFor(plan.parsed.secret);
