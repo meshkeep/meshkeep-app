@@ -55,6 +55,11 @@ class ProvisionController extends ChangeNotifier {
   /// The invite the organiser gave, as reissued by each op since.
   Invite? invite;
 
+  /// The depot ID of the last channel added, and how many adds succeeded; a
+  /// listener (the organiser's plan) reads these after each notification.
+  Uint8List? lastAdded;
+  int addCount = 0;
+
   /// The reissued invite's text, once an op changed it.
   String? reissuedText;
 
@@ -184,6 +189,8 @@ class ProvisionController extends ChangeNotifier {
     }
     final r = await _prov!.add(i, areaPaths: paths);
     invite = r.invite;
+    lastAdded = r.depotId;
+    addCount++;
     if (r.reissued) reissuedText = r.inviteText;
     await _refresh();
     _note(ProvText.added);

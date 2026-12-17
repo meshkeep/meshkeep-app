@@ -43,8 +43,7 @@ import 'map_screen.dart';
 import '../review_mode/review_mode_banner.dart';
 import '../meshkeep/core_status.dart';
 import '../meshkeep/ui/entry.dart';
-import '../meshkeep/invite/invite_entry.dart';
-import '../meshkeep/invite/invite_text.dart';
+import '../meshkeep/organiser/organiser_entry.dart';
 import '../meshkeep/provision/provision.dart';
 import '../meshkeep/ui/strings.dart';
 import '../meshkeep/ui/hidden_channels.dart';
@@ -1716,11 +1715,11 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                           buildOptionCard(
                             optionIndex: 8,
                             icon: Icons.qr_code_2,
-                            title: InviteText.entry,
-                            subtitle: InviteText.entryDesc,
+                            title: OrgText.entry,
+                            subtitle: OrgText.entryDesc,
                             onActivate: () {
                               Navigator.pop(sheetContext);
-                              openMeshkeepCreateInvite(context);
+                              openMeshkeepOrganiser(context);
                             },
                           ),
                           buildOptionCard(

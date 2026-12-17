@@ -1,13 +1,17 @@
 // Meshkeep: provision a depot from the app. USB on Android and desktop,
 // Bluetooth through the connected radio (meshkeep-spec, depot provisioning).
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../bridge/api/invite.dart';
 import '../invite/invite_preview.dart';
 import '../ui/scan_screen.dart';
 import 'controller.dart';
+import 'frames.dart' show hex;
 import 'messages.dart';
 import 'provisioner.dart';
 
@@ -20,7 +24,14 @@ class MeshkeepProvisionScreen extends StatefulWidget {
     required this.controller,
     this.scanner = scanInvite,
     this.onShare,
+    this.initialInvite,
+    this.initialPaths = const [],
   });
+
+  /// An invite to start from, and area paths for the depot (`path_len ||
+  /// path`), as the organiser's plan has them.
+  final Invite? initialInvite;
+  final List<Uint8List> initialPaths;
 
   final ProvisionController controller;
   final InviteScanner? scanner;
@@ -48,6 +59,12 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
   @override
   void initState() {
     super.initState();
+    final start = widget.initialInvite;
+    if (start != null) {
+      _invite.text = buildInvite(invite: start);
+      c.invite = start;
+    }
+    _paths.text = widget.initialPaths.map(hex).join('\n');
     if (c.usbAllowed) c.refreshPorts();
   }
 
