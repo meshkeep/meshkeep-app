@@ -29,7 +29,6 @@ import 'bridge_cases.dart' as cases;
 import 'support/fake_clock.dart' show wall0;
 import 'support/ui_rig.dart';
 
-export 'support/ui_rig.dart' show Rig;
 
 String textOf(Invite i) => buildInvite(invite: i);
 
