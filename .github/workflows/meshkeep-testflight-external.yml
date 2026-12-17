@@ -7,15 +7,6 @@ on:
       version:
         description: Version name of the build, e.g. 0.1.0 (from the fieldtest-v tag)
         required: true
-      contact_first_name:
-        description: Beta review contact first name
-        required: true
-      contact_last_name:
-        description: Beta review contact last name
-        required: true
-      contact_phone:
-        description: Beta review contact phone, with country code
-        required: true
 
 permissions:
   contents: read
@@ -29,22 +20,13 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_REVIEW_FIRST_NAME: ${{ secrets.ASC_REVIEW_FIRST_NAME }}
+      ASC_REVIEW_LAST_NAME: ${{ secrets.ASC_REVIEW_LAST_NAME }}
+      ASC_REVIEW_PHONE: ${{ secrets.ASC_REVIEW_PHONE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Mask contact details
-        env:
-          FIRST: ${{ inputs.contact_first_name }}
-          LAST: ${{ inputs.contact_last_name }}
-          PHONE: ${{ inputs.contact_phone }}
-        run: |
-          for v in "$FIRST" "$LAST" "$PHONE"; do echo "::add-mask::$v"; done
       - run: pip install 'PyJWT[crypto]==2.10.1'
       - name: Configure and submit
         env:
           VERSION: ${{ inputs.version }}
-          FIRST: ${{ inputs.contact_first_name }}
-          LAST: ${{ inputs.contact_last_name }}
-          PHONE: ${{ inputs.contact_phone }}
-        run: |
-          python3 scripts/meshkeep/testflight_external.py --version "$VERSION" \
-            --first-name "$FIRST" --last-name "$LAST" --phone "$PHONE"
+        run: python3 scripts/meshkeep/testflight_external.py --version "$VERSION"

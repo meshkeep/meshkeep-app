@@ -18,7 +18,7 @@ If a run fails, its log says why. A missing secret is named in the first step.
 
 ### Setting up external testing
 
-Run the `meshkeep-testflight-external` workflow by hand once a build has finished processing. Inputs: `version` (for example `0.1.0`) and the beta review contact's first name, last name and phone (with country code). The contact details are typed at run time and never stored in the repo.
+Run the `meshkeep-testflight-external` workflow by hand once a build has finished processing. Input: `version` (for example `0.1.0`). The beta review contact comes from the org secrets `ASC_REVIEW_FIRST_NAME`, `ASC_REVIEW_LAST_NAME` and `ASC_REVIEW_PHONE` (phone with country code), so nothing personal is stored in the repo.
 
 It creates the external group "Field test" with a public link, sets the beta app description, feedback email (app-support@tomfanning.name) and privacy policy (https://meshkeep.github.io/privacy.html), fills in the review details and notes, sets what to test, adds the latest processed build of that version to the group, submits it for beta app review and prints the public link. Rerunning is safe; it only changes what differs. It uses the same ASC secrets as `meshkeep-ios`, and the script is `scripts/meshkeep/testflight_external.py`.
 

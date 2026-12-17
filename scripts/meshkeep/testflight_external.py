@@ -26,8 +26,8 @@ DESCRIPTION = (
 PRIVACY_URL = "https://meshkeep.github.io/privacy.html"
 FEEDBACK_EMAIL = "app-support@tomfanning.name"
 REVIEW_NOTES = (
-    "Meshkeep talks to a MeshCore LoRa radio over Bluetooth, which the reviewer will not have. "
-    "The app works without one: contacts, channels, the map and settings can all be browsed offline. "
+    "Meshkeep is a client for a MeshCore LoRa radio, which connects over Bluetooth; the reviewer will not have one. "
+    "Without a radio the app opens to its connect screen, and the app settings and About screens can be viewed. "
     "No account or sign-in is needed."
 )
 WHAT_TO_TEST = (
@@ -140,7 +140,8 @@ def ensure_review_detail(app, first, last, phone):
 def find_build(app, version):
     r = call("GET", "/v1/builds", query={
         "filter[app]": app, "filter[preReleaseVersion.version]": version,
-        "filter[processingState]": "VALID", "sort": "-uploadedDate", "limit": 1})
+        "filter[processingState]": "VALID", "filter[expired]": "false",
+        "filter[preReleaseVersion.platform]": "IOS", "sort": "-uploadedDate", "limit": 1})
     if not r["data"]:
         sys.exit("::error::No processed build for version %s yet. Builds show as Processing for 10 to 30 minutes after upload; rerun later." % version)
     b = r["data"][0]
@@ -166,8 +167,8 @@ def ensure_whats_new(build):
 
 
 def ensure_in_group(group, build):
-    r = call("GET", "/v1/betaGroups/%s/builds" % group, query={"limit": 200})
-    if any(b["id"] == build for b in r["data"]):
+    r = call("GET", "/v1/builds", query={"filter[id]": build, "filter[betaGroups]": group})
+    if r["data"]:
         log("Build is already in the group.")
         return
     call("POST", "/v1/betaGroups/%s/relationships/builds" % group,
@@ -189,17 +190,16 @@ def ensure_submitted(build):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--version", required=True)
-    p.add_argument("--first-name", required=True)
-    p.add_argument("--last-name", required=True)
-    p.add_argument("--phone", required=True)
     a = p.parse_args()
-    for v in ("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"):
+    for v in ("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8",
+              "ASC_REVIEW_FIRST_NAME", "ASC_REVIEW_LAST_NAME", "ASC_REVIEW_PHONE"):
         if not os.environ.get(v):
             sys.exit("::error::%s is not set." % v)
     app = find_app()
     group = ensure_group(app)
     ensure_app_localization(app)
-    ensure_review_detail(app, a.first_name, a.last_name, a.phone)
+    ensure_review_detail(app, os.environ["ASC_REVIEW_FIRST_NAME"], os.environ["ASC_REVIEW_LAST_NAME"],
+                         os.environ["ASC_REVIEW_PHONE"])
     build = find_build(app, a.version)
     ensure_whats_new(build)
     ensure_in_group(group["id"], build)
