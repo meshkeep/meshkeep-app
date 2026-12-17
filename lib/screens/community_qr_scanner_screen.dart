@@ -9,6 +9,7 @@ import '../connector/meshcore_connector.dart';
 import '../helpers/snack_bar_builder.dart';
 import '../helpers/utf8_length_limiter.dart';
 import '../l10n/l10n.dart';
+import '../meshkeep/core_status.dart';
 import '../meshkeep/ui/entry.dart';
 import '../models/community.dart';
 import '../storage/community_store.dart';
@@ -100,7 +101,7 @@ class _CommunityQrScannerScreenState extends State<CommunityQrScannerScreen> {
     var leaving = false;
 
     try {
-      if (_isMeshkeepInvite(data)) {
+      if (meshkeepCoreReady && _isMeshkeepInvite(data)) {
         // Hand over to the Meshkeep join flow in place of this screen.
         leaving = true;
         await openMeshkeepJoin(context, invite: data.trim(), replace: true);

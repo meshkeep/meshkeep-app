@@ -97,3 +97,4 @@ keystore.properties
 
 # Written by scripts/onnx.sh off (ONNX-free build)
 /pubspec_overrides.yaml
+/web/pkg/

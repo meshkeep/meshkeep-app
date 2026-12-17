@@ -12,7 +12,7 @@ The app calls the Meshkeep protocol core, written in Rust ([ADR 0015](https://gi
 
 ## Versions
 
-- meshkeep-core: commit `d40a9804ce26717f111e8852a47f56cc1a3be426` (meshkeep-core PR 57, merged), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases.
+- meshkeep-core: commit `a9f693300ef58cfd9cc8093717e2ec8dc1bc557e` (meshkeep-core tag `fieldtest-core-v2`), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases ([release runbook](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/release.md)): `rev` stays the full SHA of the tag's commit.
 - flutter_rust_bridge 2.13.0: the same version in `rust/Cargo.toml`, `pubspec.yaml` (both packages) and `FRB_VERSION` in `meshkeep-ci.yml`.
 
 ## What it exposes
@@ -57,7 +57,14 @@ Change `rev` in `rust/Cargo.toml` and the commit above, run `cargo update -p mes
 
 ## Web
 
-The web build compiles the generated web bindings but does not load the core yet (meshkeep-spec#81).
+The web build runs the same core as WebAssembly ([meshkeep-spec#81](https://github.com/meshkeep/meshkeep-spec/issues/81)).
+
+- `scripts/meshkeep/build-web-core.sh` builds `rust/` for `wasm32-unknown-unknown` (size profile, set in the script, not in `Cargo.toml`) and runs `wasm-bindgen --target no-modules` into `web/pkg/` (git-ignored). It needs the `wasm32-unknown-unknown` target (`rust/rust-toolchain.toml`) and `wasm-bindgen-cli` at the exact version in `rust/Cargo.lock`; it stops with the install command if that differs. Run it before `flutter build web`; Flutter copies `web/pkg/` into the build, so the service worker caches it too.
+- `web/index.html` loads `pkg/meshkeep_bridge.js`. The script appends `window.wasm_bindgen = wasm_bindgen;` to it: flutter_rust_bridge reads the glue from `window`, and its own loader would do that with `new Function`, which a CSP without `'unsafe-eval'` blocks ([web console, hosting](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/web-console.md#hosting)). `lib/meshkeep/bridge_init.dart` (`initMeshkeepCore`, called from `main`) starts the module itself on the web; only `'wasm-unsafe-eval'` is needed. Native builds load the library the build hook bundles, as before. Nothing is fetched from another origin.
+- The browser has no filesystem: `ChannelStore` (`rust/src/api/store.rs`) throws `Storage` on the web. A web store is [meshkeep-spec#219](https://github.com/meshkeep/meshkeep-spec/issues/219). `MkRng.os()` uses `crypto.getRandomValues` (`getrandom` with `js` on wasm targets).
+- The `seal` feature of meshkeep-core is not enabled yet: the bridge does not expose sealed files, and the organiser console's issue turns it on. It builds for `wasm32-unknown-unknown` at the pinned commit.
+- `lib/meshkeep/web/smoke_main.dart` is a web entry point of its own for the browser test: it starts the core, parses an invite, seals and opens a record, takes a random secret from the browser, and opens a channel as a member on fixed times. `scripts/meshkeep/web-smoke.cjs` serves its build under `/console/` with the console's CSP, opens it in headless Chrome (playwright-core), and fails on a failed check, a request to another origin, a CSP violation or a page error. CI job `web` in `meshkeep-ci.yml` runs both builds and the test.
+- The wasm module is built without threads, which is enough because every bridge call is synchronous.
 
 ## Channel screens
 

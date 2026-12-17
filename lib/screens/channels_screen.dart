@@ -41,6 +41,7 @@ import 'community_qr_scanner_screen.dart';
 import 'contacts_screen.dart';
 import 'map_screen.dart';
 import '../review_mode/review_mode_banner.dart';
+import '../meshkeep/core_status.dart';
 import '../meshkeep/ui/entry.dart';
 import '../meshkeep/invite/invite_entry.dart';
 import '../meshkeep/invite/invite_text.dart';
@@ -1687,7 +1688,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                             subtitle: sheetContext.l10n.channels_scanQrCodeDesc,
                           ),
                           if (selectedOption == 4) buildExpandedContent()!,
-                          buildOptionCard(
+                          if (meshkeepCoreReady)
+                            buildOptionCard(
                             optionIndex: 6,
                             icon: Icons.hub_outlined,
                             title: MkText.entryJoin,
@@ -1697,7 +1699,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                               openMeshkeepJoin(context);
                             },
                           ),
-                          buildOptionCard(
+                          if (meshkeepCoreReady)
+                            buildOptionCard(
                             optionIndex: 7,
                             icon: Icons.settings_input_antenna,
                             title: ProvText.entry,

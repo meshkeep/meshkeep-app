@@ -53,18 +53,6 @@ jobs:
           flutter-version-file: pubspec.yaml
           cache: true
       - run: flutter pub get
-      - run: flutter analyze --fatal-infos --fatal-warnings
-      # test/screens/copy_messages_test.dart fails on upstream itself (red on
-      # upstream CI since 2026-12-07), so it is left out here. Only that file.
-      # Remove when upstream fixes it.
-      - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
-      # test/meshkeep/brand_screens_test.dart writes the channel screen, light and dark.
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: brand-screens
-          path: build/screenshots
-          if-no-files-found: warn
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-expand
@@ -83,6 +71,18 @@ jobs:
             lib/meshkeep/bridge
             rust/src/frb_generated.rs
           if-no-files-found: ignore
+      - run: flutter analyze --fatal-infos --fatal-warnings
+      # test/screens/copy_messages_test.dart fails on upstream itself (red on
+      # upstream CI since 2026-12-07), so it is left out here. Only that file.
+      # Remove when upstream fixes it.
+      - run: find test -name '*_test.dart' ! -path test/screens/copy_messages_test.dart | sort | xargs flutter test -r github
+      # test/meshkeep/brand_screens_test.dart writes the channel screen, light and dark.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brand-screens
+          path: build/screenshots
+          if-no-files-found: warn
 
   android-apk:
     runs-on: ubuntu-latest
@@ -134,6 +134,8 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 
+  # The web build with the Rust core as WebAssembly (meshkeep-spec#81), and a
+  # headless Chromium run of the core inside it under the web console's CSP.
   web:
     runs-on: ubuntu-latest
     steps:
@@ -142,8 +144,39 @@ jobs:
         with:
           flutter-version-file: pubspec.yaml
           cache: true
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - name: wasm-bindgen-cli at the version in rust/Cargo.lock
+        run: |
+          v=$(grep -A1 '^name = "wasm-bindgen"$' rust/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          test -n "$v"
+          curl -sSfL "https://github.com/rustwasm/wasm-bindgen/releases/download/$v/wasm-bindgen-$v-x86_64-unknown-linux-musl.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/wasm-bindgen-$v-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
       - run: flutter pub get
+      - run: scripts/meshkeep/build-web-core.sh
+      - name: Smoke entry point (the core in a browser)
+        run: |
+          flutter build web --release --no-pub --no-web-resources-cdn --base-href /console/ --target lib/meshkeep/web/smoke_main.dart
+          mv build/web build/web-smoke
+      - name: Smoke test in headless Chrome
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.66.0
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/meshkeep/web-smoke.cjs build/web-smoke /console/
       - run: flutter build web --release --no-pub --no-web-resources-cdn
+      - name: The core is in the app build
+        run: |
+          ls -l build/web/pkg
+          test -s build/web/pkg/meshkeep_bridge_bg.wasm
+          test -s build/web/pkg/meshkeep_bridge.js
+          grep -q 'pkg/meshkeep_bridge.js' build/web/index.html
+          {
+            echo "WASM core: $(stat -c %s build/web/pkg/meshkeep_bridge_bg.wasm) bytes, $(gzip -9 -c build/web/pkg/meshkeep_bridge_bg.wasm | wc -c) gzipped"
+            echo "build/web: $(du -sb build/web | cut -f1) bytes"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The bridge test inside the Linux desktop app: proves the build hook
   # bundles the Rust core and the app loads it.
@@ -176,6 +209,10 @@ jobs:
       # No ONNX Runtime: the image codec is not under test here.
       - run: scripts/onnx.sh off
       - run: xvfb-run -a flutter test integration_test/meshkeep_bridge_test.dart -d linux -r github
+        env:
+          MESHCORE_BUILD_APPIMAGE: "0"
+      # The app's real main() must load the core (a separate run: the core starts once per process).
+      - run: xvfb-run -a flutter test integration_test/meshkeep_startup_test.dart -d linux -r github
         env:
           MESHCORE_BUILD_APPIMAGE: "0"
       - name: Rust core in the bundle

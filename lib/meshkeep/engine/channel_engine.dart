@@ -492,7 +492,10 @@ class MeshkeepChannelEngine {
     _timer = null;
     _timerAt = at;
     if (at == null) return;
-    _timer = clock.at(at, () {
+    // A deadline already past is retried in a second, not at once: the core
+    // can keep reporting one that a tick did not retire (fieldtest-core-v1),
+    // which would otherwise spin.
+    _timer = clock.at(at <= clock.monoMs ? clock.monoMs + 1000 : at, () {
       _timer = null;
       _timerAt = null;
       _input((m, mono, unix) => m.tick(monoMs: mono, unixS: unix));

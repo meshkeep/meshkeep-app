@@ -253,6 +253,9 @@ enum MemberEventKind {
   /// Show that `depot` is not storing.
   depotNotStoring,
 
+  /// Withdraw the not-storing notice for `depot`.
+  depotStoring,
+
   /// A channel packet heard for the first time: `payload`, `received`.
   /// Keep it for history and give it back with `replay_heard`.
   heard,

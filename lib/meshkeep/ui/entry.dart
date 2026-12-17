@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../connector/meshcore_connector.dart';
 import '../bridge/api/rng.dart';
 import '../engine/clock.dart';
+import '../core_status.dart';
 import 'channel_screen.dart';
 import 'host.dart';
 import 'join_screen.dart';
@@ -58,6 +59,7 @@ Future<void> openMeshkeepJoin(
   String? invite,
   bool replace = false,
 }) {
+  if (!meshkeepCoreReady) return Future<void>.value();
   final session = meshkeepSession(context.read<MeshCoreConnector>());
   final route = MaterialPageRoute<void>(
     builder: (_) => MeshkeepJoinScreen(
@@ -77,6 +79,7 @@ class MeshkeepEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!meshkeepCoreReady) return const SizedBox.shrink();
     final s = meshkeepSession(context.read<MeshCoreConnector>());
     return MeshkeepEntryView(session: s, share: shareExport);
   }

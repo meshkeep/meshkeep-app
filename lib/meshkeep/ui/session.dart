@@ -361,6 +361,11 @@ class MeshkeepSession extends ChangeNotifier {
         if (e.depot != null) {
           _notice = MkText.depotNotStoring(hexOf(e.depot!));
         }
+      case MemberEventKind.depotStoring:
+        if (e.depot != null &&
+            _notice == MkText.depotNotStoring(hexOf(e.depot!))) {
+          _notice = null;
+        }
       case MemberEventKind.storageFault:
         _notice = MkText.storageFault;
       case MemberEventKind.storageRecovered:
