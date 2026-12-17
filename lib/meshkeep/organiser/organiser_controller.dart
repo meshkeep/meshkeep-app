@@ -112,7 +112,9 @@ class OrganiserController extends ChangeNotifier {
   Future<void> removePlanned(EventPlan plan, int index) =>
       _put(removePlannedDepot(plan, index, _now));
 
-  Future<void> _queue = Future.value();
+  // Made on first use, so it belongs to the caller's zone (tests run on fake
+  // async).
+  Future<void>? _queue;
 
   /// A provisioning visit changed the invite: it added the event's channel to
   /// the depot at [index] ([depotId] set), or removed one or changed ESP-NOW
@@ -124,7 +126,7 @@ class OrganiserController extends ChangeNotifier {
     Invite invite,
     Map<String, Object?> visit,
   ) {
-    final run = _queue.then((_) async {
+    final run = (_queue ??= Future<void>.value()).then((_) async {
       final plan = await store.get(planId);
       if (plan == null || plan.replaced) return;
       if (depotId == null) {
