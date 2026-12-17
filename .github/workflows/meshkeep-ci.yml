@@ -211,6 +211,10 @@ jobs:
       - run: xvfb-run -a flutter test integration_test/meshkeep_bridge_test.dart -d linux -r github
         env:
           MESHCORE_BUILD_APPIMAGE: "0"
+      # The app's real main() must load the core (a separate run: the core starts once per process).
+      - run: xvfb-run -a flutter test integration_test/meshkeep_startup_test.dart -d linux -r github
+        env:
+          MESHCORE_BUILD_APPIMAGE: "0"
       - name: Rust core in the bundle
         run: find build/linux -name libmeshkeep_bridge.so | grep bundle/lib/
 

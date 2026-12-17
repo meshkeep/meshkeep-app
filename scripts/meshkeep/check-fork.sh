@@ -165,6 +165,9 @@ has hook/build.dart "cratePath: 'rust'" "build hook does not build rust/"
 has lib/main.dart 'await initMeshkeepCore();' "main.dart does not load the Rust core"
 has web/index.html 'pkg/meshkeep_bridge.js' "web/index.html does not load the WebAssembly core"
 has .github/workflows/meshkeep-ci.yml 'scripts/meshkeep/build-web-core.sh' "web CI does not build the WebAssembly core"
+has web/index.html 'src="meshkeep_loader.js"' "web/index.html does not load meshkeep_loader.js"
+# No inline script: the web console's CSP has no 'unsafe-inline' for scripts.
+if grep -oE '<script[^>]*>' web/index.html | grep -vq 'src='; then bad "web/index.html has an inline script (CSP)"; fi
 test -x scripts/meshkeep/build-web-core.sh || bad "scripts/meshkeep/build-web-core.sh is missing"
 
 # No seasonal content: no bundled theme assets, no preset list, no entry points.

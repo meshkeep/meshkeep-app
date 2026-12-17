@@ -93,6 +93,7 @@ t "bridge dependency removed" pubspec.yaml 's/  flutter_rust_bridge: [^\n]*\n//'
 t "bridge hooks dependency removed" pubspec.yaml 's/  flutter_rust_bridge_hooks: [^\n]*\n//'
 t "core not loaded at start" lib/main.dart 's/await initMeshkeepCore\(\);//'
 t "web page does not load the core" web/index.html 's/pkg\/meshkeep_bridge\.js/x.js/'
+t "inline script in index.html" web/index.html 's/<script src="meshkeep_loader\.js"><\/script>/<script src="meshkeep_loader.js"><\/script><script>x()<\/script>/'
 t "web CI does not build the core" .github/workflows/meshkeep-ci.yml 's/scripts\/meshkeep\/build-web-core\.sh/true/g'
 
 # Mutations that add or corrupt files.

@@ -1,5 +1,6 @@
 // Meshkeep: browser smoke test of the Rust core, built as a web entry point of
-// its own (scripts/meshkeep/web-smoke.sh). It starts the WebAssembly core the
+// its own (the `web` job in .github/workflows/meshkeep-ci.yml, run by
+// scripts/meshkeep/web-smoke.cjs). It starts the WebAssembly core the
 // way the app does, parses an invite, seals and opens a record, and opens a
 // channel as a member. The result is left in window.__mkSmoke as JSON for the
 // headless browser to read. Not part of the app.
