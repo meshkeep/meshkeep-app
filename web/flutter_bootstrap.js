@@ -1,5 +1,8 @@
-// Meshkeep: Flutter's loader without its service worker. The console's one worker
-// is web/console_sw.js, registered by meshkeep_loader.js.
 {{flutter_js}}
 {{flutter_build_config}}
-_flutter.loader.load();
+// Fallback fonts come from this host (scripts/web_fallback_fonts.dart), not fonts.gstatic.com.
+_flutter.loader.load({
+  config: {
+    fontFallbackBaseUrl: new URL('fallback-fonts/', document.baseURI).href,
+  },
+});

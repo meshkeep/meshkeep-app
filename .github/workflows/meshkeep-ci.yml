@@ -154,6 +154,8 @@ jobs:
         run: scripts/meshkeep/install-wasm-bindgen.sh "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: flutter pub get
       - run: scripts/meshkeep/build-web-core.sh
+      - name: Fallback fonts, served from our host (upstream 99.0.5)
+        run: dart run scripts/web_fallback_fonts.dart
       - name: Smoke entry point (the core in a browser)
         run: |
           flutter build web --release --no-pub --no-web-resources-cdn --base-href /console/ --target lib/meshkeep/web/smoke_main.dart
