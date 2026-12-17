@@ -4,6 +4,7 @@
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -568,11 +569,11 @@ void main() {
       // The provisioning screen reports the channel it added.
       final plan = controller.byId(id)!;
       final newId = unhex('0a0b0c0d')!;
-      await lastReport!(
+      unawaited(lastReport!(
         newId,
         inviteWithDepot(plan.parsed, newId),
         {'at': from + 30},
-      );
+      ));
       await t.pumpAndSettle();
       final d = controller.byId(id)!.depots.single;
       expect(d.state, DepotState.provisioned);
