@@ -181,9 +181,9 @@ impl MemberEvent {
     }
 }
 
-fn event_to(e: CoreEvent) -> MemberEvent {
+fn event_to(e: CoreEvent) -> Option<MemberEvent> {
     use MemberEventKind as K;
-    match e {
+    Some(match e {
         CoreEvent::Queued {
             message,
             sender_ts,
@@ -249,7 +249,9 @@ fn event_to(e: CoreEvent) -> MemberEvent {
         },
         CoreEvent::StorageFault => MemberEvent::empty(K::StorageFault),
         CoreEvent::StorageRecovered => MemberEvent::empty(K::StorageRecovered),
-    }
+        // The app has no kind for it; meshkeep-spec#275 tracks it.
+        CoreEvent::EarlierOnDepot { .. } => return None,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,8 +273,8 @@ pub struct MemberOutput {
     pub event: Option<MemberEvent>,
 }
 
-fn output_to(o: CoreOutput) -> MemberOutput {
-    match o {
+fn output_to(o: CoreOutput) -> Option<MemberOutput> {
+    Some(match o {
         CoreOutput::Persist { key, value } => MemberOutput {
             kind: MemberOutputKind::Persist,
             key: Some(key_to(&key)),
@@ -283,9 +285,9 @@ fn output_to(o: CoreOutput) -> MemberOutput {
             kind: MemberOutputKind::Event,
             key: None,
             value: None,
-            event: Some(event_to(e)),
+            event: Some(event_to(e)?),
         },
-    }
+    })
 }
 
 /// A packet for the radio.
@@ -562,7 +564,13 @@ impl Member {
     /// `persist_done`.
     #[frb(sync)]
     pub fn poll_output(&mut self) -> Option<MemberOutput> {
-        self.inner.poll_output().map(output_to)
+        // Events with no app kind (EarlierOnDepot) are skipped.
+        while let Some(o) = self.inner.poll_output() {
+            if let Some(out) = output_to(o) {
+                return Some(out);
+            }
+        }
+        None
     }
 
     /// Answers the last `Persist`: `ok` only once the record is durable.
