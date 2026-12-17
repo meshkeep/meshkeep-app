@@ -16,7 +16,7 @@ abstract final class InviteText {
   static const String advanced = 'Advanced';
   static const String region = 'Region';
   static const String regionHelp =
-      'Optional. Only repeaters that carry it relay the event.';
+      'Leave blank unless your repeaters use regions.';
   static const String regenerate = 'Suggest a region';
   static const String espnow = 'Depot ESP-NOW channel';
   static const String espnowHelp = 'The Wi-Fi channel firmware depots sync on.';

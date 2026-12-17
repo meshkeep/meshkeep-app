@@ -98,8 +98,13 @@ class AreaPathField extends StatelessWidget {
             enableSuggestions: false,
             decoration: InputDecoration(
               labelText: VisitText.pathsTitle,
-              helperText:
-                  '${VisitText.pathsCount(_lines(controller.text).length, maxAreaPaths)}. ${VisitText.hexHint}',
+              hintText: VisitText.hexHint,
+              helperText: VisitText.pathsHelp,
+              helperMaxLines: 3,
+              counterText: VisitText.pathsCount(
+                _lines(controller.text).length,
+                maxAreaPaths,
+              ),
               errorText: error,
             ),
           ),
