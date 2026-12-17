@@ -1,6 +1,6 @@
 name: meshkeep-ios
 
-# Signed iOS build uploaded to TestFlight. Tags fieldtest-v* and manual runs only.
+# Signed iOS build uploaded to TestFlight. Tags fieldtest-v* upload; manual runs sign and export only.
 # Archive unsigned, sign at export with the App Store Connect API key and
 # automatic cloud signing, so no certificate or profile secrets are kept.
 on:
@@ -59,6 +59,7 @@ jobs:
           BUILD_NAME: ${{ steps.version.outputs.name }}
           BUILD_NUMBER: ${{ github.run_number }}
           MAP_TILE_KEY: ${{ secrets.MAP_TILE_KEY }}
+          UPLOAD: ${{ github.event_name == 'push' && github.ref_type == 'tag' && 'upload' || 'export' }}
         run: |
           key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           trap 'rm -f "$key"' EXIT
@@ -74,7 +75,7 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>$UPLOAD</string>
             <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>$TEAM_ID</string>
           </dict></plist>
