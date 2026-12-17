@@ -103,11 +103,19 @@ async function consoleChecks(page, origin, base, log) {
   await check('passphrase screen', async () => { await shows(page, 'Console passphrase'); return true; });
   const pass = 'console smoke passphrase';
   await check('set passphrase', async () => {
-    await page.getByRole('textbox', { name: 'Passphrase', exact: true }).click({ timeout: 20000 });
-    await page.keyboard.type(pass);
-    await page.keyboard.press('Tab');
-    await page.keyboard.type(pass);
-    log.push('inputs: ' + (await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.type + ':' + i.value.length).join(' '))));
+    // Typing into the semantics inputs can drop or repeat a key while the page rebuilds: retype until both hold the passphrase.
+    for (let i = 0; ; i++) {
+      await page.getByRole('textbox', { name: 'Passphrase', exact: true }).click({ timeout: 20000 });
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type(pass, { delay: 40 });
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type(pass, { delay: 40 });
+      const lens = await page.evaluate(() => [...document.querySelectorAll('input')].map((e) => e.value.length));
+      log.push('inputs: ' + lens.join(' '));
+      if (lens.length === 2 && lens.every((n) => n === pass.length)) break;
+      if (i >= 3) throw new Error('the passphrase did not go in');
+    }
     await page.getByRole('button', { name: 'Set passphrase' }).click({ timeout: 20000 });
     return true;
   });

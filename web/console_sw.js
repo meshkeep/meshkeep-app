@@ -1,7 +1,6 @@
 // Meshkeep: the web console's service worker. It keeps the build in a cache so the
 // console opens without internet once loaded (meshkeep-spec docs/web-console.md,
-// Hosting). Scope is the console's own folder. The build installs it as
-// flutter_service_worker.js, the file Flutter's bootstrap registers. scripts/meshkeep/console-sw-manifest.sh
+// Hosting). Scope is the console's own folder. scripts/meshkeep/console-sw-manifest.sh
 // writes console_files.json next to this file and replaces VERSION after the build,
 // so a new build is a new worker and a new cache.
 const VERSION = '__CONSOLE_VERSION__';
