@@ -5,6 +5,7 @@
 use flutter_rust_bridge::frb;
 use meshkeep_core::depot::DepotChannelRecord;
 use meshkeep_core::keys::ChannelSecret;
+use zeroize::Zeroizing;
 
 use crate::api::error::MkError;
 use crate::api::invite::{from_core, to_core, Invite};
@@ -181,6 +182,7 @@ impl ProvClient {
 
     #[frb(sync)]
     pub fn unlock(&mut self, password: Vec<u8>) -> ProvExchange {
+        let password = Zeroizing::new(password);
         ProvExchange {
             inner: self.inner.unlock(&password),
         }
@@ -188,6 +190,7 @@ impl ProvClient {
 
     #[frb(sync)]
     pub fn set_password(&mut self, password: Vec<u8>) -> ProvExchange {
+        let password = Zeroizing::new(password);
         ProvExchange {
             inner: self.inner.set_password(&password),
         }
