@@ -105,6 +105,12 @@ class VisitFacts {
 
   bool get hasFault => (faults ?? 0) != 0;
 
+  /// More than [storeUsedFlagPercent] of the store is in use, exactly.
+  bool get storeOver =>
+      storeUsed != null &&
+      (storeBytes ?? 0) > 0 &&
+      storeUsed! * 100 > storeUsedFlagPercent * storeBytes!;
+
   /// Percent of the store in use, if both figures are known.
   int? get usedPercent => (storeUsed == null || (storeBytes ?? 0) <= 0)
       ? null
@@ -186,10 +192,7 @@ Set<HealthFlag> depotFlags({
       heardEpoch != visit.epoch) {
     flags.add(HealthFlag.epochChanged);
   }
-  final pct = visit.usedPercent;
-  if (pct != null && pct > storeUsedFlagPercent) {
-    flags.add(HealthFlag.storeFull);
-  }
+  if (visit.storeOver) flags.add(HealthFlag.storeFull);
   if (visit.hasFault) flags.add(HealthFlag.fault);
   if (pathsDue) flags.add(HealthFlag.pathsChanged);
   return flags;
