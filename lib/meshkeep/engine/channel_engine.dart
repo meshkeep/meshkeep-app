@@ -82,6 +82,7 @@ class MeshkeepChannelEngine {
     required this.terms,
     required this.slotName,
     required MkRng Function() rng,
+    this.newMember = Member.new,
   }) : _rng = rng;
 
   final CompanionLink link;
@@ -99,6 +100,15 @@ class MeshkeepChannelEngine {
   final String slotName;
   final MkRng Function() _rng;
 
+  /// Makes the core's member. Tests give one that keeps what it made.
+  final Member Function({
+    required List<int> secret,
+    required List<int> senderPrefix,
+    required InviteTerms terms,
+    required MkRng rng,
+  })
+  newMember;
+
   final _events = StreamController<MemberEvent>.broadcast(sync: true);
   final List<StreamSubscription<Object?>> _subs = [];
   Member? _member;
@@ -115,6 +125,7 @@ class MeshkeepChannelEngine {
   int _historyFailures = 0;
   EngineTimer? _historyTimer;
   bool _listening = false;
+  bool _disposed = false;
 
   /// Channel data heard before the core was started: the companion's offline
   /// queue arrives while records and history load.
@@ -144,48 +155,51 @@ class MeshkeepChannelEngine {
       _listening = true;
       _subs.add(link.frames.listen(_onFrame));
     }
-    final m = Member(
+    final m = newMember(
       secret: secret,
       senderPrefix: senderPrefix,
       terms: terms,
       rng: _rng(),
     );
-    final records = await store.loadRecords();
-    for (final e in records.entries) {
-      try {
-        m.restore(key: e.key, value: e.value);
-      } on MkError {
-        // A newer record makes start refuse; a damaged one is left out.
-      }
-    }
-    for (final h in await store.loadHistory()) {
-      switch (h.kind) {
-        case HistoryKind.heard:
-          m.replayHeard(payload: h.payload!, received: h.received!);
-        case HistoryKind.own:
-          m.replayOwn(
-            message: h.message!,
-            senderTs: h.senderTs!,
-            text: h.text!,
-            received: h.senderTs!,
-          );
-        case HistoryKind.state:
-          _lastStates[h.message!] = h.state!;
-      }
-    }
+    // Disposed on every way out until the engine holds it.
+    var held = false;
     try {
-      m.start(monoMs: clock.monoMs, unixS: clock.unixS);
-    } on MkError catch (e) {
-      if (e.code == 'UnknownVersion') {
+      final records = await store.loadRecords();
+      for (final e in records.entries) {
+        try {
+          m.restore(key: e.key, value: e.value);
+        } on MkError {
+          // A newer record makes start refuse; a damaged one is left out.
+        }
+      }
+      for (final h in await store.loadHistory()) {
+        switch (h.kind) {
+          case HistoryKind.heard:
+            m.replayHeard(payload: h.payload!, received: h.received!);
+          case HistoryKind.own:
+            m.replayOwn(
+              message: h.message!,
+              senderTs: h.senderTs!,
+              text: h.text!,
+              received: h.senderTs!,
+            );
+          case HistoryKind.state:
+            _lastStates[h.message!] = h.state!;
+        }
+      }
+      try {
+        m.start(monoMs: clock.monoMs, unixS: clock.unixS);
+      } on MkError catch (e) {
+        if (e.code != 'UnknownVersion') rethrow;
         _state = ChannelEngineState.needsNewerApp;
         _early.clear();
-        m.dispose();
         return;
       }
-      m.dispose();
-      rethrow;
+      _member = m;
+      held = true;
+    } finally {
+      if (!held) m.dispose();
     }
-    _member = m;
     _state = ChannelEngineState.running;
     final early = List.of(_early);
     _early.clear();
@@ -252,6 +266,8 @@ class MeshkeepChannelEngine {
   MemberStatus? status() => _member?.status();
 
   Future<void> dispose() async {
+    // A drain still in flight must not arm a timer after this.
+    _disposed = true;
     for (final s in _subs) {
       await s.cancel();
     }
@@ -336,6 +352,7 @@ class MeshkeepChannelEngine {
     final pick = pickSlot(link, secret);
     if (pick.holdsSecret) {
       _slot = pick.index;
+      _slotFound();
       return;
     }
     final free = pick.index;
@@ -347,11 +364,17 @@ class MeshkeepChannelEngine {
     try {
       await link.setSlot(free, slotName, secret);
       _slot = free;
-      if (_state == ChannelEngineState.noSlot) {
-        _state = ChannelEngineState.running;
-      }
+      _slotFound();
     } catch (_) {
-      // Tried again at the next connect.
+      // Tried again at the next connect. A slot from an earlier connection
+      // may no longer hold the channel.
+      _slot = null;
+    }
+  }
+
+  void _slotFound() {
+    if (_state == ChannelEngineState.noSlot) {
+      _state = ChannelEngineState.running;
     }
   }
 
@@ -466,6 +489,7 @@ class MeshkeepChannelEngine {
   }
 
   void _retryHistory() {
+    if (_disposed) return;
     final wait =
         historyRetryMs[_historyFailures < historyRetryMs.length
             ? _historyFailures
@@ -479,6 +503,7 @@ class MeshkeepChannelEngine {
   }
 
   void _arm(Member m) {
+    if (_disposed) return;
     final at = m.nextDeadline();
     if (at == _timerAt) return;
     _timer?.cancel();

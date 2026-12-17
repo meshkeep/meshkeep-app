@@ -85,6 +85,7 @@ class MeshkeepSession extends ChangeNotifier {
   final RunnerFactory makeRunner;
 
   bool _paused = false;
+  bool _leaving = false;
   Future<void> _startDone = Future<void>.value();
 
   Invite? _invite;
@@ -183,15 +184,28 @@ class MeshkeepSession extends ChangeNotifier {
     final inv = _invite;
     if (inv == null) return true;
     if (!host.link.isReady) return _refuse(MkText.connectToLeave);
-    final slot = _runner?.slot ?? pickSlot(host.link, inv.secret).index;
-    await _stop();
-    // Only the slot that holds this channel is cleared.
-    for (final s in host.link.slots) {
-      if (s.index == slot && listEquals(s.secret, inv.secret)) {
-        await host.link.setSlot(s.index, '', Uint8List(16));
+    _leaving = true;
+    try {
+      // A start in flight finishes first, so it cannot leave a runner behind.
+      await _startDone;
+      final slot = _runner?.slot ?? pickSlot(host.link, inv.secret).index;
+      await _stop();
+      // Only the slot that holds this channel is cleared.
+      try {
+        for (final s in host.link.slots) {
+          if (s.index == slot && listEquals(s.secret, inv.secret)) {
+            await host.link.setSlot(s.index, '', Uint8List(16));
+          }
+        }
+      } catch (_) {
+        _leaving = false;
+        unawaited(_maybeStart());
+        return _refuse(MkText.leaveFailed);
       }
+      await store.clear();
+    } finally {
+      _leaving = false;
     }
-    await store.clear();
     MeshkeepHidden.show(inv.secret);
     _invite = null;
     _items = const [];
@@ -205,13 +219,19 @@ class MeshkeepSession extends ChangeNotifier {
 
   /// Sends [text]. Returns the one-line reason when it is refused.
   String? send(String text) {
+    if (text.isEmpty) return null;
     final r = _runner;
-    if (r == null || text.isEmpty) return null;
+    if (r == null) {
+      return _setNotice(
+        host.link.isReady ? _notice ?? MkText.notRunning : MkText.connectFirst,
+      );
+    }
     if (utf8.encode(text).length > maxTextBytes) {
       return _setNotice(MkText.tooLong);
     }
     _notice = null;
-    r.send(text);
+    // A refusal sets the notice through its event before this returns.
+    if (r.send(text) == null) return _setNotice(_notice ?? MkText.notSent);
     return null;
   }
 
@@ -299,13 +319,16 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> _maybeStart() async {
     final inv = _invite;
     final key = host.ownKey;
-    if (inv == null || _runner != null || _starting || _paused) return;
+    if (inv == null || _runner != null || _starting || _paused || _leaving) {
+      return;
+    }
     if (key == null || !host.link.isReady) return;
     _starting = true;
     final done = Completer<void>();
     _startDone = done.future;
     try {
-      final name = '${hexOf(key.sublist(0, 4))}-'
+      final name =
+          '${hexOf(key.sublist(0, 4))}-'
           '${hexOf(inv.secret.sublist(0, 4))}';
       final records = await store.openRecords(name);
       // Locked while the records opened: nothing may start.
@@ -324,9 +347,18 @@ class MeshkeepSession extends ChangeNotifier {
       _runnerStartMono = clock.monoMs;
       await r.start();
       await r.settled();
+      if (r.state == ChannelEngineState.needsNewerApp) {
+        _notice = MkText.needsNewerApp;
+      } else if (_notice == MkText.startFailed) {
+        _notice = null;
+      }
       _checkSlot();
       _refresh();
       notifyListeners();
+    } catch (_) {
+      // Tried again at the next connect or change.
+      await _stop();
+      _setNotice(MkText.startFailed);
     } finally {
       _starting = false;
       done.complete();
@@ -441,7 +473,10 @@ class MeshkeepSession extends ChangeNotifier {
       final s = i.stream;
       final from = i.gapFrom;
       final to = i.gapTo;
-      if (i.kind != ViewItemKind.gap || s == null || from == null || to == null) {
+      if (i.kind != ViewItemKind.gap ||
+          s == null ||
+          from == null ||
+          to == null) {
         continue;
       }
       for (var q = from; q <= to && q - from < 1000; q++) {
@@ -491,7 +526,6 @@ class MeshkeepSession extends ChangeNotifier {
     unawaited(_runner?.dispose());
     super.dispose();
   }
-
 }
 
 typedef MkRngMaker = MkRng Function();

@@ -14,13 +14,23 @@ abstract final class MkText {
   static const String connectFirst = 'Connect a radio first.';
   static const String alreadyJoined = 'Leave the current channel first.';
   static const String connectToLeave = 'Connect the radio to leave.';
+  static const String leaveFailed =
+      'Could not clear the radio slot. Try again.';
+  static const String joinFailed = 'Could not join. Try again.';
+  static const String notRunning = 'Channel not running yet.';
+  static const String notSent = 'Not sent.';
+  static const String startFailed =
+      'Channel did not start. Reconnect to retry.';
+  static const String needsNewerApp =
+      'Saved by a newer Meshkeep. Update the app.';
   static const String entryJoin = 'Join a Meshkeep channel';
   static const String entryJoinDesc = 'Paste or scan an invite.';
   static const String send = 'Send';
   static const String messageHint = 'Message';
   static const String tooLong = 'Over 101 bytes. Shorten the text.';
   static const String outboxFull = 'Too many unsent messages. Wait, then send.';
-  static const String streamSpent = 'No more messages this session. Restart the app.';
+  static const String streamSpent =
+      'No more messages this session. Restart the app.';
   static const String catchUp = 'Catch up';
   static const String exportLog = 'Export log';
   static const String leave = 'Leave channel';

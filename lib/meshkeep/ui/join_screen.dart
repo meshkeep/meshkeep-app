@@ -63,7 +63,14 @@ class _MeshkeepJoinScreenState extends State<MeshkeepJoinScreen> {
 
   Future<void> _join() async {
     setState(() => _busy = true);
-    final ok = await widget.session.join(_controller.text);
+    var ok = false;
+    String? error;
+    try {
+      ok = await widget.session.join(_controller.text);
+      error = widget.session.notice;
+    } catch (_) {
+      error = MkText.joinFailed;
+    }
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
@@ -71,7 +78,7 @@ class _MeshkeepJoinScreenState extends State<MeshkeepJoinScreen> {
     }
     setState(() {
       _busy = false;
-      _error = widget.session.notice;
+      _error = error;
     });
   }
 

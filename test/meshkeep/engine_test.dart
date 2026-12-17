@@ -11,6 +11,7 @@ import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/record.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/store.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/testkit.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
@@ -21,6 +22,7 @@ import 'package:meshcore_open/meshkeep/engine/record_store.dart';
 
 import 'support/engine_fakes.dart';
 import 'support/fake_clock.dart';
+import 'support/flush.dart';
 
 // Fixed before the tests were written.
 const seedFirst = 0x5eed0084;
@@ -52,13 +54,17 @@ RecordKey syncKey(Uint8List depot) =>
     RecordKey(class_: 3, id: Uint8List(16)..setRange(0, 4, depot));
 
 class Rig {
-  Rig({MeshkeepRecordStore? store, this.seed = seedFirst})
-    : store = store ?? MemoryStore() {
+  Rig({
+    MeshkeepRecordStore? store,
+    this.seed = seedFirst,
+    FakeCompanion? companion,
+  }) : store = store ?? MemoryStore(),
+       companion = companion ?? FakeCompanion() {
     final s = this.store;
     if (s is MemoryStore) s.companion = companion;
   }
 
-  final FakeCompanion companion = FakeCompanion();
+  final FakeCompanion companion;
   final FakeClock clock = FakeClock();
   final MeshkeepRecordStore store;
 
@@ -344,4 +350,167 @@ void main() {
     await r.settle();
     expect(r.companion.floods, hasLength(1));
   });
+
+  group('faults (meshkeep-spec#261)', () {
+    test(
+      'a slot already holding the channel on reconnect gives running',
+      () async {
+        final r = Rig();
+        r.companion.unknown = {1, 2, 3, 4, 5, 6, 7};
+        await r.start();
+        r.companion.connect();
+        await r.settle();
+        expect(r.engine.state, ChannelEngineState.noSlot);
+
+        // The channel was put in slot 4 by hand.
+        r.companion.unknown = {};
+        r.companion.slotMap[4] = CompanionSlot(
+          index: 4,
+          name: 'MK',
+          secret: secret,
+        );
+        r.companion.disconnect();
+        r.companion.connect();
+        await r.settle();
+        expect(r.engine.slot, 4);
+        expect(r.engine.state, ChannelEngineState.running);
+      },
+    );
+
+    test(
+      'a slot write that throws, then lands, filters on the new slot',
+      () async {
+        final companion = FlakySlotCompanion();
+        final r = Rig(companion: companion);
+        await r.start();
+        r.companion.connect();
+        await r.settle();
+        expect(r.engine.slot, 1);
+
+        // A new radio: slot 1 holds another channel. The write to slot 2
+        // lands but its answer is lost.
+        r.companion.slotMap[1] = CompanionSlot(
+          index: 1,
+          name: 'Other',
+          secret: Uint8List(16)..[0] = 9,
+        );
+        companion.throwAfterWrite = true;
+        r.companion.disconnect();
+        r.companion.connect();
+        await r.settle();
+        r.companion.push(channelData(2, 'Water at 12'));
+        await r.settle();
+        expect(received(r), ['Water at 12']);
+
+        companion.throwAfterWrite = false;
+        r.companion.disconnect();
+        r.companion.connect();
+        await r.settle();
+        expect(r.engine.slot, 2);
+        r.companion.push(channelData(1, 'Not ours'));
+        await r.settle();
+        expect(received(r), ['Water at 12']);
+      },
+    );
+
+    test('a history load that throws disposes the member', () async {
+      final store = FailingHistoryStore();
+      final made = <Member>[];
+      final engine = MeshkeepChannelEngine(
+        link: FakeCompanion(),
+        clock: FakeClock(),
+        store: store,
+        secret: secret,
+        senderPrefix: ownPrefix,
+        terms: terms(),
+        slotName: 'Marshals',
+        rng: () => MkRng.seeded(seed: seedFirst),
+        newMember:
+            ({
+              required secret,
+              required senderPrefix,
+              required terms,
+              required rng,
+            }) {
+              final m = Member(
+                secret: secret,
+                senderPrefix: senderPrefix,
+                terms: terms,
+                rng: rng,
+              );
+              made.add(m);
+              return m;
+            },
+      );
+      await expectLater(engine.start(), throwsStateError);
+      expect(made, hasLength(1));
+      expect(made.single.isDisposed, isTrue);
+    });
+
+    test('no timer is pending after dispose', () async {
+      final r = Rig();
+      await r.start();
+      r.companion.connect();
+      await r.settle();
+      // A drain in flight: the record write waits.
+      final gate = Completer<void>();
+      r.mem.gate = gate;
+      r.engine.send('Checkpoint 4 clear');
+      final disposed = r.engine.dispose();
+      gate.complete();
+      await disposed;
+      expect(r.clock.timers.where((t) => !t.cancelled), isEmpty);
+    });
+
+    test('no history retry is pending after dispose', () async {
+      final store = GatedFailingHistoryStore();
+      final r = Rig(store: store);
+      await r.start();
+      r.companion.connect();
+      await r.settle();
+      // A drain in flight: the history write waits, then fails.
+      r.engine.send('Checkpoint 4 clear');
+      final disposed = r.engine.dispose();
+      // Fails only once dispose has cancelled the timers.
+      await flush();
+      store.historyGate.complete();
+      await disposed;
+      expect(r.clock.timers.where((t) => !t.cancelled), isEmpty);
+    });
+  });
+}
+
+/// History writes wait for [gate], then fail.
+class GatedFailingHistoryStore extends MemoryStore {
+  final Completer<void> historyGate = Completer<void>();
+
+  @override
+  Future<void> appendHistory(HistoryEntry entry) async {
+    await historyGate.future;
+    throw StateError('disk full');
+  }
+}
+
+/// Texts the view got from other members.
+List<String?> received(Rig r) => [
+  for (final e in r.events)
+    if (e.kind == MemberEventKind.message) e.text,
+];
+
+/// A companion whose slot write can land and then throw, as when the
+/// answer to `CMD_SET_CHANNEL` is lost.
+class FlakySlotCompanion extends FakeCompanion {
+  bool throwAfterWrite = false;
+
+  @override
+  Future<void> setSlot(int index, String name, Uint8List secret) async {
+    await super.setSlot(index, name, secret);
+    if (throwAfterWrite) throw StateError('no answer');
+  }
+}
+
+class FailingHistoryStore extends MemoryStore {
+  @override
+  Future<List<HistoryEntry>> loadHistory() async =>
+      throw StateError('read failed');
 }

@@ -40,8 +40,17 @@ class FakeLink extends FakeCompanion {
   @override
   List<CompanionSlot> get slots => slotsOverride?.call() ?? super.slots;
 
+  /// When set, [setSlot] throws it and changes nothing.
+  Object? setSlotError;
+
+  /// When set, [setSlot] waits for it.
+  Completer<void>? setSlotGate;
+
   @override
   Future<void> setSlot(int index, String name, Uint8List secret) async {
+    await setSlotGate?.future;
+    final e = setSlotError;
+    if (e != null) throw e;
     sent.add(buildSetChannelFrame(index, name, secret));
     slotMap[index] = CompanionSlot(index: index, name: name, secret: secret);
   }
@@ -104,8 +113,14 @@ class MemSessionStore implements MeshkeepSessionStore {
   @override
   Future<void> appendLog(String line) async => log.add(line);
 
+  /// When set, [openRecords] waits for it.
+  Completer<void>? openGate;
+
   @override
-  Future<MeshkeepRecordStore> openRecords(String name) async => records;
+  Future<MeshkeepRecordStore> openRecords(String name) async {
+    await openGate?.future;
+    return records;
+  }
 }
 
 class FakeRunner implements ChannelRunner {
@@ -120,13 +135,25 @@ class FakeRunner implements ChannelRunner {
   Stream<MemberEvent> get events => _events.stream;
 
   @override
-  ChannelEngineState get state => ChannelEngineState.running;
+  ChannelEngineState state = ChannelEngineState.running;
 
   @override
   int? get slot => 1;
 
+  /// When set, the next [start] throws it.
+  Object? startError;
+  int startCalls = 0;
+
   @override
-  Future<void> start() async {}
+  Future<void> start() async {
+    startCalls++;
+    final e = startError;
+    startError = null;
+    if (e != null) throw e;
+  }
+
+  /// When set, [send] is refused for this reason, as the core would.
+  Refusal? refuse;
 
   @override
   DepotObservation? depotObservation(Uint8List depot) => null;
@@ -143,6 +170,11 @@ class FakeRunner implements ChannelRunner {
 
   @override
   MessageId? send(String text) {
+    final no = refuse;
+    if (no != null) {
+      emit(MemberEvent(kind: MemberEventKind.refused, refusal: no));
+      return null;
+    }
     sentTexts.add(text);
     final m = id(seq++);
     items.add(
@@ -203,8 +235,10 @@ class FakeRunner implements ChannelRunner {
   @override
   Future<void> settled() async {}
 
+  int disposals = 0;
+
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async => disposals++;
 }
 
 class Rig {
