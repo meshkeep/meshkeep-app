@@ -1,6 +1,7 @@
 // Meshkeep: depot provisioning from the app (meshkeep-spec#88), against the
 // core's sub-protocol server through the bridge, on a fake clock.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';

@@ -14,6 +14,7 @@ import 'package:meshcore_open/meshkeep/bridge/api/record.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
+import 'package:meshcore_open/meshkeep/engine/channel_engine.dart';
 import 'package:meshcore_open/meshkeep/engine/companion_link.dart';
 import 'package:meshcore_open/meshkeep/export/export_log.dart';
 import 'package:meshcore_open/meshkeep/ui/channel_screen.dart';
