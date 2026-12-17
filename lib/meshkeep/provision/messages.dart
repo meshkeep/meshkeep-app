@@ -68,7 +68,7 @@ abstract final class ProvText {
   static const String readDepot = 'Read depot';
   static const String removeAfter = 'Remove after the event';
   static const String removeAfterConfirm =
-      'Removes this event from the depot and its held messages.';
+      'Removes this event and its held messages from the depot.';
   static const String pathsDiffer = 'Area paths differ from the plan.';
   static const String settingsSaved = 'Settings saved.';
 

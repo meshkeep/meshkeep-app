@@ -506,30 +506,28 @@ void main() {
   });
 
   group('area path editor', () {
-    test(
-      'only repeaters with a known path are offered, as path_len and path',
-      () {
-        final choices = repeaterChoices([
-          contact('Zulu', hops: 2, path: [0x01, 0x02]),
-          contact('Alpha', hops: 1, path: [0x0a]),
-          contact('Wide', hops: 2, width: 2, path: [1, 2, 3, 4]),
-          contact('Flood', hops: -1, path: []),
-          contact('Direct', hops: 0, path: []),
-          contact('Chat', type: 1, hops: 2),
-          contact('Broken', hops: 3, path: [1]),
-        ]);
-        expect([for (final c in choices) c.name], ['Alpha', 'Wide', 'Zulu']);
-        expect(choices[0].pathHex, '010a');
-        expect(choices[1].pathHex, '4201020304');
-        expect(choices[2].pathHex, '020102');
-      },
-    );
+    test('repeaters are offered by name, as 2-byte key prefixes', () {
+      final choices = repeaterChoices([
+        contact('Zulu'),
+        contact('alpha'),
+        contact('Chat', type: 1),
+      ]);
+      expect([for (final c in choices) c.name], ['alpha', 'Zulu']);
+      expect(choices[0].prefixHex, '6161');
+      expect(choices[1].prefixHex, '5a5a');
+    });
 
-    testWidgets('the picker stops at 8 paths and hex typed by hand counts', (
-      t,
-    ) async {
+    test('a path is 0x40|n then the prefixes in order, ending at the last', () {
+      final a = RepeaterChoice('A', p([0x11, 0x22]));
+      final b = RepeaterChoice('B', p([0x33, 0x44]));
+      expect(hex(areaPathOf([a])), '411122');
+      expect(hex(areaPathOf([a, b])), '4211223344');
+      expect(parseAreaPath(hex(areaPathOf([a, b]))), isNotNull);
+    });
+
+    testWidgets('the picker builds one path in the order tapped', (t) async {
       final choices = [
-        for (var i = 0; i < 10; i++) RepeaterChoice('R$i', p([0x01, 0x10 + i])),
+        for (var i = 0; i < 3; i++) RepeaterChoice('R$i', p([0x10 + i, 0x20])),
       ];
       final ctl = TextEditingController(text: '02aabb');
       addTearDown(ctl.dispose);
@@ -545,27 +543,61 @@ void main() {
       );
       await t.tap(find.byKey(const Key('area-pick')));
       await t.pumpAndSettle();
-      // One path is typed already: seven more fit.
-      for (var i = 0; i < 7; i++) {
-        await t.tap(find.byKey(Key('area-choice-$i')));
-        await t.pump();
-      }
-      final ninth = t.widget<CheckboxListTile>(
-        find.byKey(const Key('area-choice-7')),
+      expect(
+        t.widget<TextButton>(find.byKey(const Key('area-pick-done'))).onPressed,
+        isNull,
       );
-      expect(ninth.onChanged, isNull);
+      await t.tap(find.byKey(const Key('area-choice-2')));
+      await t.tap(find.byKey(const Key('area-choice-0')));
+      await t.pump();
       await t.tap(find.byKey(const Key('area-pick-done')));
       await t.pumpAndSettle();
-      final lines = ctl.text.split('\n');
-      expect(lines, hasLength(8));
-      expect(lines.first, '02aabb');
-      expect(lines[1], '0110');
+      expect(ctl.text.split('\n'), ['02aabb', '4212201020']);
+    });
+
+    testWidgets('no more than 8 paths: the picker is off at 8', (t) async {
+      final choices = [
+        RepeaterChoice('R', p([0x10, 0x20])),
+      ];
+      final ctl = TextEditingController(
+        text: [for (var i = 0; i < 7; i++) '01aabb'].join('\n'),
+      );
+      addTearDown(ctl.dispose);
+      t.view.physicalSize = const Size(800, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AreaPathField(controller: ctl, choices: choices),
+          ),
+        ),
+      );
+      expect(
+        t.widget<TextButton>(find.byKey(const Key('area-pick'))).onPressed,
+        isNotNull,
+      );
+      await t.tap(find.byKey(const Key('area-pick')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('area-choice-0')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('area-pick-done')));
+      await t.pumpAndSettle();
+      expect(ctl.text.split('\n'), hasLength(8));
+      expect(ctl.text.split('\n').last, '411020');
       expect(find.textContaining(VisitText.pathsCount(8, 8)), findsOneWidget);
+      expect(
+        t.widget<TextButton>(find.byKey(const Key('area-pick'))).onPressed,
+        isNull,
+      );
     });
 
     testWidgets('no radio paths: hex only', (t) async {
       final ctl = TextEditingController();
       addTearDown(ctl.dispose);
+      t.view.physicalSize = const Size(800, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -613,11 +645,12 @@ void main() {
       await t.tap(find.byKey(const Key('area-pick')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('area-choice-0')));
+      await t.pump();
       await t.tap(find.byKey(const Key('area-pick-done')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('depot-save')));
       await t.pumpAndSettle();
-      expect(hex(org.byId(id)!.depots.single.areaPaths.single), '0142');
+      expect(hex(org.byId(id)!.depots.single.areaPaths.single), '410142');
     });
   });
 

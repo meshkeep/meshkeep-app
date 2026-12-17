@@ -1,6 +1,7 @@
-// Meshkeep: the area path editor. Paths are picked from repeaters the
-// connected radio knows, or typed as hex (meshkeep-spec docs/web-console.md,
-// Area paths). At most 8 per depot.
+// Meshkeep: the area path editor. A path is built by picking repeaters the
+// connected radio knows in order from the depot outward, or typed as hex
+// (meshkeep-spec docs/web-console.md, Area paths; wire format section 8;
+// ADR 0009). At most 8 per depot.
 
 import 'dart:typed_data';
 
@@ -8,40 +9,46 @@ import 'package:flutter/material.dart';
 
 import '../../../connector/meshcore_protocol.dart' show advTypeRepeater;
 import '../../../models/contact.dart';
-import '../../provision/frames.dart'
-    show hex, maxAreaPaths, maxPathBytes, parseAreaPath;
+import '../../provision/frames.dart' show hex, maxAreaPaths, maxPathBytes;
 import 'visit_text.dart';
 
-/// A repeater the radio holds a path to.
+/// A repeater the radio knows, by the first two bytes of its public key (its
+/// hash on a path, ADR 0009).
 class RepeaterChoice {
-  const RepeaterChoice(this.name, this.path);
+  const RepeaterChoice(this.name, this.prefix);
 
   final String name;
 
-  /// `path_len || path`.
-  final Uint8List path;
+  /// 2 bytes.
+  final Uint8List prefix;
 
-  String get pathHex => hex(path);
+  String get prefixHex => hex(prefix);
 }
 
-/// The repeaters among [contacts] with a known path of at least one hop, by
-/// name. The area path is the path as the radio holds it: the length byte
-/// carries the hash size in its top two bits and the hop count below.
+/// Hops in one area path: 32 bytes of path at 2 bytes a hop.
+const int maxAreaHops = maxPathBytes ~/ 2;
+
+/// The repeaters among [contacts], by name.
 List<RepeaterChoice> repeaterChoices(Iterable<Contact> contacts) {
-  final out = <RepeaterChoice>[];
-  for (final c in contacts) {
-    final hops = c.pathLength;
-    final width = c.pathHashWidth;
-    if (c.type != advTypeRepeater || hops < 1 || width < 1 || width > 4) {
-      continue;
-    }
-    if (c.path.length != hops * width || c.path.length > maxPathBytes) continue;
-    final bytes = Uint8List.fromList([((width - 1) << 6) | hops, ...c.path]);
-    if (parseAreaPath(hex(bytes)) == null) continue;
-    out.add(RepeaterChoice(c.name, bytes));
-  }
+  final out = <RepeaterChoice>[
+    for (final c in contacts)
+      if (c.type == advTypeRepeater && c.publicKey.length >= 2)
+        RepeaterChoice(c.name, Uint8List.fromList(c.publicKey.sublist(0, 2))),
+  ];
   out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   return out;
+}
+
+/// The area path through [chain], from the depot outward and ending with the
+/// repeater that transmits the last hop: `0x40 | n` (2-byte hashes) then each
+/// repeater's 2-byte prefix. A repeater in direct range of the depot alone is
+/// `41 xxxx`.
+Uint8List areaPathOf(List<RepeaterChoice> chain) {
+  assert(chain.isNotEmpty && chain.length <= maxAreaHops);
+  return Uint8List.fromList([
+    0x40 | chain.length,
+    for (final r in chain) ...r.prefix,
+  ]);
 }
 
 List<String> _lines(String text) => [
@@ -49,8 +56,9 @@ List<String> _lines(String text) => [
     if (l.trim().isNotEmpty) l.trim().toLowerCase(),
 ];
 
-/// The hex field of a depot's area paths with a picker over [choices]. The
-/// text in [controller] is the paths, one per line.
+/// The hex field of a depot's area paths, one per line, with a picker that
+/// builds one path from repeaters in order. [choices] are the radio's
+/// repeaters.
 class AreaPathField extends StatelessWidget {
   const AreaPathField({
     super.key,
@@ -64,30 +72,14 @@ class AreaPathField extends StatelessWidget {
   final String? error;
 
   Future<void> _pick(BuildContext context) async {
-    final lines = _lines(controller.text);
-    final known = {for (final c in choices) c.pathHex};
-    final kept = [
-      for (final l in lines)
-        if (!known.contains(l)) l,
-    ];
-    final picked = {
-      for (final c in choices)
-        if (lines.contains(c.pathHex)) c.pathHex,
-    };
-    final result = await showDialog<Set<String>>(
+    final chain = await showDialog<List<RepeaterChoice>>(
       context: context,
-      builder: (_) =>
-          _PickDialog(choices: choices, initial: picked, others: kept.length),
+      builder: (_) => _PickDialog(choices: choices),
     );
-    if (result == null) return;
-    // Hand-typed lines stay in place; picked ones follow in the order shown.
-    final next = [
-      for (final l in lines)
-        if (!known.contains(l) || result.contains(l)) l,
-      for (final c in choices)
-        if (result.contains(c.pathHex) && !lines.contains(c.pathHex)) c.pathHex,
-    ];
-    controller.text = next.join('\n');
+    if (chain == null || chain.isEmpty) return;
+    final lines = _lines(controller.text);
+    if (lines.length >= maxAreaPaths) return;
+    controller.text = [...lines, hex(areaPathOf(chain))].join('\n');
   }
 
   @override
@@ -113,61 +105,63 @@ class AreaPathField extends StatelessWidget {
           ),
         ),
         if (choices.isNotEmpty)
-          TextButton(
-            key: const Key('area-pick'),
-            onPressed: () => _pick(context),
-            child: const Text(VisitText.pickRepeaters),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => TextButton(
+              key: const Key('area-pick'),
+              onPressed: _lines(controller.text).length >= maxAreaPaths
+                  ? null
+                  : () => _pick(context),
+              child: const Text(VisitText.pickRepeaters),
+            ),
           ),
       ],
     );
   }
 }
 
+/// Pick repeaters in order, from the depot outward; the last picked is the
+/// one that transmits to everyone in earshot.
 class _PickDialog extends StatefulWidget {
-  const _PickDialog({
-    required this.choices,
-    required this.initial,
-    required this.others,
-  });
+  const _PickDialog({required this.choices});
 
   final List<RepeaterChoice> choices;
-  final Set<String> initial;
-
-  /// Paths in the field that are not repeaters of this list.
-  final int others;
 
   @override
   State<_PickDialog> createState() => _PickDialogState();
 }
 
 class _PickDialogState extends State<_PickDialog> {
-  late final Set<String> _on = {...widget.initial};
-
-  bool get _full => _on.length + widget.others >= maxAreaPaths;
+  final List<RepeaterChoice> _chain = [];
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(VisitText.pickTitle),
+      title: const Text(VisitText.pickTitle),
       content: SizedBox(
         width: 360,
         child: ListView(
           shrinkWrap: true,
           children: [
+            const Text(VisitText.pickHelp),
             for (final (i, c) in widget.choices.indexed)
               CheckboxListTile(
                 key: Key('area-choice-$i'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(c.name),
-                subtitle: Text(c.pathHex),
-                value: _on.contains(c.pathHex),
-                onChanged: !_on.contains(c.pathHex) && _full
+                subtitle: Text(
+                  _chain.contains(c)
+                      ? '${_chain.indexOf(c) + 1}. ${c.prefixHex}'
+                      : c.prefixHex,
+                ),
+                value: _chain.contains(c),
+                onChanged: !_chain.contains(c) && _chain.length >= maxAreaHops
                     ? null
                     : (v) => setState(() {
                         if (v ?? false) {
-                          _on.add(c.pathHex);
+                          _chain.add(c);
                         } else {
-                          _on.remove(c.pathHex);
+                          _chain.remove(c);
                         }
                       }),
               ),
@@ -175,11 +169,12 @@ class _PickDialogState extends State<_PickDialog> {
         ),
       ),
       actions: [
-        Text(VisitText.pathsCount(_on.length + widget.others, maxAreaPaths)),
         TextButton(
           key: const Key('area-pick-done'),
-          onPressed: () => Navigator.pop(context, _on),
-          child: const Text(VisitText.done),
+          onPressed: _chain.isEmpty
+              ? null
+              : () => Navigator.pop(context, [..._chain]),
+          child: const Text(VisitText.add),
         ),
       ],
     );

@@ -1,6 +1,7 @@
 // Meshkeep: the words depot visits use. One line each.
 
 import '../../provision/announcements.dart';
+import '../../provision/messages.dart';
 import '../health/health_text.dart';
 
 abstract final class VisitText {
@@ -17,13 +18,15 @@ abstract final class VisitText {
   static const String announcements = 'Announcements';
   static const String noAnnouncements = 'None kept';
   static const String removed = 'Removed after the event';
-  static const String pathsDiffer = 'Area paths differ from the plan.';
+  static const String pathsDiffer = ProvText.pathsDiffer;
   static const String visit = 'Visit';
   static const String needsVisit = 'Needs a visit';
   static const String pathsTitle = 'Area paths';
   static const String pickRepeaters = 'Pick from radio';
-  static const String pickTitle = 'Repeaters the radio knows';
-  static const String noRepeaters = 'No repeaters with a known path.';
+  static const String pickTitle = 'Build an area path';
+  static const String pickHelp =
+      'Tap repeaters in order from the depot. The last one transmits to its area.';
+  static const String add = 'Add path';
   static const String hexHint = 'Or hex, one per line';
   static const String done = 'Done';
 
