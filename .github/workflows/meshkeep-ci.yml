@@ -172,6 +172,10 @@ jobs:
           mv build/web build/web-vault
       - name: Console vault test in headless Chrome
         run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/meshkeep/web-smoke.cjs build/web-vault /console/ reload
+      - name: Console build (MESHKEEP_CONSOLE) and its browser test, under the policy in index.html
+        run: |
+          flutter build web --release --no-pub --no-web-resources-cdn --base-href /console/ --dart-define=MESHKEEP_CONSOLE=true
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/meshkeep/web-smoke.cjs build/web /console/ console
       - run: flutter build web --release --no-pub --no-web-resources-cdn
       - name: The core is in the app build
         run: |
