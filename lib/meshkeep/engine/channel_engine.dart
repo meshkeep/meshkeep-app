@@ -119,6 +119,7 @@ class MeshkeepChannelEngine {
   ChannelEngineState _state = ChannelEngineState.stopped;
   int? _slot;
   int _faults = 0;
+  int _txOversize = 0;
   int? _connection;
   final Map<MessageId, OutboxState> _lastStates = {};
   MemberEvent? _pendingEvent;
@@ -141,6 +142,9 @@ class MeshkeepChannelEngine {
 
   /// Steps that threw. Each is left; the next input drains the core again.
   int get faults => _faults;
+
+  /// Transmits dropped because the raw packet was longer than [mkMaxRawTx].
+  int get txOversize => _txOversize;
 
   /// A history write has failed and is being retried; nothing more is taken
   /// from the core until it succeeds.
@@ -437,6 +441,7 @@ class MeshkeepChannelEngine {
       final tx = m.pollTransmit(monoMs: clock.monoMs, unixS: clock.unixS);
       if (tx == null) break;
       if (tx.raw.length > mkMaxRawTx) {
+        _txOversize++;
         continue;
       }
       try {
