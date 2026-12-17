@@ -409,7 +409,16 @@ class ProvisionController extends ChangeNotifier {
 
   Future<void> appResumed() async {
     final l = _link;
-    if (l is WsProvisionLink) await l.resume();
+    if (l is! WsProvisionLink) return;
+    try {
+      await l.resume();
+    } catch (_) {
+      // No WiFi to bind to: the link is no use. Let go of it.
+      await _closeLink();
+      stage = ProvisionStage.choose;
+      _note('Could not reach the depot.', error: true);
+      notifyListeners();
+    }
   }
 
   Future<void> _closeLink() async {

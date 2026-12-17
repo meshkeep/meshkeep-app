@@ -357,6 +357,19 @@ void main() {
       expect(b.calls.last, 'release');
     });
 
+    test('a failed rebind on resume closes the link', () async {
+      final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
+      final b = _Binder();
+      final c = make(sock, b);
+      await c.connectWifi();
+      await c.appPaused();
+      b.fail = true;
+      await c.appResumed();
+      expect(sock.closed, isTrue);
+      expect(c.messageIsError, isTrue);
+      expect(b.calls.last, 'release');
+    });
+
     test('a late 1013 shows busy, not a timeout', () async {
       final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
       // The close arrives after the first frame went out, with no reply.
