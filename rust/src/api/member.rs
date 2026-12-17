@@ -108,6 +108,8 @@ pub enum MemberEventKind {
     Refused,
     /// Show that `depot` is not storing.
     DepotNotStoring,
+    /// Withdraw the not-storing notice for `depot`.
+    DepotStoring,
     /// A channel packet heard for the first time: `payload`, `received`.
     /// Keep it for history and give it back with `replay_heard`.
     Heard,
@@ -203,6 +205,10 @@ fn event_to(e: CoreEvent) -> MemberEvent {
         CoreEvent::DepotNotStoring { depot } => MemberEvent {
             depot: Some(depot.0.to_vec()),
             ..MemberEvent::empty(K::DepotNotStoring)
+        },
+        CoreEvent::DepotStoring { depot } => MemberEvent {
+            depot: Some(depot.0.to_vec()),
+            ..MemberEvent::empty(K::DepotStoring)
         },
         CoreEvent::Heard { payload, received } => MemberEvent {
             payload: Some(payload.to_vec()),
