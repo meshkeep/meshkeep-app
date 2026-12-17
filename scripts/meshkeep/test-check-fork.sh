@@ -53,6 +53,7 @@ t "Windows description reverted" windows/runner/Runner.rc 's/"FileDescription", 
 t "Linux title reverted" linux/runner/my_application.cc 's/gtk_window_set_title\(window, "Meshkeep"\)/gtk_window_set_title(window, "meshcore_open")/'
 t "upstream workflow block style pull_request" .github/workflows/flutter_dart.yml 's/on:\n  workflow_dispatch:/on:\n  workflow_dispatch:\n  pull_request:/'
 t "upstream workflow flow style on" .github/workflows/build.yml 's/on:\n  workflow_dispatch:/on: [push, pull_request, workflow_dispatch]/'
+t "upstream workflow quoted pull_request key" .github/workflows/flutter_dart.yml 's/on:\n  workflow_dispatch:/on:\n  workflow_dispatch:\n  "pull_request":/'
 t "meshkeep-ci pull_request added" .github/workflows/meshkeep-ci.yml 's/on:\n/on:\n  pull_request:\n/'
 t "meshkeep-upstream schedule added" .github/workflows/meshkeep-upstream.yml 's/  workflow_dispatch:/  workflow_dispatch:\n  schedule:\n    - cron: "0 0 * * 1"/'
 

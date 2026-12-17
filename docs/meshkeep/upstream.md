@@ -6,7 +6,7 @@ Upstream is https://github.com/zjs81/meshcore-open (MIT). We merge each release 
 
 Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of them except the Actions-settings disablement, and runs first in CI; `scripts/meshkeep/test-check-fork.sh` proves it fails on each regression. The icon is checked against `scripts/meshkeep/icons.sha256`: after deliberately changing the icon, regenerate that file.
 
-- Upstream workflows (`build.yml`, `deploy.yml`, `fastlane.yml`, `flutter_dart.yml`, `pages.yml`) have their `on:` block reduced to `workflow_dispatch`. `deploy.yml` and `pages.yml` are also disabled in the Actions settings; a merge does not change that, but check they are still disabled. New upstream workflows get the same treatment.
+- Upstream workflows (`build.yml`, `fastlane.yml`, `flutter_dart.yml`, `pages.yml`) have their `on:` block reduced to `workflow_dispatch`. `pages.yml` is also disabled in the Actions settings; a merge does not change that, but check it is still disabled. New upstream workflows get the same treatment.
 - Workflows `meshkeep-*.yml` (ci, web, ios, android-release, testflight-external, upstream) and `docs/meshkeep/` are ours; upstream does not touch them.
 - App name Meshkeep on every platform (iOS `CFBundleDisplayName` and `CFBundleName`, Android label, web title, desktop titles, installers).
 - iOS bundle ID `m0lte.meshkeep`. The Android application ID is still upstream's.
@@ -30,7 +30,7 @@ Against the fork point (upstream `0d460af6`, 2026-12-07). Everything else Meshke
 
 | Files | Edit | Status |
 |---|---|---|
-| `.github/workflows/{build,deploy,fastlane,flutter_dart,pages}.yml` | `on:` reduced to `workflow_dispatch` | Needed, checked. Upstream deletes `deploy.yml` in BETA-99.0.5: take the deletion |
+| `.github/workflows/{build,fastlane,flutter_dart,pages}.yml` | `on:` reduced to `workflow_dispatch` | Needed, checked |
 | `.gitignore` | `/web/pkg/` | Needed. One-line conflict with BETA-99.0.5: keep both |
 | `README.md` | Meshkeep header above upstream's text | Needed |
 | `documentation/app-name-and-icon.md` | Name and icon tables (read by `test/app_name_and_icon_test.dart`) | Needed. The rest of `documentation/` is upstream's and left as is |
@@ -69,4 +69,4 @@ Meshkeep code lives in its own directories (`lib/meshkeep/` including `lib/meshk
 
 ## Status, 2026-12-17
 
-`main` is upstream BETA-99.0.5 plus our changes. Merge notes: upstream deleted `deploy.yml` (we took the deletion); `web/flutter_bootstrap.js` is now upstream's (no service worker, fallback fonts from our own host, so nothing loads from fonts.gstatic.com at run time); `.gitignore` keeps both sides. The web builds in `meshkeep-ci.yml` and `meshkeep-web.yml` run `dart run scripts/web_fallback_fonts.dart` first to download those fonts (build time only). Upstream's `build.yml`, `flutter_dart.yml`, `pages.yml` and `fastlane.yml` still have `workflow_dispatch` as their only trigger.
+`main` is upstream BETA-99.0.5 plus our changes. Merge notes: `web/flutter_bootstrap.js` is now upstream's (no service worker, fallback fonts from our own host, so nothing loads from fonts.gstatic.com at run time); `.gitignore` keeps both sides. The web builds in `meshkeep-ci.yml` and `meshkeep-web.yml` run `dart run scripts/web_fallback_fonts.dart` first to download those fonts (build time only). Upstream's `build.yml`, `flutter_dart.yml`, `pages.yml` and `fastlane.yml` still have `workflow_dispatch` as their only trigger.
