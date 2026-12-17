@@ -1,6 +1,7 @@
 // Meshkeep: the channel screens and session (meshkeep-spec#99), over a fake
 // companion, a fake clock and either the real engine or a fake runner.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -27,8 +28,8 @@ import 'package:meshcore_open/models/channel.dart';
 
 import 'bridge_cases.dart' as cases;
 import 'support/fake_clock.dart' show wall0;
+import 'support/flush.dart';
 import 'support/ui_rig.dart';
-
 
 String textOf(Invite i) => buildInvite(invite: i);
 
@@ -275,7 +276,10 @@ void main() {
         find.text(MkText.checkedAt(formatLocalHhmm(wall0))),
         findsOneWidget,
       );
-      expect(r.session.logLines.where((l) => l.contains(',gap,')), hasLength(1));
+      expect(
+        r.session.logLines.where((l) => l.contains(',gap,')),
+        hasLength(1),
+      );
       expect(
         r.session.logLines.where((l) => l.contains(',gap_filled,')),
         hasLength(1),
@@ -367,7 +371,10 @@ void main() {
     test('the core version matches the pinned commit', () {
       final cargo = _readCargo();
       expect(cargo, contains('rev = "$meshkeepCoreRev"'));
-      expect(meshkeepCoreVersion, 'meshkeep-core ${meshkeepCoreRev.substring(0, 7)}');
+      expect(
+        meshkeepCoreVersion,
+        'meshkeep-core ${meshkeepCoreRev.substring(0, 7)}',
+      );
     });
   });
 
@@ -409,29 +416,35 @@ void main() {
       expect(r.link.sent, isEmpty);
     });
 
-    test('the slot is hidden from ordinary channels; leave clears it', () async {
-      final r = await real();
-      await r.session.join(cases.inviteText);
-      await r.session.settled();
-      final slots = [
-        for (final s in r.link.slots)
-          Channel(index: s.index, name: s.name, psk: s.secret),
-      ];
-      expect(slots.map((c) => c.name), ['Public', 'MK Reading Half']);
-      expect(meshkeepVisibleChannels(slots).map((c) => c.name), ['Public']);
+    test(
+      'the slot is hidden from ordinary channels; leave clears it',
+      () async {
+        final r = await real();
+        await r.session.join(cases.inviteText);
+        await r.session.settled();
+        final slots = [
+          for (final s in r.link.slots)
+            Channel(index: s.index, name: s.name, psk: s.secret),
+        ];
+        expect(slots.map((c) => c.name), ['Public', 'MK Reading Half']);
+        expect(meshkeepVisibleChannels(slots).map((c) => c.name), ['Public']);
 
-      expect(await r.session.leave(), isTrue);
-      expect(r.link.setChannelFrames.last, buildSetChannelFrame(1, '', Uint8List(16)));
-      expect(r.link.slotMap[1]!.name, isEmpty);
-      expect(r.link.slotMap[0]!.name, 'Public');
-      expect(r.session.joined, isFalse);
-      expect(r.store.cleared, isTrue);
-      final after = [
-        for (final s in r.link.slots)
-          Channel(index: s.index, name: s.name, psk: s.secret),
-      ];
-      expect(meshkeepVisibleChannels(after), hasLength(after.length));
-    });
+        expect(await r.session.leave(), isTrue);
+        expect(
+          r.link.setChannelFrames.last,
+          buildSetChannelFrame(1, '', Uint8List(16)),
+        );
+        expect(r.link.slotMap[1]!.name, isEmpty);
+        expect(r.link.slotMap[0]!.name, 'Public');
+        expect(r.session.joined, isFalse);
+        expect(r.store.cleared, isTrue);
+        final after = [
+          for (final s in r.link.slots)
+            Channel(index: s.index, name: s.name, psk: s.secret),
+        ];
+        expect(meshkeepVisibleChannels(after), hasLength(after.length));
+      },
+    );
 
     test('leave needs the radio and leaves a slot it does not own', () async {
       final r = await real();
@@ -522,18 +535,21 @@ void main() {
       expect(rows[1][8], '-96');
     });
 
-    test('channel data from the companion is logged as that, no signal', () async {
-      final r = await joined();
-      r.link.hear(heard(0, 'heard on air first', sender: 0x55));
-      await r.session.settled();
-      r.link.push(queued(r.link.slotMap.entries.last.key, 0, 'queued'));
-      await r.session.settled();
-      final rows = received(r);
-      expect(rows, hasLength(2));
-      expect(rows[1][6], 'companion_queue');
-      expect(rows[1][7], isEmpty);
-      expect(rows[1][8], isEmpty);
-    });
+    test(
+      'channel data from the companion is logged as that, no signal',
+      () async {
+        final r = await joined();
+        r.link.hear(heard(0, 'heard on air first', sender: 0x55));
+        await r.session.settled();
+        r.link.push(queued(r.link.slotMap.entries.last.key, 0, 'queued'));
+        await r.session.settled();
+        final rows = received(r);
+        expect(rows, hasLength(2));
+        expect(rows[1][6], 'companion_queue');
+        expect(rows[1][7], isEmpty);
+        expect(rows[1][8], isEmpty);
+      },
+    );
   });
 
   group('no slot after join', () {
@@ -589,6 +605,134 @@ void main() {
     test('with no scope the flood is unscoped', () async {
       final raw = await sentFlood(null);
       expect(raw[0] & 0x03, 1);
+    });
+  });
+
+  group('faults (meshkeep-spec#259)', () {
+    Widget screen(Rig r) => MaterialApp(
+      home: MeshkeepChannelScreen(session: r.session, share: (_) async {}),
+    );
+
+    testWidgets('a send with no channel running keeps the text', (
+      tester,
+    ) async {
+      final r = Rig();
+      r.runner.startError = StateError('store');
+      await r.up();
+      // The failed start cancels a stream subscription, which completes on
+      // the real event loop. No time passes.
+      await tester.runAsync(() => r.session.join(cases.inviteText));
+      expect(r.session.running, isFalse);
+      await tester.pumpWidget(screen(r));
+      await tester.enterText(find.byType(TextField), 'Water at 12');
+      await tester.tap(find.byIcon(Icons.send));
+      await tester.pump();
+      expect(r.runner.sentTexts, isEmpty);
+      expect(find.text('Water at 12'), findsOneWidget);
+      expect(find.text(MkText.startFailed), findsOneWidget);
+    });
+
+    testWidgets('a send the engine refuses keeps the text', (tester) async {
+      final r = Rig();
+      await r.up();
+      await r.session.join(cases.inviteText);
+      r.runner.refuse = Refusal.full;
+      await tester.pumpWidget(screen(r));
+      await tester.enterText(find.byType(TextField), 'Water at 12');
+      await tester.tap(find.byIcon(Icons.send));
+      await tester.pump();
+      expect(find.text('Water at 12'), findsOneWidget);
+      expect(find.text(MkText.outboxFull), findsOneWidget);
+    });
+
+    test('a start that throws shows a line; a later start works', () async {
+      final r = Rig();
+      r.runner.startError = StateError('store');
+      await r.up();
+      await r.session.join(cases.inviteText);
+      expect(r.session.running, isFalse);
+      expect(r.session.notice, MkText.startFailed);
+      expect(r.runner.disposals, 1);
+
+      r.host.notifier.notifyListeners();
+      await r.session.settled();
+      await flush();
+      expect(r.runner.startCalls, 2);
+      expect(r.session.running, isTrue);
+      expect(r.session.notice, isNull);
+    });
+
+    test('stored state from a newer app shows its line', () async {
+      final r = Rig();
+      r.runner.state = ChannelEngineState.needsNewerApp;
+      await r.up();
+      await r.session.join(cases.inviteText);
+      expect(r.session.notice, MkText.needsNewerApp);
+    });
+
+    test('a leave during a start leaves no runner', () async {
+      final r = Rig();
+      r.store.invite = cases.inviteText;
+      final gate = Completer<void>();
+      r.store.openGate = gate;
+      await r.up();
+      final left = r.session.leave();
+      await flush();
+      gate.complete();
+      expect(await left, isTrue);
+      await flush();
+      expect(r.session.joined, isFalse);
+      expect(r.session.running, isFalse);
+    });
+
+    test('a change while the slot clears starts nothing', () async {
+      final r = Rig();
+      await r.up();
+      await r.session.join(cases.inviteText);
+      final secret = r.session.invite!.secret;
+      r.link.slotMap[1] = CompanionSlot(index: 1, name: 'MK', secret: secret);
+      final gate = Completer<void>();
+      r.link.setSlotGate = gate;
+      final left = r.session.leave();
+      await flush();
+      r.host.notifier.notifyListeners();
+      await flush();
+      gate.complete();
+      expect(await left, isTrue);
+      expect(r.session.running, isFalse);
+      expect(r.runner.startCalls, 1);
+    });
+
+    test('a slot that will not clear keeps the channel', () async {
+      final r = Rig();
+      await r.up();
+      await r.session.join(cases.inviteText);
+      final secret = r.session.invite!.secret;
+      r.link.slotMap[1] = CompanionSlot(index: 1, name: 'MK', secret: secret);
+      r.link.setSlotError = StateError('timeout');
+      expect(await r.session.leave(), isFalse);
+      expect(r.session.notice, MkText.leaveFailed);
+      expect(r.session.joined, isTrue);
+      expect(r.store.invite, cases.inviteText);
+      expect(r.store.cleared, isFalse);
+      await flush();
+      expect(r.session.running, isTrue);
+    });
+
+    testWidgets('a join that throws gives the button back', (tester) async {
+      final r = Rig();
+      await r.up();
+      r.store.onSaveInvite = () => throw StateError('disk');
+      await tester.pumpWidget(
+        MaterialApp(home: MeshkeepJoinScreen(session: r.session)),
+      );
+      await tester.enterText(find.byType(TextField), cases.inviteText);
+      await tester.pump();
+      await tester.tap(find.text(MkText.join));
+      await tester.pump();
+      expect(find.text(MkText.joinFailed), findsOneWidget);
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNotNull);
     });
   });
 }
