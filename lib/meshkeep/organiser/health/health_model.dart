@@ -78,6 +78,7 @@ class VisitFacts {
     this.oldestHeldS,
     this.epoch,
     this.faults,
+    this.pathsDiffer = false,
   });
 
   factory VisitFacts.fromJson(Map<String, Object?>? visit) {
@@ -95,6 +96,7 @@ class VisitFacts {
       oldestHeldS: n(pick('oldestHeldS')),
       epoch: n(pick('epoch')),
       faults: f is int ? f : (f is List ? f.length : null),
+      pathsDiffer: visit['pathsMatch'] == false,
     );
   }
 
@@ -107,6 +109,9 @@ class VisitFacts {
 
   /// A fault count or bit set; non-zero is a fault.
   final int? faults;
+
+  /// The depot's area paths digest differed from the plan's at the visit.
+  final bool pathsDiffer;
 
   bool get hasFault => (faults ?? 0) != 0;
 
@@ -251,7 +256,7 @@ HealthReport buildHealth({
           validUntil: inv.validUntil,
           heardEpoch: heard?.epoch,
           visit: visit,
-          pathsDue: d.visitDue,
+          pathsDue: d.visitDue || visit.pathsDiffer,
         ),
       ),
     );

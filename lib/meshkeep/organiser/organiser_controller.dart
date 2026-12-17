@@ -157,9 +157,11 @@ class OrganiserController extends ChangeNotifier {
   // async).
   Future<void>? _queue;
 
-  /// A provisioning visit changed the invite: it added the event's channel to
-  /// the depot at [index] ([depotId] set), or removed one or changed ESP-NOW
-  /// (null). Reads the plan afresh, and runs one report at a time.
+  /// A provisioning visit changed the plan: it added the event's channel to
+  /// the depot at [index] ([depotId] set), or removed it, changed the invite
+  /// or only read the depot (null). Reads the plan afresh, and runs one report
+  /// at a time. A visit that names a depot ([visit] `depotId`) is stored on the
+  /// entry at [index] when that is the depot's ID.
   Future<void> provisioned(
     String planId,
     int index,
@@ -169,15 +171,24 @@ class OrganiserController extends ChangeNotifier {
   ) {
     final run = (_queue ??= Future<void>.value()).then((_) async {
       final plan = await store.get(planId);
-      if (plan == null || plan.replaced) return;
-      if (depotId == null) {
-        final next = recordInvite(plan, invite, _now);
-        if (!identical(next, plan)) await _put(next);
-      } else if (index < plan.depots.length) {
-        await _put(
-          recordProvisioned(plan, index, depotId, invite, visit, _now),
-        );
+      if (plan == null) return;
+      var next = plan;
+      if (!plan.replaced) {
+        if (depotId == null) {
+          next = recordInvite(next, invite, _now);
+        } else if (index < next.depots.length) {
+          next = recordProvisioned(next, index, depotId, invite, visit, _now);
+        }
       }
+      if (depotId == null && index < next.depots.length) {
+        final d = next.depots[index];
+        if (d.id != null && visit['depotId'] == d.idHex) {
+          next = visit['removed'] == true
+              ? markRemoved(next, index, visit, _now)
+              : recordVisit(next, index, visit, _now);
+        }
+      }
+      if (!identical(next, plan)) await _put(next);
     });
     _queue = run.catchError((_) {});
     return run;

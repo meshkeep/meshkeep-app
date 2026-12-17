@@ -25,6 +25,7 @@ const int opDepotInfo = 0x07;
 const int opUnlock = 0x08;
 const int opSetPassword = 0x09;
 const int opDepotChannel = 0x0A;
+const int opDepotAnnouncements = 0x0C;
 const int opDepotReset = 0x0B;
 const int opDepotSettings = 0x0D;
 

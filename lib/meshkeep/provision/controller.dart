@@ -9,6 +9,7 @@ import '../bridge/api/error.dart';
 import '../bridge/api/invite.dart';
 import '../engine/clock.dart';
 import '../bridge/api/provision.dart';
+import 'announcements.dart';
 import 'client.dart';
 import 'frames.dart';
 import 'links.dart';
@@ -64,6 +65,24 @@ class ProvisionController extends ChangeNotifier {
   /// listener (the organiser's plan) reads these after each notification.
   Uint8List? lastAdded;
   int addCount = 0;
+
+  /// Set by an organiser's visit: read the announcements of the depot with
+  /// [focusDepot] (or the one last added) on every refresh.
+  bool readAnnouncements = false;
+  Uint8List? focusDepot;
+
+  /// The focus depot's last announcements, newest first, as of the last
+  /// refresh.
+  List<Announcement> announcements = const [];
+
+  /// The depot's firmware (core version) from `HELLO`.
+  String? firmware;
+
+  /// How many reads-only refreshes and removals succeeded, and the depot ID
+  /// last removed; a listener reads these after each notification.
+  int refreshCount = 0;
+  int removeCount = 0;
+  Uint8List? lastRemoved;
 
   /// The reissued invite's text, once an op changed it.
   String? reissuedText;
@@ -139,6 +158,7 @@ class ProvisionController extends ChangeNotifier {
     _prov = prov;
     try {
       info = await prov.open(handshake: handshake);
+      firmware = prov.hello?.coreVersion.join('.');
     } on ProvisionException catch (e) {
       if (e.failure != ProvisionFailure.stoppedDepot) rethrow;
       // Keep the link: the user may reset it.
@@ -184,7 +204,30 @@ class ProvisionController extends ChangeNotifier {
   Future<void> _refresh() async {
     info = await _prov!.info();
     held = await _prov!.channels();
+    await _readAnnouncements();
   }
+
+  Future<void> _readAnnouncements() async {
+    announcements = const [];
+    final id = lastAdded ?? focusDepot;
+    if (!readAnnouncements || id == null) return;
+    final i = held.indexWhere(
+      (h) => h.depotIdHex == hex(id),
+    );
+    if (i < 0) return;
+    try {
+      announcements = await _prov!.announcements(i);
+    } on ProvisionException {
+      // Firmware without the op: the visit is recorded without them.
+    }
+  }
+
+  /// A visit that only reads: depot info, channels and announcements.
+  Future<void> refreshVisit() => _run(() async {
+    await _refresh();
+    refreshCount++;
+    _note(ProvText.visitRead);
+  });
 
   /// Adds the channel of the current invite, or replaces its area paths.
   /// [pathLines] are hex, one `path_len || path` per line.
@@ -223,6 +266,8 @@ class ProvisionController extends ChangeNotifier {
       invite = next;
       reissuedText = buildInviteText(next);
     }
+    lastRemoved = depotId;
+    removeCount++;
     await _refresh();
     _note(ProvText.removed);
   });

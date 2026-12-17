@@ -100,6 +100,9 @@ abstract class ProvClient implements RustOpaqueInterface {
   /// `CONFIGURE` kind 4: remove a depot channel.
   ProvExchange configureDepotRemove({required List<int> depotId});
 
+  /// `DEPOT_ANNOUNCEMENTS` for the channel at `index`.
+  ProvExchange depotAnnouncements({required int index});
+
   ProvExchange depotChannel({required int index});
 
   ProvExchange depotInfo();

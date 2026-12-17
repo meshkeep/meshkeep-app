@@ -104,7 +104,15 @@ impl Backend for Node {
         })
     }
 
-    fn depot_announcements(&self, _index: u8, _out: &mut Vec<u8>) {}
+    /// Two entries for a held channel, newest first: an idle zero-hop one and
+    /// one with 3 new prefixes along area path 1.
+    fn depot_announcements(&self, index: u8, out: &mut Vec<u8>) {
+        if usize::from(index) < self.held.len() {
+            out.push(2);
+            out.extend_from_slice(&[0x5A, 0, 0, 0, 1, 1, 3]);
+            out.extend_from_slice(&[0x1E, 0, 0, 0, 0, 0, 0]);
+        }
+    }
 }
 
 /// A depot the app can provision, for tests.

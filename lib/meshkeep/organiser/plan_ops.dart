@@ -280,6 +280,49 @@ EventPlan recordProvisioned(
   return recordInvite(next, invite, nowUnix);
 }
 
+/// A visit read the depot at [index] and stored what it returned. Allowed on a
+/// replaced plan too: it records what the depot reported, not an edit.
+EventPlan recordVisit(
+  EventPlan plan,
+  int index,
+  Map<String, Object?> visit,
+  int nowUnix,
+) {
+  final depots = [...plan.depots];
+  depots[index] = depots[index].copyWith(lastVisit: visit);
+  return plan.copyWith(depots: depots, updatedAt: nowUnix);
+}
+
+/// A visit removed this event's channel from the depot at [index]: the entry
+/// is Retired, its ID is no longer one a visit must clear, and [visit] is its
+/// last visit. Allowed on a replaced plan.
+EventPlan markRemoved(
+  EventPlan plan,
+  int index,
+  Map<String, Object?> visit,
+  int nowUnix,
+) {
+  final d = plan.depots[index];
+  final depots = [...plan.depots];
+  depots[index] = d.copyWith(
+    state: DepotState.retired,
+    lastVisit: visit,
+    visitDue: false,
+  );
+  return plan.copyWith(
+    depots: depots,
+    retired: [
+      for (final r in plan.retired)
+        if (d.id == null || _depotKey(r) != _depotKey(d.id!)) r,
+    ],
+    updatedAt: nowUnix,
+  );
+}
+
+/// The event is over: the validity window has ended, or the plan was replaced.
+bool eventOver(EventPlan plan, int? nowUnix) =>
+    plan.replaced || (nowUnix != null && nowUnix > plan.parsed.validUntil);
+
 /// Takes an invite a provisioning visit reissued (a removal or an ESP-NOW
 /// change) when it is a later version of the plan's.
 EventPlan recordInvite(EventPlan plan, Invite invite, int nowUnix) {

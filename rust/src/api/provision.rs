@@ -200,6 +200,14 @@ impl ProvClient {
         }
     }
 
+    /// `DEPOT_ANNOUNCEMENTS` for the channel at `index`.
+    #[frb(sync)]
+    pub fn depot_announcements(&mut self, index: u8) -> ProvExchange {
+        ProvExchange {
+            inner: self.inner.depot_announcements(index),
+        }
+    }
+
     /// `DEPOT_RESET`: USB or hardware serial only.
     #[frb(sync)]
     pub fn depot_reset(&mut self) -> ProvExchange {

@@ -20,6 +20,8 @@ import 'event_store.dart';
 import 'organiser_controller.dart';
 import 'organiser_screen.dart';
 import 'plan.dart';
+import 'visit/area_path_editor.dart';
+import 'visit/visit_session.dart';
 
 export 'organiser_text.dart' show OrgText;
 
@@ -51,36 +53,14 @@ Future<void> openProvisionForPlan(
     links: AppProvisionLinks(context.read<MeshCoreConnector>()),
     clock: clk,
   );
-  var reported = 0;
-  var reportedVersion = plan.parsed.version;
-  controller.addListener(() {
-    final invite = controller.invite;
-    if (invite == null) return;
-    final added = controller.addCount != reported;
-    if (!added && invite.version == reportedVersion) return;
-    reported = controller.addCount;
-    reportedVersion = invite.version;
-    final i = controller.info;
-    unawaited(report(added ? controller.lastAdded : null, invite, {
-      'at': clk.unixS,
-      if (i != null)
-        'info': {
-          'channels': i.channels,
-          'maxChannels': i.maxChannels,
-          'storeState': i.storeState,
-          'storeBytes': i.storeBytes,
-          'storeUsed': i.storeUsed,
-          'runningS': i.runningS,
-          'faults': i.faults,
-        },
-    }));
-  });
+  attachVisit(controller, plan, index, clk, report);
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => MeshkeepProvisionScreen(
         controller: controller,
         initialInvite: plan.parsed,
         initialPaths: plan.depots[index].areaPaths,
+        visit: planVisitOf(plan, index, clk.unixS),
         onShare: (t) => SharePlus.instance.share(ShareParams(text: t)),
       ),
     ),
@@ -90,7 +70,8 @@ Future<void> openProvisionForPlan(
 /// Opens the Organiser section.
 Future<void> openMeshkeepOrganiser(BuildContext context) {
   final controller = meshkeepOrganiser();
-  final session = meshkeepSession(context.read<MeshCoreConnector>());
+  final connector = context.read<MeshCoreConnector>();
+  final session = meshkeepSession(connector);
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => OrganiserScreen(
@@ -100,6 +81,7 @@ Future<void> openMeshkeepOrganiser(BuildContext context) {
           clock: session.clock,
           rng: MkRng.os(),
           openProvision: openProvisionForPlan,
+          repeaters: () => repeaterChoices(connector.allContactsUnfiltered),
           healthSource: (plan) {
             final r = session.runnerFor(plan.parsed.secret);
             return r == null
