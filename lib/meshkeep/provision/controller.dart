@@ -15,6 +15,7 @@ import 'frames.dart';
 import 'links.dart';
 import 'messages.dart';
 import 'provisioner.dart';
+import 'ws_transport.dart';
 
 enum ProvisionStage {
   /// Pick USB or the connected radio.
@@ -96,6 +97,9 @@ class ProvisionController extends ChangeNotifier {
   /// Opens the last USB port again, to find the depot after a reset.
   Future<ProvisionLink> Function()? _reopen;
 
+  /// The link is the depot's access point, where `DEPOT_RESET` is refused.
+  bool get overWifi => _link is WsProvisionLink;
+
   bool get usbAllowed => links.platform == ProvisionPlatform.usbAndBle;
   bool get bleAllowed => links.platform != ProvisionPlatform.none;
   bool get repeaterBuild => _prov?.repeater ?? false;
@@ -129,6 +133,20 @@ class ProvisionController extends ChangeNotifier {
   Future<void> connectUsb(String port) {
     _reopen = () => links.openUsb(port);
     return _connect(_reopen!, f: frameMax, handshake: true);
+  }
+
+  bool get wifiAllowed {
+    final l = links;
+    return l is WifiProvisionLinks && l.wifiAllowed;
+  }
+
+  /// The depot's access point, which the phone has joined already. The
+  /// depot has no stock handshake: the first frame is `HELLO`.
+  Future<void> connectWifi() {
+    final l = links;
+    if (l is! WifiProvisionLinks) return Future.value();
+    _reopen = null;
+    return _connect(l.openWifi, f: frameMax, handshake: false);
   }
 
   Future<void> connectBle() {
@@ -396,6 +414,9 @@ class ProvisionController extends ChangeNotifier {
       await body();
     } on ProvisionException catch (e) {
       _note(ProvText.failure(e, denied: _prov?.denied ?? 0), error: true);
+      await onFail?.call();
+    } on DepotBusyException {
+      _note(ProvText.depotBusy, error: true);
       await onFail?.call();
     } on MkError {
       _note(

@@ -11,6 +11,9 @@ import '../../services/usb_serial_service.dart';
 import '../../utils/platform_info.dart';
 import '../bridge/api/provision.dart';
 import 'client.dart';
+import 'depot_wifi.dart';
+import 'ws_connect.dart';
+import 'ws_transport.dart';
 
 /// What the phone or computer can do ([platforms](
 /// https://github.com/meshkeep/meshkeep-spec/blob/main/docs/wire-format.md#platforms)).
@@ -47,16 +50,37 @@ abstract class ProvisionLinks {
   bool get connectedOther;
 }
 
+/// Links over the depot's own WiFi access point. Kept apart from
+/// [ProvisionLinks] so other implementations need not know about it.
+abstract class WifiProvisionLinks {
+  /// False in the web build.
+  bool get wifiAllowed;
+
+  /// Opens the depot's WebSocket. The phone has joined its network already.
+  Future<ProvisionLink> openWifi();
+}
+
 /// Bytes for the id of a depot, from the system CSPRNG.
 Uint8List secureRandomBytes(int n) {
   final r = Random.secure();
   return Uint8List.fromList([for (var i = 0; i < n; i++) r.nextInt(256)]);
 }
 
-class AppProvisionLinks implements ProvisionLinks {
-  AppProvisionLinks(this.connector);
+class AppProvisionLinks implements ProvisionLinks, WifiProvisionLinks {
+  AppProvisionLinks(this.connector, {NetworkBinder? binder})
+    : _binder = binder ?? platformNetworkBinder();
 
   final MeshCoreConnector connector;
+  final NetworkBinder _binder;
+
+  @override
+  bool get wifiAllowed => !PlatformInfo.isWeb;
+
+  @override
+  Future<ProvisionLink> openWifi() => openDepotWifi(
+    binder: _binder,
+    connect: () => connectDepotSocket(depotWifiUrl),
+  );
 
   @override
   ProvisionPlatform get platform => currentProvisionPlatform();
@@ -82,6 +106,21 @@ class AppProvisionLinks implements ProvisionLinks {
   bool get connectedOther =>
       connector.isConnected &&
       connector.activeTransport != MeshCoreTransportType.bluetooth;
+}
+
+/// Binds the network, connects, and releases the binding on any failure or
+/// when the link closes.
+Future<ProvisionLink> openDepotWifi({
+  required NetworkBinder binder,
+  required Future<DepotSocket> Function() connect,
+}) async {
+  await binder.bind();
+  try {
+    return WsProvisionLink(await connect(), onClose: binder.release);
+  } catch (_) {
+    await binder.release();
+    rethrow;
+  }
 }
 
 /// A serial port. The service has cut the bytes into frames; the core's

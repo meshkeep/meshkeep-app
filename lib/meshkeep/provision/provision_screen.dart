@@ -158,23 +158,24 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
         return _ready(context);
       case ProvisionStage.stopped:
         return [
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              key: const Key('provision-reset-stopped'),
-              onPressed: c.busy
-                  ? null
-                  : () async {
-                      if (await _confirm(
-                        ProvText.resetConfirm,
-                        ProvText.reset,
-                      )) {
-                        await c.reset();
-                      }
-                    },
-              child: const Text(ProvText.reset),
+          if (!c.overWifi)
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                key: const Key('provision-reset-stopped'),
+                onPressed: c.busy
+                    ? null
+                    : () async {
+                        if (await _confirm(
+                          ProvText.resetConfirm,
+                          ProvText.reset,
+                        )) {
+                          await c.reset();
+                        }
+                      },
+                child: const Text(ProvText.reset),
+              ),
             ),
-          ),
         ];
       case ProvisionStage.done:
         return [
@@ -224,6 +225,22 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
               child: const Text(ProvText.connect),
             ),
           ],
+        ),
+      ],
+      if (c.wifiAllowed) ...[
+        const SizedBox(height: 16),
+        const Text(
+          ProvText.wifi,
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const Text(ProvText.wifiHint),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            key: const Key('provision-connect-wifi'),
+            onPressed: c.busy ? null : c.connectWifi,
+            child: const Text(ProvText.connect),
+          ),
         ),
       ],
       if (c.bleAllowed) ...[

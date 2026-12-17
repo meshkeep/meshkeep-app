@@ -131,6 +131,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        m0lte.meshkeep.DepotWifiBinder(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             scrollCapture?.detach()
             scrollCapture = FlutterScrollCapture(
