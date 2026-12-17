@@ -82,7 +82,7 @@ class _InviteShareViewState extends State<InviteShareView> {
         ),
         if (_showText) ...[
           const SizedBox(height: 8),
-          SelectableText(
+          Text(
             widget.text,
             style: const TextStyle(fontFamily: 'monospace'),
           ),

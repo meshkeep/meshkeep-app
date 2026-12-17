@@ -229,8 +229,11 @@ Invite reissueInvite(Invite old, InviteDraft changes, {int? nowUnix}) {
   );
 }
 
-/// [old] closed and replaced: version 1 under a new secret from [rng]. The
-/// old secret still opens the old channel, which nobody uses any more.
+/// [old] closed and replaced: version 1 under a new secret from [rng], with
+/// no depots. A depot ID names one depot channel, whose keys come from the
+/// secret and the ID, so the old IDs would pin depots that do not hold the new
+/// channel; depots join by reissue once provisioned. The old secret still
+/// opens the old channel, which nobody uses any more.
 Invite newSecretInvite(
   Invite old,
   MkRng rng, {
@@ -242,7 +245,7 @@ Invite newSecretInvite(
     eventName: old.eventName,
     validFrom: d.validFrom,
     validUntil: d.validUntil,
-    depots: d.depots,
+    depots: const [],
     region: old.region,
     espnowChannel: d.espnowChannel,
   );

@@ -18,6 +18,34 @@ import 'invite_text.dart';
 /// Called with the new invite and its `MESHKEEP:` text.
 typedef InviteIssued = void Function(Invite invite, String text);
 
+/// Asks for a date and time in the phone's time zone and returns it as Unix
+/// seconds, or null if cancelled. [currentUnix] is where the pickers start.
+typedef InviteTimePicker =
+    Future<int?> Function(BuildContext context, int currentUnix);
+
+/// The phone's time zone offset at [unixS].
+Duration systemOffsetAt(int unixS) =>
+    DateTime.fromMillisecondsSinceEpoch(unixS * 1000).timeZoneOffset;
+
+/// The date picker, then the time picker, in the phone's time zone.
+Future<int?> pickLocalDateTime(BuildContext context, int currentUnix) async {
+  final cur = DateTime.fromMillisecondsSinceEpoch(currentUnix * 1000);
+  final date = await showDatePicker(
+    context: context,
+    initialDate: cur,
+    firstDate: DateTime(2024),
+    lastDate: DateTime(2100),
+  );
+  if (date == null || !context.mounted) return null;
+  final time = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay.fromDateTime(cur),
+  );
+  if (time == null) return null;
+  final picked = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  return picked.millisecondsSinceEpoch ~/ 1000;
+}
+
 class InviteForm extends StatefulWidget {
   const InviteForm({
     super.key,
@@ -25,7 +53,13 @@ class InviteForm extends StatefulWidget {
     required this.rng,
     required this.onIssued,
     this.existing,
+    this.offsetAt = systemOffsetAt,
+    this.pickTime = pickLocalDateTime,
   });
+
+  /// The time zone the window is shown and entered in. Stored times are UTC.
+  final Duration Function(int unixS) offsetAt;
+  final InviteTimePicker pickTime;
 
   final EngineClock clock;
   final MkRng rng;
@@ -41,8 +75,8 @@ class InviteForm extends StatefulWidget {
 
 class _InviteFormState extends State<InviteForm> {
   late final TextEditingController _name;
-  late final TextEditingController _from;
-  late final TextEditingController _until;
+  int? _fromS;
+  int? _untilS;
   late final TextEditingController _region;
   final _depotInput = TextEditingController();
   final _nameFocus = FocusNode();
@@ -61,8 +95,8 @@ class _InviteFormState extends State<InviteForm> {
     final old = _old;
     if (old != null) {
       _name = TextEditingController(text: old.eventName);
-      _from = TextEditingController(text: formatUtc(old.validFrom));
-      _until = TextEditingController(text: formatUtc(old.validUntil));
+      _fromS = old.validFrom;
+      _untilS = old.validUntil;
       _region = TextEditingController(text: old.region);
       _depots = List.of(old.depots);
       _channel = old.espnowChannel ?? 1;
@@ -71,10 +105,8 @@ class _InviteFormState extends State<InviteForm> {
       // Start at the top of the current hour, end a day later.
       final start = now == null ? null : now - now % 3600;
       _name = TextEditingController();
-      _from = TextEditingController(text: start == null ? '' : formatUtc(start));
-      _until = TextEditingController(
-        text: start == null ? '' : formatUtc(start + 86400),
-      );
+      _fromS = start;
+      _untilS = start == null ? null : start + 86400;
       _region = TextEditingController();
       _depots = [];
       _channel = 1;
@@ -87,8 +119,6 @@ class _InviteFormState extends State<InviteForm> {
   @override
   void dispose() {
     _name.dispose();
-    _from.dispose();
-    _until.dispose();
     _region.dispose();
     _depotInput.dispose();
     _nameFocus.dispose();
@@ -104,8 +134,8 @@ class _InviteFormState extends State<InviteForm> {
 
   InviteDraft _draft() => InviteDraft(
     eventName: _name.text,
-    validFrom: parseUtc(_from.text),
-    validUntil: parseUtc(_until.text),
+    validFrom: _fromS,
+    validUntil: _untilS,
     depots: _depots,
     region: _region.text.trim(),
     espnowChannel: _channel,
@@ -137,6 +167,7 @@ class _InviteFormState extends State<InviteForm> {
   }
 
   void _addDepot() {
+    if (_newSecret) return;
     final id = parseDepotHex(_depotInput.text);
     if (id == null) {
       setState(() => _depotError = InviteText.badDepot);
@@ -201,17 +232,35 @@ class _InviteFormState extends State<InviteForm> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: _dateField(_from, InviteText.validFrom)),
+            Expanded(
+              child: _timeField(
+                const ValueKey('from-field'),
+                InviteText.validFrom,
+                _fromS,
+                (v) => _fromS = v,
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
-              child: _dateField(
-                _until,
+              child: _timeField(
+                const ValueKey('until-field'),
                 InviteText.validUntil,
+                _untilS,
+                (v) => _untilS = v,
                 error: _error(InviteField.window),
               ),
             ),
           ],
         ),
+        if (_fromS != null && _untilS != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            InviteText.utc(
+              '${formatUtc(_fromS!)} to ${formatUtc(_untilS!)}',
+            ),
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
         const SizedBox(height: 16),
         Text(InviteText.depotsLabel, style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
@@ -242,6 +291,7 @@ class _InviteFormState extends State<InviteForm> {
               child: TextField(
                 key: const ValueKey('depot-input'),
                 controller: _depotInput,
+                enabled: !_newSecret,
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
@@ -257,7 +307,7 @@ class _InviteFormState extends State<InviteForm> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: OutlinedButton(
-                onPressed: _addDepot,
+                onPressed: _newSecret ? null : _addDepot,
                 child: const Text(InviteText.addDepot),
               ),
             ),
@@ -310,7 +360,14 @@ class _InviteFormState extends State<InviteForm> {
             title: const Text(InviteText.newSecret),
             subtitle: const Text(InviteText.newSecretDesc),
             value: _newSecret,
-            onChanged: (v) => setState(() => _newSecret = v),
+            onChanged: (v) => setState(() {
+              _newSecret = v;
+              // A new channel has no depots until they are provisioned.
+              if (v) {
+                _depots = [];
+                _depotError = null;
+              }
+            }),
           ),
         ],
         if (_failure != null) ...[
@@ -326,23 +383,31 @@ class _InviteFormState extends State<InviteForm> {
     );
   }
 
-  Widget _dateField(
-    TextEditingController c,
-    String label, {
+  Widget _timeField(
+    Key key,
+    String label,
+    int? value,
+    void Function(int?) set, {
     String? error,
   }) {
-    final bad = c.text.isNotEmpty && parseUtc(c.text) == null;
-    return TextField(
-      controller: c,
-      keyboardType: TextInputType.datetime,
-      autocorrect: false,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: InviteText.windowHint,
-        errorText: error ?? (_submitted && bad ? InviteText.badDate : null),
-        border: const OutlineInputBorder(),
+    final shown = value == null
+        ? ''
+        : formatUtc(value + widget.offsetAt(value).inSeconds);
+    return InkWell(
+      key: key,
+      onTap: () async {
+        final current = value ?? widget.clock.unixS ?? 1767225600;
+        final picked = await widget.pickTime(context, current);
+        if (picked != null && mounted) setState(() => set(picked));
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: error ?? (_submitted && value == null ? InviteText.badDate : null),
+          border: const OutlineInputBorder(),
+        ),
+        child: Text(shown.isEmpty ? ' ' : shown),
       ),
-      onChanged: (_) => setState(() {}),
     );
   }
 }

@@ -108,7 +108,7 @@ void main() {
       expect(fields(draft(name: 'a' * 32)), isEmpty);
       expect(fields(draft(name: 'a' * 33)), [InviteField.eventName]);
       // 17 two-byte characters.
-      expect(fields(draft(name: 'e' * 16 + 'é' * 17)), [
+      expect(fields(draft(name: 'e' * 16 + '\u00e9' * 17)), [
         InviteField.eventName,
       ]);
     });
@@ -215,14 +215,14 @@ void main() {
       expect(inviteReplaces(newer: next, older: old), isTrue);
     });
 
-    test('new secret: version 1 under another secret, name and region kept', () {
+    test('new secret: version 1, new secret, name and region kept, no depots', () {
       final old = createInvite(draft(), MkRng.seeded(seed: seedCreate));
       final fresh = newSecretInvite(old, MkRng.seeded(seed: seedOther));
       expect(fresh.version, 1);
       expect(fresh.secret, isNot(old.secret));
       expect(fresh.eventName, old.eventName);
       expect(fresh.region, old.region);
-      expect(fresh.depots, old.depots);
+      expect(fresh.depots, isEmpty);
     });
 
     test('with a depot added or removed', () {
@@ -275,6 +275,10 @@ void main() {
 
   group('form', () {
     final clock = e.FakeClock();
+    // What the fake date and time picker returns next, as Unix seconds.
+    final picks = <int>[];
+    // The phone is an hour ahead of UTC.
+    const offset = Duration(hours: 1);
 
     Future<List<(Invite, String)>> pumpForm(
       WidgetTester tester, {
@@ -292,6 +296,8 @@ void main() {
               clock: clock,
               rng: MkRng.seeded(seed: seed),
               existing: existing,
+              offsetAt: (_) => offset,
+              pickTime: (_, _) async => picks.removeAt(0),
               onIssued: (i, t) => issued.add((i, t)),
             ),
           ),
@@ -302,17 +308,45 @@ void main() {
 
     Finder field(String label) => find.widgetWithText(TextField, label);
 
-    testWidgets('starts at the top of the hour for a day', (tester) async {
+    Finder shown(String key, String text) => find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.text(text),
+    );
+
+    testWidgets('starts at the top of the hour for a day, shown local', (
+      tester,
+    ) async {
+      picks.clear();
       await pumpForm(tester);
-      // wall0 is 20:40 UTC.
+      // wall0 is 20:40 UTC, 21:40 on the phone.
+      expect(shown('from-field', '2026-01-01 21:00'), findsOneWidget);
+      expect(shown('until-field', '2026-01-02 21:00'), findsOneWidget);
       expect(
-        tester.widget<TextField>(field(InviteText.validFrom)).controller!.text,
-        '2026-01-01 20:00',
+        find.text(InviteText.utc('2026-01-01 20:00 to 2026-01-02 20:00')),
+        findsOneWidget,
       );
+    });
+
+    testWidgets('a picked local time is stored as UTC', (tester) async {
+      picks.clear();
+      final issued = await pumpForm(tester);
+      await tester.enterText(field(InviteText.eventName), 'Reading Half');
+      // 01:00 local on 2 January is 00:00 UTC.
+      picks.add(from);
+      await tester.tap(find.byKey(const ValueKey('from-field')));
+      await tester.pump();
+      picks.add(until);
+      await tester.tap(find.byKey(const ValueKey('until-field')));
+      await tester.pump();
+      expect(shown('from-field', '2026-01-02 01:00'), findsOneWidget);
       expect(
-        tester.widget<TextField>(field(InviteText.validUntil)).controller!.text,
-        '2026-01-02 20:00',
+        find.text(InviteText.utc('2026-01-02 00:00 to 2026-01-03 00:00')),
+        findsOneWidget,
       );
+      await tester.tap(find.text(InviteText.create));
+      await tester.pump();
+      expect(issued.single.$1.validFrom, from);
+      expect(issued.single.$1.validUntil, until);
     });
 
     testWidgets('shows each error under its field, then issues', (
@@ -325,7 +359,11 @@ void main() {
       expect(issued, isEmpty);
 
       await tester.enterText(field(InviteText.eventName), 'Reading Half');
-      await tester.enterText(field(InviteText.validUntil), '2026-01-01 19:00');
+      // 19:00 UTC, before the start at 20:00 UTC.
+      picks.clear();
+      picks.add(1767294000);
+      await tester.tap(find.byKey(const ValueKey('until-field')));
+      await tester.pump();
       await tester.enterText(field(InviteText.region), 'reading');
       await tester.enterText(find.byKey(const ValueKey('depot-input')), 'zz');
       await tester.tap(find.text(InviteText.addDepot));
@@ -337,7 +375,9 @@ void main() {
       expect(find.text(InviteText.badDepot), findsOneWidget);
       expect(issued, isEmpty);
 
-      await tester.enterText(field(InviteText.validUntil), '2026-01-02 08:00');
+      picks.add(1767340800);
+      await tester.tap(find.byKey(const ValueKey('until-field')));
+      await tester.pump();
       await tester.enterText(field(InviteText.region), '#reading-half-1');
       await tester.enterText(
         find.byKey(const ValueKey('depot-input')),
@@ -362,7 +402,7 @@ void main() {
       expect(inv.eventName, 'Reading Half');
       expect(inv.region, '#reading-half-1');
       expect(inv.version, 1);
-      expect(inv.validUntil, parseUtc('2026-01-02 08:00'));
+      expect(inv.validUntil, 1767340800);
       expect(inv.depots.map(depotHex), ['a1b2c3d4']);
       expect(parseInvite(text: issued.single.$2), inv);
     });
@@ -445,6 +485,27 @@ void main() {
       final next = issued.single.$1;
       expect(next.version, 1);
       expect(next.secret, isNot(old.secret));
+      expect(next.depots, isEmpty);
+    });
+
+    testWidgets('New secret clears the depots and stops adding them', (
+      tester,
+    ) async {
+      final old = createInvite(draft(), MkRng.seeded(seed: seedCreate));
+      await pumpForm(tester, existing: old);
+      expect(find.byKey(const ValueKey('depot-01010101')), findsOneWidget);
+      await tester.tap(find.text(InviteText.newSecret));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('depot-01010101')), findsNothing);
+      expect(find.byKey(const ValueKey('depot-02020202')), findsNothing);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, InviteText.addDepot),
+            )
+            .onPressed,
+        isNull,
+      );
     });
   });
 

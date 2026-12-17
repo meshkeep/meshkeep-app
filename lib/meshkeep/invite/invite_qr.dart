@@ -35,12 +35,19 @@ class InviteQr extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return QrImageView.withQr(
-      qr: inviteQr(text),
-      size: size,
-      backgroundColor: Colors.white,
-      padding: const EdgeInsets.all(12),
-      semanticsLabel: InviteText.qrLabel,
+    final qr = inviteQr(text);
+    // A 4-module quiet zone on white, whatever the theme.
+    final module = size / (qr.moduleCount + 8);
+    return Container(
+      color: Colors.white,
+      padding: EdgeInsets.all(module * 4),
+      child: QrImageView.withQr(
+        qr: qr,
+        size: module * qr.moduleCount,
+        backgroundColor: Colors.white,
+        padding: EdgeInsets.zero,
+        semanticsLabel: InviteText.qrLabel,
+      ),
     );
   }
 }
