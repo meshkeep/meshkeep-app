@@ -89,6 +89,9 @@ class MemSessionStore implements MeshkeepSessionStore {
   final MemoryStore records = MemoryStore();
   bool cleared = false;
 
+  /// When set, [clear] throws it and changes nothing.
+  Object? clearError;
+
   @override
   Future<String?> loadInvite() async => invite;
 
@@ -102,6 +105,8 @@ class MemSessionStore implements MeshkeepSessionStore {
 
   @override
   Future<void> clear() async {
+    final e = clearError;
+    if (e != null) throw e;
     invite = null;
     log.clear();
     cleared = true;
