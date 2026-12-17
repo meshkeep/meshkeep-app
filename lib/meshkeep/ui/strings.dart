@@ -27,6 +27,8 @@ abstract final class MkText {
   static const String leaveConfirm = 'Leave this channel?';
   static const String cancel = 'Cancel';
   static const String tryAgain = 'Try again';
+  static const String discard = 'Discard';
+  static const String discardConfirm = 'Discard this message?';
   static const String load = 'Load';
   static const String earlierOnDepot = 'Earlier messages on the depot';
   static const String missing = 'Message missing';
