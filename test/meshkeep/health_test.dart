@@ -239,6 +239,7 @@ void main() {
       final r = buildHealth(
         plan: makePlan(visit1: {'at': from + 600}),
         source: FakeSource(
+          listeningSince: c.mono - 180000,
           byDepot: {1: DepotHeard(announceMonoMs: c.mono - 120000, epoch: 2)},
           heardSenders: [
             SenderHeard(
