@@ -95,15 +95,19 @@ async function consoleChecks(page, origin, base, log) {
     } catch (e) {
       out[name] = false;
       log.push(`${name}: ${e.message}`);
+      log.push('semantics: ' + (await page.evaluate(() => [...document.querySelectorAll('flt-semantics')].map((e) => e.getAttribute('aria-label') || e.textContent).filter(Boolean).join(' | ')).catch(() => 'n/a')));
     }
   };
   await page.waitForSelector('flt-semantics-placeholder', { state: 'attached', timeout: 90000 });
   await page.evaluate(() => document.querySelector('flt-semantics-placeholder').click());
   await check('passphrase screen', async () => { await shows(page, 'Console passphrase'); return true; });
   const pass = 'console smoke passphrase';
-  await page.getByRole('textbox', { name: 'Passphrase', exact: true }).fill(pass);
-  await page.getByRole('textbox', { name: 'Repeat passphrase' }).fill(pass);
-  await page.getByRole('button', { name: 'Set passphrase' }).click();
+  await check('set passphrase', async () => {
+    await page.getByRole('textbox', { name: 'Passphrase', exact: true }).fill(pass, { timeout: 20000 });
+    await page.getByRole('textbox', { name: 'Repeat passphrase' }).fill(pass, { timeout: 20000 });
+    await page.getByRole('button', { name: 'Set passphrase' }).click({ timeout: 20000 });
+    return true;
+  });
   await check('organiser section', async () => { await shows(page, 'No events yet.'); return true; });
   await check('footer shows app and core version', async () => {
     await shows(page, 'Meshkeep');
@@ -116,7 +120,13 @@ async function consoleChecks(page, origin, base, log) {
     );
   });
   await check('service worker scoped to the base path', async () => {
-    const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+    const scope = await page.evaluate(async () => {
+      const r = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((res) => setTimeout(() => res(null), 30000)),
+      ]);
+      return r ? r.scope : 'none';
+    });
     return scope === `${origin}${base}`;
   });
   await check('reopens offline', async () => {

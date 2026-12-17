@@ -70,6 +70,7 @@ jobs:
           grep -q 'http-equiv="Content-Security-Policy"' build/web/index.html
           grep -q '<base href="/console/">' build/web/index.html
       - name: Test in headless Chrome
+        timeout-minutes: 10
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.66.0
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/meshkeep/web-smoke.cjs build/web /console/ console
