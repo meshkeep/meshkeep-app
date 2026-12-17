@@ -7,7 +7,10 @@
 // Fails on: a failed check, a request to another origin, a CSP violation, an
 // uncaught page error.
 //
-//   node web-smoke.cjs <build/web dir> [base path, default /]
+//   node web-smoke.cjs <build/web dir> [base path, default /] [reload]
+//
+// With "reload" the page is loaded a second time in the same browser profile
+// and both results must pass (the vault test: create, reload, unlock).
 //
 // Needs playwright-core on NODE_PATH. Chrome: CHROME_BIN, else the "chrome"
 // channel.
@@ -119,6 +122,12 @@ async function main() {
       throw e;
     }
     result = JSON.parse(await page.evaluate(() => window.__mkSmoke));
+    if (process.argv[4] === 'reload') {
+      await page.reload();
+      await page.waitForFunction(() => window.__mkSmoke !== undefined, null, { timeout: 90000 });
+      const second = JSON.parse(await page.evaluate(() => window.__mkSmoke));
+      result = { first: result, second, ok: !!(result.ok && second.ok) };
+    }
     for (const v of await page.evaluate(() => window.__csp)) problems.push(`CSP violation: ${v}`);
     console.log(`requests: ${seen.size}, all to ${origin}`);
   } finally {

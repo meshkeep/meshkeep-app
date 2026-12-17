@@ -13,6 +13,7 @@ import '../bridge/api/types.dart';
 import '../bridge/api/view.dart';
 import '../engine/channel_engine.dart';
 import '../engine/channel_runner.dart';
+import '../vault/vault.dart';
 import '../engine/clock.dart';
 import '../engine/record_store.dart';
 import '../export/export_log.dart';
@@ -82,6 +83,8 @@ class MeshkeepSession extends ChangeNotifier {
   final EngineClock clock;
   final MeshkeepSessionStore store;
   final RunnerFactory makeRunner;
+
+  bool _paused = false;
 
   Invite? _invite;
   ChannelRunner? _runner;
@@ -299,7 +302,7 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> _maybeStart() async {
     final inv = _invite;
     final key = host.ownKey;
-    if (inv == null || _runner != null || _starting) return;
+    if (inv == null || _runner != null || _starting || _paused) return;
     if (key == null || !host.link.isReady) return;
     _starting = true;
     try {
@@ -326,6 +329,22 @@ class MeshkeepSession extends ChangeNotifier {
     } finally {
       _starting = false;
     }
+  }
+
+  /// Web build: stops the channel runner before the vault forgets its key,
+  /// so nothing writes while locked, and starts it again on unlock.
+  void bindVault(Vault vault) {
+    vault.beforeLock.add(() async {
+      _paused = true;
+      await _stop();
+      notifyListeners();
+    });
+    vault.addListener(() {
+      if (_paused && vault.unlocked) {
+        _paused = false;
+        unawaited(_maybeStart());
+      }
+    });
   }
 
   Future<void> _stop() async {

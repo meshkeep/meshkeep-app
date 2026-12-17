@@ -16,6 +16,8 @@ import '../ui/entry.dart' show meshkeepSession;
 import 'health/runner_health_source.dart';
 import '../provision/links.dart';
 import '../provision/provision_screen.dart';
+import '../vault/sealed_event_store.dart';
+import '../vault/vault_entry.dart';
 import 'event_store.dart';
 import 'organiser_controller.dart';
 import 'organiser_screen.dart';
@@ -28,9 +30,11 @@ export 'organiser_text.dart' show OrgText;
 OrganiserController? _shared;
 
 /// The section's one controller, over the app's plan files. The web build
-/// keeps plans in memory until its sealed store exists.
+/// keeps them in IndexedDB, sealed under the console passphrase.
 OrganiserController meshkeepOrganiser() => _shared ??= OrganiserController(
-  store: kIsWeb ? MemEventStore() : FileEventStore(),
+  store: kIsWeb
+      ? SealedEventStore(meshkeepVault(), meshkeepVault().storage)
+      : FileEventStore(),
   clock: SystemEngineClock(),
   rng: MkRng.os(),
 );
@@ -82,6 +86,8 @@ Future<void> openMeshkeepOrganiser(BuildContext context) {
           rng: MkRng.os(),
           openProvision: openProvisionForPlan,
           repeaters: () => repeaterChoices(connector.allContactsUnfiltered),
+
+          onLock: kIsWeb ? () => unawaited(meshkeepVault().lock()) : null,
           healthSource: (plan) {
             final r = session.runnerFor(plan.parsed.secret);
             return r == null

@@ -54,3 +54,36 @@ pub fn open_plan(file: Vec<u8>, mut passphrase: String) -> Result<Vec<u8>, MkErr
     passphrase.zeroize();
     Ok(out?)
 }
+
+fn data_key(mut key: Vec<u8>) -> Result<[u8; 32], MkError> {
+    let out = <[u8; 32]>::try_from(key.as_slice()).map_err(|_| MkError {
+        code: "BadKeyLength".into(),
+        detail: String::new(),
+    });
+    key.zeroize();
+    out
+}
+
+/// Seals `plaintext` as a stored record (`MKSK`) under a 32-byte data key,
+/// with a fresh nonce from `rng`. The key is zeroed here after use.
+#[frb(sync)]
+pub fn seal_with_key(
+    plaintext: Vec<u8>,
+    key: Vec<u8>,
+    rng: &mut MkRng,
+) -> Result<Vec<u8>, MkError> {
+    let mut k = data_key(key)?;
+    let out = seal::seal_with_key(&plaintext, &k, rng);
+    k.zeroize();
+    Ok(out)
+}
+
+/// Opens a stored record. A wrong key and a damaged record are one error
+/// (`SealFailed`).
+#[frb(sync)]
+pub fn open_with_key(sealed: Vec<u8>, key: Vec<u8>) -> Result<Vec<u8>, MkError> {
+    let mut k = data_key(key)?;
+    let out = seal::open_with_key(&sealed, &k);
+    k.zeroize();
+    Ok(out?)
+}

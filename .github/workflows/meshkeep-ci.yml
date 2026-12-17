@@ -166,6 +166,12 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.66.0
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/meshkeep/web-smoke.cjs build/web-smoke /console/
+      - name: Console vault entry point (create, reload, unlock)
+        run: |
+          flutter build web --release --no-pub --no-web-resources-cdn --base-href /console/ --target lib/meshkeep/web/vault_smoke_main.dart
+          mv build/web build/web-vault
+      - name: Console vault test in headless Chrome
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/meshkeep/web-smoke.cjs build/web-vault /console/ reload
       - run: flutter build web --release --no-pub --no-web-resources-cdn
       - name: The core is in the app build
         run: |

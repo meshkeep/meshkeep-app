@@ -20,6 +20,7 @@ import 'games/chess/chess_service.dart';
 import 'helpers/message_url_image_helper.dart';
 import 'meshkeep/brand/font_licence.dart';
 import 'meshkeep/bridge_init.dart';
+import 'meshkeep/vault/vault_entry.dart';
 import 'models/image_codec_support.dart';
 import 'screens/connect_screen.dart';
 import 'services/image_chunk_transport.dart';
@@ -563,7 +564,9 @@ class _MeshCoreAppState extends State<MeshCoreApp> with WidgetsBindingObserver {
               NotificationService().setLocale(locale);
               return AnnotatedRegion<SystemUiOverlayStyle>(
                 value: _systemUiOverlayStyle(context),
-                child: AndroidImeInsetGuard(child: child),
+                child: AndroidImeInsetGuard(
+                  child: meshkeepVaultGate(child),
+                ),
               );
             },
             home: _home,

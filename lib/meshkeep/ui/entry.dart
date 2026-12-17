@@ -10,6 +10,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../connector/meshcore_connector.dart';
 import '../bridge/api/rng.dart';
 import '../engine/clock.dart';
+import '../vault/sealed_session_store.dart';
+import '../vault/vault_entry.dart';
 import '../core_status.dart';
 import 'channel_screen.dart';
 import 'host.dart';
@@ -28,9 +30,12 @@ MeshkeepSession meshkeepSession(MeshCoreConnector connector) {
     s = MeshkeepSession(
       host: ConnectorMeshkeepHost(connector),
       clock: clock,
-      store: FileSessionStore(),
+      store: kIsWeb
+          ? SealedSessionStore(meshkeepVault(), meshkeepVault().storage)
+          : FileSessionStore(),
       makeRunner: engineRunnerFactory(clock, MkRng.os),
     );
+    if (kIsWeb) s.bindVault(meshkeepVault());
     _shared = s;
     s.init();
   }
