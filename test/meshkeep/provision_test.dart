@@ -890,7 +890,12 @@ void main() {
       t,
     ) async {
       final depot = TestDepot(espnow: true, seed: seedDepot);
-      final c = make(depot);
+      final links = _FakeLinks(depot, ProvisionPlatform.usbAndBle, false);
+      final c = ProvisionController(
+        links: links,
+        clock: FakeClock(),
+        random: Lcg(seedDraw).bytes,
+      );
       await t.pumpWidget(
         MaterialApp(
           home: MeshkeepProvisionScreen(controller: c, scanner: null),
@@ -899,12 +904,37 @@ void main() {
       await c.connectBle();
       await c.claim(pw);
       expect(c.stage, ProvisionStage.ready);
+      final link = links.lastBle!;
+      expect(link.closed, isFalse);
       await t.pumpWidget(const SizedBox());
       await t.pump();
+      // HELLO went last, then the link closed.
+      expect(link.ops.last, opHello);
+      expect(link.closed, isTrue);
       expect(
         () => ChangeNotifier.debugAssertNotDisposed(c),
         throwsFlutterError,
       );
+    });
+
+    test('an op finishing after dispose does not notify', () async {
+      final depot = TestDepot(espnow: true, seed: seedDepot);
+      final gate = Completer<void>();
+      final c = ProvisionController(
+        links: _GatedLinks(depot, gate.future),
+        clock: FakeClock(),
+        random: Lcg(seedDraw).bytes,
+      );
+      var notified = 0;
+      c.addListener(() => notified++);
+      final run = c.connectUsb('/dev/ttyACM0');
+      expect(c.busy, isTrue);
+      c.dispose();
+      final before = notified;
+      gate.complete();
+      // Notifying a disposed ChangeNotifier would throw here.
+      await run;
+      expect(notified, before);
     });
 
     testWidgets('iOS says it has no USB and offers Bluetooth only', (t) async {
@@ -995,11 +1025,29 @@ class _FakeLinks implements ProvisionLinks {
   Future<ProvisionLink> openUsb(String port) async =>
       DepotLink(depot, sim: sim, repeater: repeater);
 
+  /// The link last handed out by [connectedBle].
+  DepotLink? lastBle;
+
   @override
-  ProvisionLink? connectedBle() => ble ? DepotLink(depot, transport: 1) : null;
+  ProvisionLink? connectedBle() =>
+      ble ? lastBle = DepotLink(depot, transport: 1) : null;
 
   @override
   bool get connectedOther => other;
+}
+
+/// Links whose USB open waits for [gate].
+class _GatedLinks extends _FakeLinks {
+  _GatedLinks(TestDepot depot, this.gate)
+    : super(depot, ProvisionPlatform.usbAndBle, false);
+
+  final Future<void> gate;
+
+  @override
+  Future<ProvisionLink> openUsb(String port) async {
+    await gate;
+    return super.openUsb(port);
+  }
 }
 
 /// A radio that answers every frame with the stock `RESP_CODE_ERR`.

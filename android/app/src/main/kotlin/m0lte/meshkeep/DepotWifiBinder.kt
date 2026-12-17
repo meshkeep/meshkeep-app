@@ -2,6 +2,7 @@ package m0lte.meshkeep
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -10,14 +11,16 @@ import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
-// Binds the process to the WiFi network for a depot visit (spec #222).
+// Binds the process to the depot's WiFi network for a visit (spec #222).
 // Android routes over mobile data when the joined WiFi has no internet; the
-// depot's access point never has. `bind` asks for a WiFi network and, once
-// given one, makes it the process default; `release` undoes both. Callbacks
+// depot's access point never has. `bind` waits for a WiFi network on the depot's
+// subnet and makes it the process default; `release` undoes both and fails a bind
+// still waiting. Callbacks
 // run on the main looper: Flutter takes method channel results only there.
 class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
     private val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var callback: ConnectivityManager.NetworkCallback? = null
+    private var pending: MethodChannel.Result? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     init {
@@ -34,37 +37,43 @@ class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
     }
 
     private fun bind(result: MethodChannel.Result) {
+        // A bind still waiting is failed, never left unanswered.
         release()
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .build()
-        var answered = false
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
+            // The depot's network may be seen before its addresses are known,
+            // so judge it when they arrive. Any other WiFi (home, say) is
+            // ignored, at first bind and after a loss alike.
+            override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
+                if (callback !== this || !isDepot(lp)) return
                 val bound = cm.bindProcessToNetwork(network)
-                // After a loss the network may come back: bind to it again,
-                // but the call was answered already.
-                if (answered) return
-                answered = true
+                // After a loss the depot may come back: bind again, but the
+                // call was answered already.
+                val r = pending ?: return
+                pending = null
                 if (bound) {
-                    result.success(null)
+                    r.success(null)
                 } else {
                     release()
-                    result.error("bind", "could not bind to WiFi", null)
+                    r.error("bind", "could not bind to WiFi", null)
                 }
             }
 
             override fun onUnavailable() {
-                if (answered) return
-                answered = true
+                if (callback !== this) return
+                val r = pending ?: return
+                pending = null
                 release()
-                result.error("unavailable", "no WiFi network", null)
+                r.error("unavailable", "no depot WiFi network", null)
             }
 
             override fun onLost(network: Network) {
-                cm.bindProcessToNetwork(null)
+                if (callback === this) cm.bindProcessToNetwork(null)
             }
         }
+        pending = result
         callback = cb
         cm.requestNetwork(request, cb, mainHandler, WAIT_MS)
     }
@@ -78,7 +87,17 @@ class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
             }
         }
         callback = null
+        pending?.error("released", "bind cancelled", null)
+        pending = null
     }
+
+    // The depot's access point hands out 192.168.4.0/24 and is 192.168.4.1
+    // (depotWifiUrl in ws_transport.dart).
+    private fun isDepot(lp: LinkProperties): Boolean =
+        lp.linkAddresses.any {
+            val a = it.address.address
+            a.size == 4 && a[0] == 192.toByte() && a[1] == 168.toByte() && a[2] == 4.toByte()
+        }
 
     private companion object {
         const val WAIT_MS = 10_000
