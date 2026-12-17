@@ -238,6 +238,77 @@ void main() {
     });
   });
 
+  group('visit and adopt rules', () {
+    test('a visit never overwrites a depot ID or reuses another entry', () {
+      var p = makePlan();
+      final id = depot(9);
+      final inv = inviteWithDepot(p.parsed, id);
+      final q = recordProvisioned(p, 0, id, inv, {'at': 1}, from);
+      expect(q.depots[0].idHex, '01010101');
+      expect(q.depots[0].lastVisit, isNull);
+      expect(q.depots.map((d) => d.idHex), contains('09090909'));
+      // An ID that is another entry's is not taken either.
+      p = withPlanned(makePlan(), 'T');
+      final r = recordProvisioned(
+        p,
+        2,
+        depot(1),
+        inviteWithDepot(p.parsed, depot(3)),
+        {'at': 1},
+        from,
+      );
+      expect(r.depots[2].id, isNull);
+    });
+
+    test('a removal or setting change from a visit is taken', () {
+      final p = makePlan();
+      final next = inviteWithoutDepot(p.parsed, depot(1));
+      final q = recordInvite(p, next, from);
+      expect(q.parsed.version, 2);
+      expect(q.retired.map(depotHex), ['01010101']);
+      expect(identical(recordInvite(q, next, from), q), isTrue);
+    });
+
+    test('adopting a known event opens or updates its plan', () async {
+      final c = OrganiserController(
+        store: MemEventStore(),
+        clock: FixedClock(from),
+        rng: MkRng.seeded(seed: seedPlan),
+      );
+      final inv = makeInvite(depots: []);
+      final id = await c.create(inv);
+      expect(await c.adopt(inv), id);
+      final v2 = reissueInvite(inv, InviteDraft.fromInvite(inv));
+      expect(await c.adopt(v2), id);
+      expect(c.plans, hasLength(1));
+      expect(c.byId(id)!.parsed.version, 2);
+      expect(await c.adopt(inv), id);
+      expect(c.byId(id)!.parsed.version, 2);
+    });
+
+    test('provisioned reports run in order', () async {
+      final c = OrganiserController(
+        store: MemEventStore(),
+        clock: FixedClock(from),
+        rng: MkRng.seeded(seed: seedPlan),
+      );
+      final id = await c.create(makeInvite(depots: []));
+      await c.addDepot(c.byId(id)!, 'A', [], '');
+      await c.addDepot(c.byId(id)!, 'B', [], '');
+      final base = c.byId(id)!.parsed;
+      final a = depot(5);
+      final b = depot(6);
+      final inA = inviteWithDepot(base, a);
+      final inB = inviteWithDepot(inA, b);
+      final f1 = c.provisioned(id, 0, a, inA, {'at': 1});
+      final f2 = c.provisioned(id, 1, b, inB, {'at': 2});
+      await Future.wait([f1, f2]);
+      final p = c.byId(id)!;
+      expect(p.depots.map((d) => d.idHex), ['05050505', '06060606']);
+      expect(p.parsed.version, 3);
+    });
+  });
+
   group('store', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('mk-plans'));

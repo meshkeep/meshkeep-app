@@ -25,7 +25,7 @@ const double twoPaneWidth = 900;
 /// Tells the console a provisioning visit added the channel to a depot.
 typedef ProvisionReport =
     Future<void> Function(
-      Uint8List depotId,
+      Uint8List? depotId,
       Invite invite,
       Map<String, Object?> visit,
     );
@@ -476,7 +476,9 @@ class EventDetailView extends StatelessWidget {
     if (await _ask(
       context,
       OrgText.delete,
-      OrgText.deleteBody,
+      plan.depots.any((d) => d.id != null) || plan.retired.isNotEmpty
+          ? OrgText.deleteBodyDepots
+          : OrgText.deleteBody,
       OrgText.delete,
     )) {
       await controller.deleteReplaced(plan);

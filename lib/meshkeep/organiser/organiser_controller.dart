@@ -61,7 +61,18 @@ class OrganiserController extends ChangeNotifier {
   }
 
   /// A plan for an invite pasted in, for an event made elsewhere.
-  Future<String> adopt(Invite invite) => create(invite);
+  /// An event that already has a live plan opens it, taking the invite in
+  /// when its version is higher.
+  Future<String> adopt(Invite invite) async {
+    for (final p in _plans) {
+      if (p.replaced || !listEquals(p.parsed.secret, invite.secret)) continue;
+      if (inviteReplaces(newer: invite, older: p.parsed)) {
+        await _put(applyReissued(p, invite, _now));
+      }
+      return p.planId;
+    }
+    return create(invite);
+  }
 
   /// The reissue form issued [invite]. A new secret makes a new plan and
   /// marks [plan] Replaced; otherwise [plan] takes the new version. Returns
@@ -101,18 +112,32 @@ class OrganiserController extends ChangeNotifier {
   Future<void> removePlanned(EventPlan plan, int index) =>
       _put(removePlannedDepot(plan, index, _now));
 
-  /// A provisioning visit added the event's channel to the depot at [index].
-  /// Reads the plan afresh: the visit outlives the screen that started it.
+  Future<void> _queue = Future.value();
+
+  /// A provisioning visit changed the invite: it added the event's channel to
+  /// the depot at [index] ([depotId] set), or removed one or changed ESP-NOW
+  /// (null). Reads the plan afresh, and runs one report at a time.
   Future<void> provisioned(
     String planId,
     int index,
-    Uint8List depotId,
+    Uint8List? depotId,
     Invite invite,
     Map<String, Object?> visit,
-  ) async {
-    final plan = await store.get(planId);
-    if (plan == null || plan.replaced || index >= plan.depots.length) return;
-    await _put(recordProvisioned(plan, index, depotId, invite, visit, _now));
+  ) {
+    final run = _queue.then((_) async {
+      final plan = await store.get(planId);
+      if (plan == null || plan.replaced) return;
+      if (depotId == null) {
+        final next = recordInvite(plan, invite, _now);
+        if (!identical(next, plan)) await _put(next);
+      } else if (index < plan.depots.length) {
+        await _put(
+          recordProvisioned(plan, index, depotId, invite, visit, _now),
+        );
+      }
+    });
+    _queue = run.catchError((_) {});
+    return run;
   }
 
   Future<void> deleteReplaced(EventPlan plan) async {

@@ -6,7 +6,7 @@ abstract final class OrgText {
   static const String title = 'Organiser';
   static const String newEvent = 'New event';
   static const String addInvite = 'Add an existing invite';
-  static const String noEvents = 'No events yet. Create one to start.';
+  static const String noEvents = 'No events yet.';
   static const String pickEvent = 'Pick an event.';
   static const String pasteTitle = 'Existing invite';
   static const String replaced = 'Replaced under a new secret. Read-only.';
@@ -39,6 +39,8 @@ abstract final class OrgText {
   static const String retireBody =
       'Reissues the invite without this depot. It keeps the channel until a visit removes it.';
   static const String removeBody = 'Removes this planned depot.';
+  static const String deleteBodyDepots =
+      'Its depots still hold the old channel and need a visit to clear it. Deleting loses their IDs.';
   static const String deleteBody = 'Deletes this plan and its invite.';
 
   static String retireTitle(String label) => 'Retire $label?';

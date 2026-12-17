@@ -50,13 +50,16 @@ Future<void> openProvisionForPlan(
     clock: clk,
   );
   var reported = 0;
+  var reportedVersion = plan.parsed.version;
   controller.addListener(() {
-    final id = controller.lastAdded;
     final invite = controller.invite;
-    if (id == null || invite == null || controller.addCount == reported) return;
+    if (invite == null) return;
+    final added = controller.addCount != reported;
+    if (!added && invite.version == reportedVersion) return;
     reported = controller.addCount;
+    reportedVersion = invite.version;
     final i = controller.info;
-    unawaited(report(id, invite, {
+    unawaited(report(added ? controller.lastAdded : null, invite, {
       'at': clk.unixS,
       if (i != null)
         'info': {

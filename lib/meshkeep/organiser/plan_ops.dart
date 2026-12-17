@@ -250,7 +250,9 @@ EventPlan removePlannedDepot(EventPlan plan, int index, int nowUnix) {
 
 /// A provisioning visit added the channel to the depot at [index]: it now has
 /// [depotId], the invite may be reissued with it pinned, and [visit] is its
-/// last visit.
+/// last visit. A depot that already has another ID keeps it (the visit was to
+/// a different depot), as does one whose [depotId] belongs to another entry;
+/// the invite change is still taken.
 EventPlan recordProvisioned(
   EventPlan plan,
   int index,
@@ -260,19 +262,30 @@ EventPlan recordProvisioned(
   int nowUnix,
 ) {
   _editable(plan);
-  final depots = [...plan.depots];
-  depots[index] = depots[index].copyWith(
-    id: depotId,
-    state: DepotState.provisioned,
-    lastVisit: visit,
-    visitDue: false,
+  final cur = plan.depots[index];
+  final other = plan.depots.indexed.any(
+    (e) => e.$1 != index && e.$2.id != null && _depotKey(e.$2.id!) == _depotKey(depotId),
   );
-  var next = plan.copyWith(depots: depots, updatedAt: nowUnix);
-  final current = plan.parsed;
-  if (inviteReplaces(newer: invite, older: current)) {
-    next = applyReissued(next, invite, nowUnix);
+  var next = plan;
+  if (!other && (cur.id == null || _depotKey(cur.id!) == _depotKey(depotId))) {
+    final depots = [...plan.depots];
+    depots[index] = cur.copyWith(
+      id: depotId,
+      state: DepotState.provisioned,
+      lastVisit: visit,
+      visitDue: false,
+    );
+    next = plan.copyWith(depots: depots, updatedAt: nowUnix);
   }
-  return next;
+  return recordInvite(next, invite, nowUnix);
+}
+
+/// Takes an invite a provisioning visit reissued (a removal or an ESP-NOW
+/// change) when it is a later version of the plan's.
+EventPlan recordInvite(EventPlan plan, Invite invite, int nowUnix) {
+  _editable(plan);
+  if (!inviteReplaces(newer: invite, older: plan.parsed)) return plan;
+  return applyReissued(plan, invite, nowUnix);
 }
 
 void _editable(EventPlan plan) {
