@@ -329,7 +329,7 @@ class EventDetailView extends StatelessWidget {
                     _body(context, plan),
                     HealthView(
                       plan: plan,
-                      source: env.healthSource?.call(plan),
+                      source: () => env.healthSource?.call(plan),
                       clock: env.clock,
                     ),
                   ],

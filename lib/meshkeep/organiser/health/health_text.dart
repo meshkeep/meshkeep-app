@@ -18,6 +18,10 @@ abstract final class HealthText {
   static const String noMessages = 'No messages sent.';
   static const String noFlags = 'None.';
   static const String never = 'Not heard';
+  static const String direct = 'Direct';
+  static const String lastReply = 'Last reply';
+  static const String yes = 'Yes';
+  static const String no = 'No';
   static const String neverVisited = 'Not visited';
   static const String unknown = '-';
   static const String depot = 'Depot';
@@ -53,6 +57,10 @@ abstract final class HealthText {
     final h = m ~/ 60;
     return m % 60 == 0 ? '$h h' : '$h h ${m % 60} min';
   }
+
+  /// A depot not heard since the radio started listening [d] ago.
+  static String neverSince(Duration d) =>
+      'Not heard since listening began (${span(d.inSeconds < 0 ? 0 : d.inSeconds)})';
 
   static String used(int used, int total) =>
       '$used of $total bytes (${used * 100 ~/ total} %)';

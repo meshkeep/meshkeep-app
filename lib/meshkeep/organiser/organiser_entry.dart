@@ -12,6 +12,8 @@ import '../../connector/meshcore_connector.dart';
 import '../bridge/api/rng.dart';
 import '../engine/clock.dart';
 import '../provision/controller.dart';
+import '../ui/entry.dart' show meshkeepSession;
+import 'health/runner_health_source.dart';
 import '../provision/links.dart';
 import '../provision/provision_screen.dart';
 import 'event_store.dart';
@@ -88,14 +90,22 @@ Future<void> openProvisionForPlan(
 /// Opens the Organiser section.
 Future<void> openMeshkeepOrganiser(BuildContext context) {
   final controller = meshkeepOrganiser();
+  final session = meshkeepSession(context.read<MeshCoreConnector>());
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => OrganiserScreen(
         controller: controller,
         env: OrganiserEnv(
-          clock: SystemEngineClock(),
+          // The session's clock: the core's observations are on it.
+          clock: session.clock,
           rng: MkRng.os(),
           openProvision: openProvisionForPlan,
+          healthSource: (plan) {
+            final r = session.runnerFor(plan.parsed.secret);
+            return r == null
+                ? null
+                : RunnerHealthSource(r.runner, r.sinceMonoMs);
+          },
         ),
       ),
     ),

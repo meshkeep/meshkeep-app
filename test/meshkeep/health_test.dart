@@ -79,6 +79,7 @@ class FakeClock implements EngineClock {
 class FakeSource implements HealthSource {
   FakeSource({
     this.hasRadio = true,
+    this.listeningSince,
     this.byDepot = const {},
     this.heardSenders = const [],
     this.outboxCounts = const {},
@@ -86,7 +87,11 @@ class FakeSource implements HealthSource {
 
   @override
   final bool hasRadio;
+  final int? listeningSince;
   final Map<int, DepotHeard> byDepot;
+
+  @override
+  int? get listeningSinceMonoMs => listeningSince;
   final List<SenderHeard> heardSenders;
   final Map<String, int> outboxCounts;
 
@@ -136,7 +141,7 @@ void main() {
       bool radio = true,
     }) => depotFlags(
       hasRadio: radio,
-      announceAge: age,
+      silentFor: age,
       nowUnixS: now,
       validFrom: from,
       validUntil: until,
@@ -148,7 +153,8 @@ void main() {
     test('not heard: 30 minutes is the edge', () {
       expect(flags(age: min30 - const Duration(milliseconds: 1)), isEmpty);
       expect(flags(age: min30), {HealthFlag.notHeard});
-      expect(flags(age: null), {HealthFlag.notHeard});
+      // Nothing known about the silence: no claim.
+      expect(flags(age: null), isEmpty);
     });
 
     test('not heard only inside the validity window, ends included', () {
@@ -159,7 +165,7 @@ void main() {
     });
 
     test('not heard needs a radio', () {
-      expect(flags(age: null, radio: false), isEmpty);
+      expect(flags(age: min30, radio: false), isEmpty);
     });
 
     test('epoch differs from the last visit', () {
@@ -248,11 +254,32 @@ void main() {
       expect(r.depots[0].announceAge, const Duration(minutes: 2));
       expect(r.depots[0].visitAge, const Duration(seconds: 3000));
       expect(r.depots[1].announceAge, isNull);
-      expect(r.depots[1].flags, {HealthFlag.notHeard});
+      // Listening began 3 min ago: not heard yet, but no flag.
+      expect(r.depots[1].listeningFor, const Duration(minutes: 3));
+      expect(r.depots[1].flags, isEmpty);
       expect(r.members.single.prefixHex, '0102030a');
       expect(r.members.single.age, const Duration(seconds: 5));
       expect(r.outbox, {'Stored (2)': 1});
     });
+
+    test(
+      'a fresh start: never heard is flagged only after 30 min listening',
+      () {
+        HealthReport at(int listenedMs) {
+          final c = FakeClock();
+          return buildHealth(
+            plan: makePlan(),
+            source: FakeSource(listeningSince: c.mono - listenedMs),
+            monoMs: c.mono,
+            unixS: c.unix,
+          );
+        }
+
+        expect(at(0).depots[1].flags, isEmpty);
+        expect(at(min30.inMilliseconds - 1).depots[1].flags, isEmpty);
+        expect(at(min30.inMilliseconds).depots[1].flags, {HealthFlag.notHeard});
+      },
+    );
 
     test('no radio: no on-air facts', () {
       final c = FakeClock();
@@ -281,7 +308,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: HealthView(plan: plan, source: source, clock: clock),
+            body: HealthView(plan: plan, source: () => source, clock: clock),
           ),
         ),
       );
@@ -310,6 +337,7 @@ void main() {
     testWidgets('a depot never heard and a depot with a new epoch', (t) async {
       final clock = FakeClock();
       final source = FakeSource(
+        listeningSince: clock.mono - 31 * 60000,
         byDepot: {
           1: DepotHeard(
             announceMonoMs: clock.mono - 60000,
@@ -320,7 +348,10 @@ void main() {
       );
       await pump(t, makePlan(visit1: {'at': from, 'epoch': 3}), source, clock);
       expect(find.text('1 min ago'), findsOneWidget);
-      expect(find.text(HealthText.never), findsOneWidget);
+      expect(
+        find.text(HealthText.neverSince(const Duration(minutes: 31))),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('flag-Hall roof-notHeard')), findsOneWidget);
       expect(
         find.byKey(const Key('flag-Church tower-epochChanged')),

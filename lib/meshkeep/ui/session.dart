@@ -93,6 +93,7 @@ class MeshkeepSession extends ChangeNotifier {
   String? _notice;
   int? _checkedAt;
   bool _starting = false;
+  int? _runnerStartMono;
   bool _initialised = false;
   Uint8List? _scopeSent;
 
@@ -113,6 +114,23 @@ class MeshkeepSession extends ChangeNotifier {
   int? get checkedAtUnix => _checkedAt;
 
   bool get running => _runner != null;
+
+  /// The running channel runner and when it started (on [clock]), if the
+  /// channel joined has [secret] and the radio is connected. For the
+  /// organiser's Health tab, which reads it and never opens a second engine.
+  ({ChannelRunner runner, int sinceMonoMs})? runnerFor(Uint8List secret) {
+    final inv = _invite;
+    final r = _runner;
+    final since = _runnerStartMono;
+    if (inv == null || r == null || since == null || !host.link.isReady) {
+      return null;
+    }
+    if (inv.secret.length != secret.length) return null;
+    for (var i = 0; i < secret.length; i++) {
+      if (inv.secret[i] != secret[i]) return null;
+    }
+    return (runner: r, sinceMonoMs: since);
+  }
 
   /// What the core is told is the companion's flood scope now.
   Uint8List? get scopeKey => host.scopeKey;
@@ -299,6 +317,7 @@ class MeshkeepSession extends ChangeNotifier {
       );
       _events = r.events.listen(_onEvent);
       _runner = r;
+      _runnerStartMono = clock.monoMs;
       await r.start();
       await r.settled();
       _checkSlot();
@@ -312,6 +331,7 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> _stop() async {
     final r = _runner;
     _runner = null;
+    _runnerStartMono = null;
     await _events?.cancel();
     _events = null;
     await r?.dispose();

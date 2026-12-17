@@ -51,6 +51,11 @@ abstract class HealthSource {
   /// A radio is connected and joined to the channel.
   bool get hasRadio;
 
+  /// When the radio started listening to the channel, on the monotonic
+  /// clock. What the core has heard is held in RAM only, so silence counts
+  /// from here.
+  int? get listeningSinceMonoMs;
+
   DepotHeard? heard(Uint8List depot);
 
   /// Senders other than the organiser, newest message first per sender.
@@ -123,6 +128,8 @@ class DepotHealth {
     required this.id,
     required this.onAir,
     required this.announceAge,
+    required this.listeningFor,
+    required this.replyAge,
     required this.visit,
     required this.visitAge,
     required this.flags,
@@ -136,6 +143,12 @@ class DepotHealth {
 
   /// Time since the last announcement; null if never heard or no radio.
   final Duration? announceAge;
+
+  /// How long the radio has been listening; null with no radio.
+  final Duration? listeningFor;
+
+  /// Time since the last status or list reply; null if none.
+  final Duration? replyAge;
   final VisitFacts visit;
   final Duration? visitAge;
   final Set<HealthFlag> flags;
@@ -165,12 +178,13 @@ class HealthReport {
 String _hex(Uint8List b) =>
     b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
-/// Flags for one depot. [announceAge] is null when never heard or no radio.
-/// The window includes both ends. With no wall clock the not-heard flag is
+/// Flags for one depot. [silentFor] is the time since the last announcement,
+/// or for a depot not heard at all the time the radio has listened; null when
+/// unknown. The window includes both ends. With no wall clock the not-heard flag is
 /// not raised, since the window cannot be known.
 Set<HealthFlag> depotFlags({
   required bool hasRadio,
-  required Duration? announceAge,
+  required Duration? silentFor,
   required int? nowUnixS,
   required int validFrom,
   required int validUntil,
@@ -181,9 +195,7 @@ Set<HealthFlag> depotFlags({
   final flags = <HealthFlag>{};
   final inWindow =
       nowUnixS != null && nowUnixS >= validFrom && nowUnixS <= validUntil;
-  if (hasRadio &&
-      inWindow &&
-      (announceAge == null || announceAge >= notHeardAfter)) {
+  if (hasRadio && inWindow && silentFor != null && silentFor >= notHeardAfter) {
     flags.add(HealthFlag.notHeard);
   }
   if (hasRadio &&
@@ -213,6 +225,11 @@ HealthReport buildHealth({
     final heard = radio ? source.heard(d.id!) : null;
     final at = heard?.announceMonoMs;
     final age = at == null ? null : Duration(milliseconds: monoMs - at);
+    final since = source.listeningSinceMonoMs;
+    final listening = !radio || since == null
+        ? null
+        : Duration(milliseconds: monoMs - since);
+    final rep = heard?.replyMonoMs;
     final visit = VisitFacts.fromJson(d.lastVisit);
     depots.add(
       DepotHealth(
@@ -220,13 +237,15 @@ HealthReport buildHealth({
         id: d.id!,
         onAir: heard,
         announceAge: age,
+        listeningFor: listening,
+        replyAge: rep == null ? null : Duration(milliseconds: monoMs - rep),
         visit: visit,
         visitAge: visit.atUnixS == null || unixS == null
             ? null
             : Duration(seconds: unixS - visit.atUnixS!),
         flags: depotFlags(
           hasRadio: radio,
-          announceAge: age,
+          silentFor: age ?? listening,
           nowUnixS: unixS,
           validFrom: inv.validFrom,
           validUntil: inv.validUntil,

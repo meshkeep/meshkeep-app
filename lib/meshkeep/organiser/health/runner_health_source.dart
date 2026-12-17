@@ -9,9 +9,15 @@ import '../../ui/strings.dart';
 import 'health_model.dart';
 
 class RunnerHealthSource implements HealthSource {
-  RunnerHealthSource(this.runner);
+  RunnerHealthSource(this.runner, this.sinceMonoMs);
 
   final ChannelRunner runner;
+
+  /// When the runner started, on the clock the observations use.
+  final int sinceMonoMs;
+
+  @override
+  int? get listeningSinceMonoMs => sinceMonoMs;
 
   @override
   bool get hasRadio => runner.state == ChannelEngineState.running;

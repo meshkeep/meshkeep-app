@@ -21,8 +21,8 @@ class HealthView extends StatefulWidget {
 
   final EventPlan plan;
 
-  /// Null when no radio is joined to the channel.
-  final HealthSource? source;
+  /// Asked on each refresh; null means no radio is joined to the channel.
+  final HealthSource? Function() source;
   final EngineClock clock;
 
   @override
@@ -34,6 +34,9 @@ class _NoRadio implements HealthSource {
 
   @override
   bool get hasRadio => false;
+
+  @override
+  int? get listeningSinceMonoMs => null;
 
   @override
   DepotHeard? heard(Uint8List depot) => null;
@@ -76,7 +79,7 @@ class _HealthViewState extends State<HealthView> {
     final theme = Theme.of(context);
     final r = buildHealth(
       plan: widget.plan,
-      source: widget.source ?? const _NoRadio(),
+      source: widget.source() ?? const _NoRadio(),
       monoMs: widget.clock.monoMs,
       unixS: widget.clock.unixS,
     );
@@ -149,17 +152,21 @@ class _HealthViewState extends State<HealthView> {
                     HealthText.epoch,
                     HealthText.oldest,
                     HealthText.path,
+                    HealthText.direct,
+                    HealthText.lastReply,
                   ],
                   [
                     for (final d in r.depots)
                       if (!r.hasRadio)
-                        [d.label, ...List.filled(4, HealthText.noRadio)]
+                        [d.label, ...List.filled(6, HealthText.noRadio)]
                       else
                         [
                           d.label,
-                          d.announceAge == null
+                          d.announceAge != null
+                              ? HealthText.ago(d.announceAge!)
+                              : d.listeningFor == null
                               ? HealthText.never
-                              : HealthText.ago(d.announceAge!),
+                              : HealthText.neverSince(d.listeningFor!),
                           dash(d.onAir?.epoch),
                           d.onAir?.oldestHeldS == null
                               ? HealthText.unknown
@@ -169,6 +176,14 @@ class _HealthViewState extends State<HealthView> {
                               : d.onAir!.pathKnown
                               ? HealthText.pathKnown
                               : HealthText.pathUnknown,
+                          d.onAir == null || d.announceAge == null
+                              ? HealthText.unknown
+                              : d.onAir!.zeroHop
+                              ? HealthText.yes
+                              : HealthText.no,
+                          d.replyAge == null
+                              ? HealthText.unknown
+                              : HealthText.ago(d.replyAge!),
                         ],
                   ],
                 ),
