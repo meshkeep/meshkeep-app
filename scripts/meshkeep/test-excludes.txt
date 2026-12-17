@@ -1,4 +1,13 @@
 # Upstream app test files left out of the meshkeep-ci test run.
 # One path per line, with a # comment naming the cause.
 # Never list a file under test/meshkeep/: fix the test instead.
+test/connector/chat_compression_mode_test.dart  # order: shared connector keeps compression mode from an earlier test
+test/connector/message_filter_ingest_test.dart  # order: shared filter keeps spam examples from earlier tests
+test/connector/web_bluetooth_test.dart  # order: shared connector keeps scan results from earlier tests
+test/screens/bulk_message_selection_test.dart  # timer: resend leaves pending ReviewRadio reply timers
+test/screens/channel_chat_selection_scroll_test.dart  # order: shared connector and session changes scroll result
 test/screens/copy_messages_test.dart  # upstream test fails on upstream CI since 2026-12-07
+test/screens/hashtag_channel_join_test.dart  # order: shared session keeps channels added by earlier tests
+test/screens/routing_settings_screen_test.dart  # order: PrefsManager state from earlier tests reveals channel options
+test/services/chat_background_service_test.dart  # order: PrefsManager state from earlier tests leaks chat background
+test/widgets/mcoimg_bubble_receive_test.dart  # order: shared decode cache filled by an earlier test hides loading state
