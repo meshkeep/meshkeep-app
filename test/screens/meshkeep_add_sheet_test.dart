@@ -32,6 +32,8 @@ import 'package:meshcore_open/storage/prefs_manager.dart';
 import 'package:meshcore_open/theme/mesh_theme.dart';
 
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
+import 'package:meshcore_open/meshkeep/invite/invite_form.dart';
+import 'package:meshcore_open/meshkeep/invite/invite_text.dart';
 import 'package:meshcore_open/meshkeep/ui/entry.dart';
 import 'package:meshcore_open/meshkeep/ui/join_screen.dart';
 import 'package:meshcore_open/meshkeep/ui/strings.dart';
@@ -212,6 +214,16 @@ void main() {
     await tester.tap(find.text(MkText.entryJoin));
     await _settle(tester);
     expect(find.byType(MeshkeepJoinScreen), findsOneWidget);
+  });
+
+  testWidgets('the Add Channel sheet offers Create an event invite and opens '
+      'the form', (tester) async {
+    await pump(tester);
+    await openAddSheet(tester);
+    expect(find.text(InviteText.entryDesc), findsOneWidget);
+    await tester.tap(find.text(InviteText.entry));
+    await _settle(tester);
+    expect(find.byType(InviteFormScreen), findsOneWidget);
   });
 
   testWidgets('a MESHKEEP: invite from Scan a QR Code reaches the join flow '
