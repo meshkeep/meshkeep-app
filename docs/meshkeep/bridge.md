@@ -12,7 +12,7 @@ The app calls the Meshkeep protocol core, written in Rust ([ADR 0015](https://gi
 
 ## Versions
 
-- meshkeep-core: commit `804f42660f25ede390b8748f7456a0d7741ce09d` (meshkeep-core main after tag `fieldtest-core-v2`, with #67 and #68; not tagged yet), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases ([release runbook](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/release.md)): `rev` stays the full SHA of the tag's commit.
+- meshkeep-core: commit `804f42660f25ede390b8748f7456a0d7741ce09d` (tag `fieldtest-core-v3`), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases ([release runbook](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/release.md)): `rev` stays the full SHA of the tag's commit.
 - flutter_rust_bridge 2.13.0: the same version in `rust/Cargo.toml`, `pubspec.yaml` (both packages) and `FRB_VERSION` in `meshkeep-ci.yml`.
 
 ## What it exposes
