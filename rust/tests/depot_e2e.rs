@@ -270,11 +270,8 @@ fn a_sender_that_drops_before_the_announcement_is_stored_on_return() {
     assert_eq!(kind(&w, &id).0, OutboxStateKind::Sent);
     w.a.up = true;
     w.a.m.companion_connected(w.now, unix(w.now));
-    // Stepped like a host that also wakes on radio activity: the core's
-    // next_deadline alone does not reach Stored here (reported on the PR).
-    for _ in 0..8 {
-        w.run(5 * MIN);
-    }
+    // One long advance driven by next_deadline alone.
+    w.run(40 * MIN);
     assert_eq!(kind(&w, &id), (OutboxStateKind::Stored, 1));
     assert_eq!(w.a.floods, 1, "never flooded again");
 }
