@@ -1,8 +1,6 @@
 // Meshkeep: the Organiser section's state. Holds the plans in memory over an
 // [EventStore], applies the actions of plan_ops.dart and writes each result.
 
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 
 import '../bridge/api/invite.dart';

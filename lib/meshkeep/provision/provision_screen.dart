@@ -1,8 +1,6 @@
 // Meshkeep: provision a depot from the app. USB on Android and desktop,
 // Bluetooth through the connected radio (meshkeep-spec, depot provisioning).
 
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
