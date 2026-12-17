@@ -16,7 +16,8 @@
 // the server sends no policy header, so the one in index.html is what is
 // tested. The test sets the console passphrase, checks that the Organiser
 // section and the version footer render, that a service worker scoped to the
-// base path holds the build, and that the console reopens offline.
+// base path holds the build, that a fallback font is cached on first use (and
+// none is precached), and that the console reopens offline.
 //
 // Needs playwright-core on NODE_PATH. Chrome: CHROME_BIN, else the "chrome"
 // channel.
@@ -87,7 +88,21 @@ function shows(page, text) {
   );
 }
 
-async function consoleChecks(page, origin, base, log) {
+function fallbackFonts(root) {
+  const out = [];
+  const walk = (dir, rel) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(path.join(dir, e.name), r);
+      else if (/\.(woff2?|ttf|otf)$/i.test(e.name)) out.push(r);
+    }
+  };
+  walk(path.join(root, 'fallback-fonts'), '');
+  return out.sort();
+}
+
+async function consoleChecks(page, origin, base, log, fonts) {
   const out = {};
   const check = async (name, fn) => {
     try {
@@ -144,6 +159,44 @@ async function consoleChecks(page, origin, base, log) {
     log.push('service worker scope: ' + scope);
     return scope === `${origin}${base}`;
   });
+  await check('fallback font cached on first use', async () => {
+    if (!fonts.length) throw new Error('no fallback font in the build');
+    const r = await page.evaluate(async (fonts) => {
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((res) => setTimeout(() => res(null), 60000)),
+      ]);
+      if (!reg) return 'no service worker';
+      if (!navigator.serviceWorker.controller) {
+        await Promise.race([
+          new Promise((res) => navigator.serviceWorker.addEventListener('controllerchange', res, { once: true })),
+          new Promise((res) => setTimeout(res, 10000)),
+        ]);
+      }
+      if (!navigator.serviceWorker.controller) return 'page not controlled by the service worker';
+      const paths = async () => {
+        const out = [];
+        for (const k of await caches.keys()) {
+          if (!k.startsWith('mk-console-')) continue;
+          const c = await caches.open(k);
+          for (const req of await c.keys()) out.push(new URL(req.url).pathname);
+        }
+        return out;
+      };
+      const before = await paths();
+      const font = fonts
+        .map((f) => new URL('fallback-fonts/' + f, reg.scope).pathname)
+        .find((p) => !before.includes(p));
+      if (!font) return 'every fallback font was already cached';
+      const res = await fetch(font);
+      if (!res.ok) return `font fetch returned ${res.status}`;
+      await res.arrayBuffer();
+      const after = await paths();
+      return after.includes(font) ? 'ok' : 'font was not cached on first use';
+    }, fonts);
+    log.push('fallback font cache: ' + r);
+    return r === 'ok';
+  });
   await check('reopens offline', async () => {
     await page.context().setOffline(true);
     await page.reload();
@@ -168,6 +221,13 @@ async function main() {
   const consoleMode = mode === 'console';
   if (consoleMode && !fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes(CSP)) {
     throw new Error('index.html does not carry the console Content-Security-Policy');
+  }
+  const fonts = consoleMode ? fallbackFonts(root) : [];
+  if (consoleMode) {
+    const files = JSON.parse(fs.readFileSync(path.join(root, 'console_files.json'), 'utf8'));
+    if (files.some((f) => f.startsWith('fallback-fonts/'))) {
+      throw new Error('console_files.json precaches fallback fonts');
+    }
   }
   const server = await serve(root, base, !consoleMode);
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -207,7 +267,7 @@ async function main() {
 
     await page.goto(`${origin}${base}`);
     if (consoleMode) {
-      result = await consoleChecks(page, origin, base, log);
+      result = await consoleChecks(page, origin, base, log, fonts);
       for (const v of await page.evaluate(() => window.__csp)) problems.push(`CSP violation: ${v}`);
       console.log(`requests: ${seen.size}, all to ${origin}`);
       console.log(JSON.stringify(result, null, 2));
