@@ -15,6 +15,7 @@ import 'frames.dart';
 import 'links.dart';
 import 'messages.dart';
 import 'provisioner.dart';
+import 'ws_transport.dart';
 
 enum ProvisionStage {
   /// Pick USB or the connected radio.
@@ -96,6 +97,9 @@ class ProvisionController extends ChangeNotifier {
   /// Opens the last USB port again, to find the depot after a reset.
   Future<ProvisionLink> Function()? _reopen;
 
+  /// The link is the depot's access point, where `DEPOT_RESET` is refused.
+  bool get overWifi => _link is WsProvisionLink;
+
   bool get usbAllowed => links.platform == ProvisionPlatform.usbAndBle;
   bool get bleAllowed => links.platform != ProvisionPlatform.none;
   bool get repeaterBuild => _prov?.repeater ?? false;
@@ -131,6 +135,20 @@ class ProvisionController extends ChangeNotifier {
     return _connect(_reopen!, f: frameMax, handshake: true);
   }
 
+  bool get wifiAllowed {
+    final Object l = links;
+    return l is WifiProvisionLinks && l.wifiAllowed;
+  }
+
+  /// The depot's access point, which the phone has joined already. The
+  /// depot has no stock handshake: the first frame is `HELLO`.
+  Future<void> connectWifi() {
+    final Object l = links;
+    if (l is! WifiProvisionLinks) return Future.value();
+    _reopen = null;
+    return _connect(l.openWifi, f: frameMax, handshake: false);
+  }
+
   Future<void> connectBle() {
     _reopen = null;
     final link = links.connectedBle();
@@ -150,6 +168,8 @@ class ProvisionController extends ChangeNotifier {
     required int f,
     required bool handshake,
   }) => _run(() async {
+    // A link left from an earlier visit goes first, with its binding.
+    await _closeLink();
     final link = await open();
     _link = link;
     final client = DepotClient(link: link, clock: clock, f: f);
@@ -159,8 +179,16 @@ class ProvisionController extends ChangeNotifier {
     try {
       info = await prov.open(handshake: handshake);
       firmware = prov.hello?.coreVersion.join('.');
-    } on ProvisionException catch (e) {
-      if (e.failure != ProvisionFailure.stoppedDepot) rethrow;
+    } catch (e) {
+      if (e is! ProvisionException ||
+          e.failure != ProvisionFailure.stoppedDepot) {
+        // Every other failure lets go of the link and any WiFi binding. A
+        // depot at its limit closes at once: say so rather than time out.
+        final busy = link is WsProvisionLink && link.busy;
+        await _closeLink();
+        if (busy) throw const DepotBusyException();
+        rethrow;
+      }
       // Keep the link: the user may reset it.
       info = null;
       held = const [];
@@ -372,6 +400,27 @@ class ProvisionController extends ChangeNotifier {
     await _closeLink();
   }
 
+  /// The app went to the background or came back. The WiFi binding is let
+  /// go while away and taken again on return.
+  Future<void> appPaused() async {
+    final l = _link;
+    if (l is WsProvisionLink) await l.pause();
+  }
+
+  Future<void> appResumed() async {
+    final l = _link;
+    if (l is! WsProvisionLink) return;
+    try {
+      await l.resume();
+    } catch (_) {
+      // No WiFi to bind to: the link is no use. Let go of it.
+      await _closeLink();
+      stage = ProvisionStage.choose;
+      _note('Could not reach the depot.', error: true);
+      notifyListeners();
+    }
+  }
+
   Future<void> _closeLink() async {
     await _client?.close();
     await _link?.close();
@@ -396,6 +445,9 @@ class ProvisionController extends ChangeNotifier {
       await body();
     } on ProvisionException catch (e) {
       _note(ProvText.failure(e, denied: _prov?.denied ?? 0), error: true);
+      await onFail?.call();
+    } on DepotBusyException {
+      _note(ProvText.depotBusy, error: true);
       await onFail?.call();
     } on MkError {
       _note(

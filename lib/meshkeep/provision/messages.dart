@@ -9,6 +9,10 @@ abstract final class ProvText {
   static const String entryDesc = 'Add or remove an event channel on a depot.';
   static const String usb = 'USB';
   static const String bluetooth = 'Connected radio (Bluetooth)';
+  static const String wifi = 'Depot WiFi';
+  static const String wifiHint = "Join the depot's Meshkeep-XXXX network first.";
+  static const String depotBusy =
+      'Depot busy. Close its page in other browsers and try again.';
   static const String port = 'Port';
   static const String refresh = 'Refresh ports';
   static const String noPorts = 'No USB device found.';

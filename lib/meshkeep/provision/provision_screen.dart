@@ -46,7 +46,8 @@ class MeshkeepProvisionScreen extends StatefulWidget {
   State<MeshkeepProvisionScreen> createState() => _ScreenState();
 }
 
-class _ScreenState extends State<MeshkeepProvisionScreen> {
+class _ScreenState extends State<MeshkeepProvisionScreen>
+    with WidgetsBindingObserver {
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
   bool _showPassword = false;
@@ -62,6 +63,7 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final start = widget.initialInvite;
     if (start != null) {
       _invite.text = buildInvite(invite: start);
@@ -72,7 +74,17 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      c.appResumed();
+    } else if (state == AppLifecycleState.paused) {
+      c.appPaused();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     c.abandon();
     _password.dispose();
     _confirmPassword.dispose();
@@ -158,23 +170,24 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
         return _ready(context);
       case ProvisionStage.stopped:
         return [
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              key: const Key('provision-reset-stopped'),
-              onPressed: c.busy
-                  ? null
-                  : () async {
-                      if (await _confirm(
-                        ProvText.resetConfirm,
-                        ProvText.reset,
-                      )) {
-                        await c.reset();
-                      }
-                    },
-              child: const Text(ProvText.reset),
+          if (!c.overWifi)
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                key: const Key('provision-reset-stopped'),
+                onPressed: c.busy
+                    ? null
+                    : () async {
+                        if (await _confirm(
+                          ProvText.resetConfirm,
+                          ProvText.reset,
+                        )) {
+                          await c.reset();
+                        }
+                      },
+                child: const Text(ProvText.reset),
+              ),
             ),
-          ),
         ];
       case ProvisionStage.done:
         return [
@@ -224,6 +237,22 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
               child: const Text(ProvText.connect),
             ),
           ],
+        ),
+      ],
+      if (c.wifiAllowed) ...[
+        const SizedBox(height: 16),
+        const Text(
+          ProvText.wifi,
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const Text(ProvText.wifiHint),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            key: const Key('provision-connect-wifi'),
+            onPressed: c.busy ? null : c.connectWifi,
+            child: const Text(ProvText.connect),
+          ),
         ),
       ],
       if (c.bleAllowed) ...[

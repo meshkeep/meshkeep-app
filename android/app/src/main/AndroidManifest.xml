@@ -24,6 +24,7 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
 
     <application
+        android:networkSecurityConfig="@xml/network_security_config"
         android:label="Meshkeep"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
