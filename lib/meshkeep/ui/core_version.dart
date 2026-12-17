@@ -2,8 +2,8 @@
 // and the export header. The app pins the core by commit in rust/Cargo.toml;
 // when the core is tagged (meshkeep-spec#108) this becomes the tag name.
 
-const String meshkeepCoreRev = '6123d9363ba8351f589d2da9d9f352152ecc56ea';
+const String meshkeepCoreRev = 'a9f693300ef58cfd9cc8093717e2ec8dc1bc557e';
 
 /// `meshkeep-core ` and the first 7 characters of [meshkeepCoreRev]; a test
 /// keeps the two together.
-const String meshkeepCoreVersion = 'meshkeep-core 6123d93';
+const String meshkeepCoreVersion = 'meshkeep-core a9f6933';
