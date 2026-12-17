@@ -53,6 +53,13 @@ abstract final class ProvText {
   static const String resetConfirm =
       'Removes every channel, the password and all held messages.';
   static const String resetOk = 'Depot reset. Reconnect to claim it again.';
+  static const String resetWaiting = 'Depot restarting. Waiting for it.';
+  static const String resetUnconfirmed =
+      'Depot did not come back blank. Reconnect and check it.';
+  static const String resetStillStopped =
+      'Depot reset, but it still does not start. Check its storage.';
+  static const String stopped =
+      'Depot not running: its storage or software failed to start. A reset may recover it.';
   static const String done = 'Done';
   static const String doneNote = 'Provisioning ended.';
   static const String added = 'Channel on the depot.';
@@ -71,6 +78,8 @@ abstract final class ProvText {
         return 'No answer from the depot.';
       case ProvisionFailure.notDepot:
         return 'Not a Meshkeep depot.';
+      case ProvisionFailure.stoppedDepot:
+        return stopped;
       case ProvisionFailure.badReply:
         return 'The depot did not confirm. Try again.';
       case ProvisionFailure.status:

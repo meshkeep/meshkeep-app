@@ -151,6 +151,26 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
         return _locked();
       case ProvisionStage.ready:
         return _ready(context);
+      case ProvisionStage.stopped:
+        return [
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              key: const Key('provision-reset-stopped'),
+              onPressed: c.busy
+                  ? null
+                  : () async {
+                      if (await _confirm(
+                        ProvText.resetConfirm,
+                        ProvText.reset,
+                      )) {
+                        await c.reset();
+                      }
+                    },
+              child: const Text(ProvText.reset),
+            ),
+          ),
+        ];
       case ProvisionStage.done:
         return [
           const Text(ProvText.doneNote),

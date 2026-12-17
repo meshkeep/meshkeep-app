@@ -39,6 +39,11 @@ enum ProvisionFailure {
 
   /// The radio answered, but does not run the depot role.
   notDepot,
+
+  /// A depot built on the repeater whose store or core failed to start: it
+  /// answers `HELLO` with `UNKNOWN_OP` and takes only `DEPOT_RESET`, sent
+  /// without a session (wire format section 8).
+  stoppedDepot,
 }
 
 class ProvisionException implements Exception {

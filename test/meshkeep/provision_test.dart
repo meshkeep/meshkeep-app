@@ -94,12 +94,42 @@ Future<void> flush() async {
 /// A link to a [TestDepot]. In repeater mode the depot's frames come with
 /// CLI echo, `  -> ` replies and log lines around them, through the byte
 /// deframer.
+/// The firmware around a [TestDepot] at `DEPOT_RESET`, shared by every link
+/// opened to it: the erase that answers nothing, the reboot, and a depot
+/// whose store failed. Counted in frames the app sends, not in time.
+class FirmwareSim {
+  /// Drop the `DEPOT_RESET` answer (lost on the way, or sent after the app
+  /// gave up).
+  bool dropResetOk = false;
+
+  /// Frames ignored after the reset answer while the depot erases; then it
+  /// reboots.
+  int eraseFrames = 0;
+  int _silent = 0;
+  bool _erasing = false;
+
+  /// Store or core failed: `HELLO` and other ops are `UNKNOWN_OP`;
+  /// `DEPOT_RESET` is answered [stoppedResetStatus], and with `OK` the depot
+  /// starts normally after.
+  bool stopped = false;
+  int stoppedResetStatus = 0;
+
+  /// The ops of every Meshkeep frame the app sent, in order.
+  final List<int> ops = [];
+}
+
 class DepotLink implements ProvisionLink {
-  DepotLink(this.depot, {this.transport = 0, this.repeater = false});
+  DepotLink(
+    this.depot, {
+    this.transport = 0,
+    this.repeater = false,
+    this.sim,
+  });
 
   final TestDepot depot;
   final int transport;
   final bool repeater;
+  final FirmwareSim? sim;
   final _out = StreamController<Uint8List>.broadcast(sync: true);
   final ProvDeframer _deframer = ProvDeframer(mode: ProvMode.probe);
   final List<Uint8List> sent = [];
@@ -127,6 +157,27 @@ class DepotLink implements ProvisionLink {
   @override
   Future<void> send(Uint8List frame) async {
     sent.add(Uint8List.fromList(frame));
+    final sim = this.sim;
+    if (sim != null) {
+      if (frame[0] == 0xD0 && frame.length > 1) sim.ops.add(frame[1]);
+      if (sim._erasing) {
+        if (sim._silent > 0) {
+          sim._silent--;
+          return;
+        }
+        sim._erasing = false;
+        depot.rebootAfterWipe(espnow: true);
+      }
+      if (sim.stopped && frame[0] == 0xD0 && frame.length >= 3) {
+        var status = statusUnknownOp;
+        if (frame[1] == opDepotReset) {
+          status = sim.stoppedResetStatus;
+          if (status == statusOk) sim.stopped = false;
+        }
+        _emit([0x50, frame[1], frame[2], status]);
+        return;
+      }
+    }
     if (frame[0] == cmdStockDeviceQuery) {
       _emit(repeater ? [respStockErr, 1] : [respStockDeviceInfo, 3, 0, 0]);
       return;
@@ -138,6 +189,16 @@ class DepotLink implements ProvisionLink {
     }
     final replies = depot.rx(transport: transport, frame: frame);
     for (final r in replies) {
+      if (sim != null &&
+          r.length >= 4 &&
+          r[0] == 0x50 &&
+          r[1] == opDepotReset &&
+          r[3] == statusOk) {
+        // The firmware: answer (or lose the answer), erase, reboot.
+        sim._erasing = true;
+        sim._silent = sim.eraseFrames;
+        if (sim.dropResetOk) continue;
+      }
       if (dropAll) continue;
       if (dropOnce != null && dropOnce!(frame)) {
         dropOnce = null;
@@ -454,7 +515,7 @@ void main() {
       final r = Rig();
       await r.openAndClaim();
       await r.prov.add(inviteFor(secretOf(0x10)));
-      await r.prov.reset();
+      expect(await r.prov.reset(), ResetOutcome.wiped);
       // Until the reboot every frame is answered LOCKED.
       expect((await r.rawInfo()).status, statusLocked);
       r.depot.rebootAfterWipe(espnow: true);
@@ -763,6 +824,152 @@ void main() {
       expect(other.message, ProvText.notBle);
     });
 
+    group('reset', () {
+      /// A repeater-build depot over USB, claimed and holding a channel.
+      Future<(ProvisionController, FakeClock, TestDepot)> held(
+        FirmwareSim sim,
+      ) async {
+        final depot = TestDepot(espnow: true, seed: seedDepot);
+        final clock = FakeClock();
+        final c = ProvisionController(
+          links: _FakeLinks(
+            depot,
+            ProvisionPlatform.usbAndBle,
+            false,
+            sim: sim,
+            repeater: true,
+          ),
+          clock: clock,
+          random: Lcg(seedDraw).bytes,
+        );
+        await c.connectUsb('p');
+        await c.claim(pw);
+        c.setInvite(inviteFor(secretOf(0x10)));
+        await c.add('');
+        expect(depot.channels(), 1);
+        return (c, clock, depot);
+      }
+
+      /// Runs [f], moving the fake clock on 1 s at a time until it ends.
+      Future<void> drive(FakeClock clock, Future<void> f) async {
+        var done = false;
+        unawaited(f.whenComplete(() => done = true));
+        for (var i = 0; i < 400 && !done; i++) {
+          await flush();
+          clock.advance(1000);
+        }
+        await flush();
+        expect(done, isTrue);
+      }
+
+      test('the OK arrives: reset, no reconnect', () async {
+        final sim = FirmwareSim();
+        final (c, clock, _) = await held(sim);
+        await drive(clock, c.reset());
+        expect(c.message, ProvText.resetOk);
+        expect(c.messageIsError, isFalse);
+        expect(sim.ops.where((o) => o == opHello).length, 1);
+      });
+
+      test('a lost OK then NO_SESSION is confirmed after reconnecting', () async {
+        final sim = FirmwareSim()..dropResetOk = true;
+        final (c, clock, depot) = await held(sim);
+        await drive(clock, c.reset());
+        expect(c.message, ProvText.resetOk);
+        expect(c.messageIsError, isFalse);
+        expect(depot.channels(), 0);
+        // DEPOT_RESET, its resend, then the reconnect's HELLO, DEPOT_INFO, HELLO.
+        expect(sim.ops.skip(sim.ops.lastIndexOf(opDepotReset) + 1), [
+          opHello,
+          opDepotInfo,
+          opHello,
+        ]);
+      });
+
+      test('a lost OK then silence while erasing is confirmed', () async {
+        // The resends and the first reconnect's handshake go unanswered.
+        final sim = FirmwareSim()
+          ..dropResetOk = true
+          ..eraseFrames = 7;
+        final (c, clock, depot) = await held(sim);
+        await drive(clock, c.reset());
+        expect(c.message, ProvText.resetOk);
+        expect(depot.channels(), 0);
+      });
+
+      test('a depot that never comes back is reported', () async {
+        final sim = FirmwareSim()
+          ..dropResetOk = true
+          ..eraseFrames = 1 << 30;
+        final (c, clock, _) = await held(sim);
+        await drive(clock, c.reset());
+        expect(c.message, ProvText.resetUnconfirmed);
+        expect(c.messageIsError, isTrue);
+      });
+
+      test('a stopped depot offers only a reset, sent without a session', () async {
+        final depot = TestDepot(espnow: true, seed: seedDepot);
+        final sim = FirmwareSim()..stopped = true;
+        final clock = FakeClock();
+        final c = ProvisionController(
+          links: _FakeLinks(
+            depot,
+            ProvisionPlatform.usbAndBle,
+            false,
+            sim: sim,
+            repeater: true,
+          ),
+          clock: clock,
+        );
+        await c.connectUsb('p');
+        expect(c.stage, ProvisionStage.stopped);
+        expect(c.message, ProvText.stopped);
+        await drive(clock, c.reset());
+        expect(c.message, ProvText.resetOk);
+        expect(sim.ops, [opHello, opDepotReset]);
+      });
+
+      test('a stopped depot that cannot wipe is an error', () async {
+        final depot = TestDepot(espnow: true, seed: seedDepot);
+        final sim = FirmwareSim()
+          ..stopped = true
+          ..stoppedResetStatus = 0x87;
+        final clock = FakeClock();
+        final c = ProvisionController(
+          links: _FakeLinks(
+            depot,
+            ProvisionPlatform.usbAndBle,
+            false,
+            sim: sim,
+            repeater: true,
+          ),
+          clock: clock,
+        );
+        await c.connectUsb('p');
+        await drive(clock, c.reset());
+        expect(c.messageIsError, isTrue);
+        expect(c.message, startsWith('Depot error'));
+      });
+
+      test('a companion build answering UNKNOWN_OP is not a stopped depot', () async {
+        final r = Rig();
+        final sim = FirmwareSim()..stopped = true;
+        final link = DepotLink(r.depot, sim: sim);
+        final client = DepotClient(link: link, clock: FakeClock());
+        final prov = DepotProvisioner(client: client, random: Lcg(seedDraw).bytes);
+        await expectLater(
+          prov.open(handshake: true),
+          throwsA(
+            isA<ProvisionException>().having(
+              (e) => e.failure,
+              'failure',
+              ProvisionFailure.notDepot,
+            ),
+          ),
+        );
+      });
+    });
+
     test('over Bluetooth reset is not offered', () async {
       final depot = TestDepot(espnow: true, seed: seedDepot);
       final c = make(depot);
@@ -907,9 +1114,18 @@ void main() {
 }
 
 class _FakeLinks implements ProvisionLinks {
-  _FakeLinks(this.depot, this.platform, this.other, {this.ble = true});
+  _FakeLinks(
+    this.depot,
+    this.platform,
+    this.other, {
+    this.ble = true,
+    this.sim,
+    this.repeater = false,
+  });
 
   final TestDepot depot;
+  final FirmwareSim? sim;
+  final bool repeater;
   final bool other;
   final bool ble;
 
@@ -920,7 +1136,8 @@ class _FakeLinks implements ProvisionLinks {
   Future<List<String>> ports() async => const ['/dev/ttyACM0'];
 
   @override
-  Future<ProvisionLink> openUsb(String port) async => DepotLink(depot);
+  Future<ProvisionLink> openUsb(String port) async =>
+      DepotLink(depot, sim: sim, repeater: repeater);
 
   @override
   ProvisionLink? connectedBle() => ble ? DepotLink(depot, transport: 1) : null;
