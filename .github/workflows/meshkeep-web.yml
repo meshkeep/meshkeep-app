@@ -63,6 +63,8 @@ jobs:
       - run: scripts/meshkeep/build-web-core.sh
       - name: Build the console
         run: flutter build web --release --no-pub --no-web-resources-cdn --base-href /console/ --build-name="${{ steps.version.outputs.name }}" --dart-define=MESHKEEP_CONSOLE=true
+      - name: Service worker manifest
+        run: scripts/meshkeep/console-sw-manifest.sh build/web
       - name: The core and the policy are in the build
         run: |
           test -s build/web/pkg/meshkeep_bridge_bg.wasm

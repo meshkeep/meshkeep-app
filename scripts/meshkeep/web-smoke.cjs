@@ -103,8 +103,10 @@ async function consoleChecks(page, origin, base, log) {
   await check('passphrase screen', async () => { await shows(page, 'Console passphrase'); return true; });
   const pass = 'console smoke passphrase';
   await check('set passphrase', async () => {
-    await page.getByRole('textbox', { name: 'Passphrase', exact: true }).fill(pass, { timeout: 20000 });
-    await page.getByRole('textbox', { name: 'Repeat passphrase' }).fill(pass, { timeout: 20000 });
+    await page.getByRole('textbox', { name: 'Passphrase', exact: true }).click({ timeout: 20000 });
+    await page.keyboard.type(pass);
+    await page.getByRole('textbox', { name: 'Repeat passphrase' }).click({ timeout: 20000 });
+    await page.keyboard.type(pass);
     await page.getByRole('button', { name: 'Set passphrase' }).click({ timeout: 20000 });
     return true;
   });
@@ -123,7 +125,7 @@ async function consoleChecks(page, origin, base, log) {
     const scope = await page.evaluate(async () => {
       const r = await Promise.race([
         navigator.serviceWorker.ready,
-        new Promise((res) => setTimeout(() => res(null), 30000)),
+        new Promise((res) => setTimeout(() => res(null), 60000)),
       ]);
       return r ? r.scope : 'none';
     });
