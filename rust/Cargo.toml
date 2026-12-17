@@ -11,12 +11,17 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
-# meshkeep-core pinned at a commit (meshkeep-core main, PR 57). Change only together with the
+# meshkeep-core pinned at a commit (meshkeep-core main, PR 61, no tag yet). Change only together with the
 # version note in docs/meshkeep/bridge.md.
-meshkeep-core = { git = "https://github.com/meshkeep/meshkeep-core", rev = "d40a9804ce26717f111e8852a47f56cc1a3be426", features = ["std", "raptorq"] }
+meshkeep-core = { git = "https://github.com/meshkeep/meshkeep-core", rev = "20b1c8ef8256d3fb6189df6ba2a18eea68181f43", features = ["std", "raptorq"] }
 heapless = { version = "0.8", default-features = false }
 rand_core = { version = "0.6", features = ["getrandom"] }
 rand_chacha = { version = "0.3", default-features = false }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+# OsRng in the browser (crypto.getRandomValues): the "js" feature of the
+# getrandom 0.2 that rand_core 0.6 uses.
+getrandom = { version = "0.2", features = ["js"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 # F_FULLFSYNC for durable record writes.

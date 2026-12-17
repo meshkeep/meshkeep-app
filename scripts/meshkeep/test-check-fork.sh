@@ -37,7 +37,7 @@ t "link images default on" lib/models/app_settings.dart 's/this\.loadLinkImages 
 t "stored link images fallback on" lib/models/app_settings.dart 's/(load_link_images.\] as bool\? \?\? )false/${1}true/'
 t "GIFs auto-load" lib/widgets/gif_message.dart 's/_requested = MessageUrlImageHelper\.loadLinkImages\.value;/_requested = true;/g'
 t "copy_messages exclusion removed" .github/workflows/meshkeep-ci.yml 's/ ! -path test\/screens\/copy_messages_test\.dart//'
-t "web build removed" .github/workflows/meshkeep-ci.yml 's/flutter build web/flutter doctor/'
+t "web build removed" .github/workflows/meshkeep-ci.yml 's/flutter build web/flutter doctor/g'
 t "iOS CFBundleName reverted" ios/Runner/Info.plist 's/(<key>CFBundleName<\/key>\s*<string>)Meshkeep/${1}meshcore_open/'
 t "iOS display name reverted" ios/Runner/Info.plist 's/(<key>CFBundleDisplayName<\/key>\s*<string>)Meshkeep/${1}MeshCore Open/'
 t "one iOS bundle ID reverted" ios/Runner.xcodeproj/project.pbxproj 's/PRODUCT_BUNDLE_IDENTIFIER = m0lte\.meshkeep;/PRODUCT_BUNDLE_IDENTIFIER = com.monitormx.meshcoreopen;/'
@@ -91,6 +91,9 @@ MUT=_m regress "font file removed" assets/fonts/IBMPlexSans-Medium.ttf
 
 t "bridge dependency removed" pubspec.yaml 's/  flutter_rust_bridge: [^\n]*\n//'
 t "bridge hooks dependency removed" pubspec.yaml 's/  flutter_rust_bridge_hooks: [^\n]*\n//'
+t "core not loaded at start" lib/main.dart 's/await initMeshkeepCore\(\);//'
+t "web page does not load the core" web/index.html 's/pkg\/meshkeep_bridge\.js/x.js/'
+t "web CI does not build the core" .github/workflows/meshkeep-ci.yml 's/scripts\/meshkeep\/build-web-core\.sh/true/g'
 
 # Mutations that add or corrupt files.
 _m() { printf 'on:\n  pull_request:\n' > .github/workflows/new.yaml; }

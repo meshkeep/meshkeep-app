@@ -63,6 +63,8 @@
       setTimeout(function () { document.getElementById('loader').remove(); }, 2000);
     }, { once: true });
   </script>
+  <!-- Meshkeep: the Rust core as WebAssembly, built by scripts/meshkeep/build-web-core.sh. -->
+  <script src="pkg/meshkeep_bridge.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -19,6 +19,7 @@ import 'games/chess/chess_link.dart';
 import 'games/chess/chess_service.dart';
 import 'helpers/message_url_image_helper.dart';
 import 'meshkeep/brand/font_licence.dart';
+import 'meshkeep/bridge_init.dart';
 import 'models/image_codec_support.dart';
 import 'screens/connect_screen.dart';
 import 'services/image_chunk_transport.dart';
@@ -54,6 +55,13 @@ import 'widgets/image_send_codec_binding.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Meshkeep: load the Rust core (the WebAssembly module on the web).
+  try {
+    await initMeshkeepCore();
+  } catch (e) {
+    debugPrint('Meshkeep core did not load: $e');
+  }
 
   // On desktop, debugPrint is not suppressed in release builds and every
   // call is a synchronous stdout write. The connector logs heavily on hot

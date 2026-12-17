@@ -161,6 +161,11 @@ has lib/models/app_settings.dart 'return mapTileBuildKey;' "Stadia key is not th
 has pubspec.yaml '  flutter_rust_bridge: ' "flutter_rust_bridge dependency is gone"
 has pubspec.yaml '  flutter_rust_bridge_hooks: ' "flutter_rust_bridge_hooks dependency is gone"
 has hook/build.dart "cratePath: 'rust'" "build hook does not build rust/"
+# Web: the core as WebAssembly (docs/meshkeep/bridge.md, Web).
+has lib/main.dart 'await initMeshkeepCore();' "main.dart does not load the Rust core"
+has web/index.html 'pkg/meshkeep_bridge.js' "web/index.html does not load the WebAssembly core"
+has .github/workflows/meshkeep-ci.yml 'scripts/meshkeep/build-web-core.sh' "web CI does not build the WebAssembly core"
+test -x scripts/meshkeep/build-web-core.sh || bad "scripts/meshkeep/build-web-core.sh is missing"
 
 # No seasonal content: no bundled theme assets, no preset list, no entry points.
 # The upstream holiday_* files stay in the tree unused; nothing else may use them.

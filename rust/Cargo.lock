@@ -402,8 +402,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -533,7 +535,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "meshkeep-core"
 version = "0.0.0"
-source = "git+https://github.com/meshkeep/meshkeep-core?rev=d40a9804ce26717f111e8852a47f56cc1a3be426#d40a9804ce26717f111e8852a47f56cc1a3be426"
+source = "git+https://github.com/meshkeep/meshkeep-core?rev=20b1c8ef8256d3fb6189df6ba2a18eea68181f43#20b1c8ef8256d3fb6189df6ba2a18eea68181f43"
 dependencies = [
  "aes",
  "ctr",
@@ -552,6 +554,7 @@ name = "meshkeep_bridge"
 version = "0.1.0"
 dependencies = [
  "flutter_rust_bridge",
+ "getrandom",
  "heapless",
  "libc",
  "meshkeep-core",
