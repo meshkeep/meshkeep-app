@@ -45,7 +45,7 @@ import 'package:meshcore_open/screens/community_qr_scanner_screen.dart';
 import 'package:meshcore_open/widgets/qr_scanner_widget.dart';
 
 import 'bridge_cases.dart' as cases;
-import 'ui_test.dart' show Rig;
+import 'support/ui_rig.dart' show Rig;
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 final _radioKey = Uint8List.fromList(List<int>.generate(32, (i) => 0xA0 + i));

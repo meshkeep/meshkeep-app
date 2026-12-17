@@ -11,13 +11,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
 import 'package:meshcore_open/meshkeep/organiser/health/health_model.dart';
 import 'package:meshcore_open/meshkeep/organiser/health/health_text.dart';
 import 'package:meshcore_open/meshkeep/organiser/health/health_view.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_ops.dart';
+
+import 'support/fake_clock.dart';
 
 // Fixed before the tests were written.
 const seedPlan = 0x5eed0217;
@@ -28,53 +29,13 @@ const until = 1767398400;
 
 const min30 = Duration(minutes: 30);
 
-class FakeTimer implements EngineTimer {
-  FakeTimer(this.at, this.callback);
-
-  final int at;
-  final void Function() callback;
-  bool cancelled = false;
-
-  @override
-  void cancel() => cancelled = true;
-}
-
-class FakeClock implements EngineClock {
-  FakeClock({this.mono = 10000000, this.unix = from + 3600});
-
-  int mono;
-  int unix;
-  final List<FakeTimer> timers = [];
-
-  @override
-  int get monoMs => mono;
-
-  @override
-  int? get unixS => unix;
-
-  @override
-  EngineTimer at(int atMonoMs, void Function() callback) {
-    final t = FakeTimer(atMonoMs, callback);
-    timers.add(t);
-    return t;
-  }
-
-  void advance(int ms) {
-    final end = mono + ms;
-    while (true) {
-      final due = timers.where((t) => !t.cancelled && t.at <= end).toList()
-        ..sort((a, b) => a.at.compareTo(b.at));
-      if (due.isEmpty) break;
-      final t = due.first;
-      timers.remove(t);
-      if (t.at > mono) mono = t.at;
-      unix = from + 3600 + (mono - 10000000) ~/ 1000;
-      t.callback();
-    }
-    mono = end;
-    unix = from + 3600 + (mono - 10000000) ~/ 1000;
-  }
-}
+/// The health tests' clock: monotonic time starts at 10000000 ms, one hour
+/// after [from].
+FakeClock healthClock() => FakeClock(
+  mono: 10000000,
+  monoOrigin: 10000000,
+  unixAtOrigin: from + 3600,
+);
 
 class FakeSource implements HealthSource {
   FakeSource({
@@ -235,7 +196,7 @@ void main() {
 
   group('report', () {
     test('ages come from the clock; members and outbox from the source', () {
-      final c = FakeClock();
+      final c = healthClock();
       final r = buildHealth(
         plan: makePlan(visit1: {'at': from + 600}),
         source: FakeSource(
@@ -267,7 +228,7 @@ void main() {
       'a fresh start: never heard is flagged only after 30 min listening',
       () {
         HealthReport at(int listenedMs) {
-          final c = FakeClock();
+          final c = healthClock();
           return buildHealth(
             plan: makePlan(),
             source: FakeSource(listeningSince: c.mono - listenedMs),
@@ -283,7 +244,7 @@ void main() {
     );
 
     test('no radio: no on-air facts', () {
-      final c = FakeClock();
+      final c = healthClock();
       final r = buildHealth(
         plan: makePlan(),
         source: FakeSource(hasRadio: false),
@@ -316,7 +277,7 @@ void main() {
     }
 
     testWidgets('no radio reads No radio and shows last-visit data', (t) async {
-      final clock = FakeClock();
+      final clock = healthClock();
       await pump(
         t,
         makePlan(
@@ -336,7 +297,7 @@ void main() {
     });
 
     testWidgets('a depot never heard and a depot with a new epoch', (t) async {
-      final clock = FakeClock();
+      final clock = healthClock();
       final source = FakeSource(
         listeningSince: clock.mono - 31 * 60000,
         byDepot: {
@@ -362,7 +323,7 @@ void main() {
     });
 
     testWidgets('ages refresh on the injected clock every 10 s', (t) async {
-      final clock = FakeClock();
+      final clock = healthClock();
       final source = FakeSource(
         byDepot: {1: DepotHeard(announceMonoMs: clock.mono)},
       );

@@ -15,7 +15,6 @@ import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
 import 'package:meshcore_open/meshkeep/organiser/event_store.dart';
 import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
@@ -25,8 +24,8 @@ import 'package:meshcore_open/meshkeep/ui/hidden_channels.dart';
 import 'package:meshcore_open/theme/mesh_theme.dart';
 
 import 'bridge_cases.dart' as cases;
-import 'engine_test.dart' as e;
-import 'ui_test.dart' show Rig;
+import 'support/fake_clock.dart' show FixedClock, wall0;
+import 'support/ui_rig.dart' show Rig;
 
 Future<void> _loadFont(String family, List<String> paths) async {
   final loader = FontLoader(family);
@@ -64,18 +63,6 @@ const _seed = 0x5eed0254;
 // 2027-03-06 08:00 UTC.
 const _now = 1804320000;
 
-class _Clock implements EngineClock {
-  @override
-  int get monoMs => 0;
-
-  @override
-  int? get unixS => _now;
-
-  @override
-  EngineTimer at(int atMonoMs, void Function() callback) =>
-      throw UnimplementedError();
-}
-
 Future<void> _shot(WidgetTester tester, GlobalKey key, String name) async {
   final dir = Directory(
     Platform.environment['SCREENSHOT_DIR'] ?? 'build/screenshots',
@@ -101,7 +88,7 @@ Future<(GlobalKey, OrganiserController)> _organiser(
   addTearDown(tester.view.reset);
   final c = OrganiserController(
     store: MemEventStore(),
-    clock: _Clock(),
+    clock: FixedClock(_now),
     rng: MkRng.seeded(seed: _seed),
   );
   final key = GlobalKey();
@@ -116,7 +103,7 @@ Future<(GlobalKey, OrganiserController)> _organiser(
         home: OrganiserScreen(
           controller: c,
           env: OrganiserEnv(
-            clock: _Clock(),
+            clock: FixedClock(_now),
             rng: MkRng.seeded(seed: _seed),
             offsetAt: (_) => Duration.zero,
             openProvision: (context, plan, index, report) async {},
@@ -190,7 +177,7 @@ void main() {
         ),
       ]);
       r.runner.emit(
-        const MemberEvent(kind: MemberEventKind.checkedAt, unix: e.wall0),
+        const MemberEvent(kind: MemberEventKind.checkedAt, unix: wall0),
       );
 
       final key = GlobalKey();
@@ -213,18 +200,7 @@ void main() {
       expect(find.text('Stored (2)'), findsOneWidget);
       expect(find.text('No depot in reach'), findsOneWidget);
 
-      final dir = Directory(
-        Platform.environment['SCREENSHOT_DIR'] ?? 'build/screenshots',
-      )..createSync(recursive: true);
-      final file = File('${dir.path}/channel-${mode.name}.png');
-      await tester.runAsync(() async {
-        final boundary =
-            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final image = await boundary.toImage();
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        await file.writeAsBytes(png!.buffer.asUint8List());
-      });
-      expect(file.lengthSync(), greaterThan(10000));
+      await _shot(tester, key, 'channel-${mode.name}');
     });
   }
 

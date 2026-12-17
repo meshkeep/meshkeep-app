@@ -17,6 +17,7 @@ import 'package:meshcore_open/meshkeep/bridge/api/store.dart';
 import 'package:meshcore_open/meshkeep/engine/record_store.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
+import 'package:meshcore_open/meshkeep/ui/hidden_channels.dart';
 import 'package:meshcore_open/meshkeep/ui/session.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
@@ -29,8 +30,8 @@ import 'package:meshcore_open/meshkeep/vault/vault_screen.dart';
 import 'package:meshcore_open/meshkeep/vault/vault_storage.dart';
 
 import 'bridge_cases.dart' as cases;
-import 'engine_test.dart' as e;
-import 'ui_test.dart' show FakeHost, FakeLink, FakeRunner;
+import 'support/fake_clock.dart' show FakeClock;
+import 'support/ui_rig.dart' show FakeHost, FakeLink, FakeRunner;
 
 // Fixed before the tests were written.
 const seedRng = 0x5eed0219;
@@ -377,10 +378,11 @@ class WatchRunner extends FakeRunner {
 
 class SessionRig {
   SessionRig(this.vault, this.storage, {Future<void>? openGate}) {
+    MeshkeepHidden.clear();
     link = FakeLink();
     session = MeshkeepSession(
       host: FakeHost(link),
-      clock: e.FakeClock(),
+      clock: FakeClock(),
       store: _GatedStore(SealedSessionStore(vault, storage), () => openGate),
       makeRunner:
           ({
@@ -491,7 +493,7 @@ void sessionTests() {
       await v.setUp(pass);
       final c = OrganiserController(
         store: SealedEventStore(v, s),
-        clock: e.FakeClock(),
+        clock: FakeClock(),
         rng: MkRng.seeded(seed: seedRng),
       );
       v.beforeLock.add(() async => c.reset());

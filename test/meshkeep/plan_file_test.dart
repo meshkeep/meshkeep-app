@@ -14,7 +14,6 @@ import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/seal.dart' as core;
 import 'package:meshcore_open/meshkeep/bridge/api/testkit.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
 import 'package:meshcore_open/meshkeep/organiser/event_store.dart';
 import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
@@ -25,6 +24,8 @@ import 'package:meshcore_open/meshkeep/organiser/plan_file.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_file_io.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_ops.dart';
 import 'package:meshcore_open/meshkeep/provision/frames.dart' show unhex;
+
+import 'support/fake_clock.dart' show FixedClock;
 
 // Fixed before the tests were written.
 const seedPlan = 0x5eed0214;
@@ -39,22 +40,6 @@ const pass = 'correct horse';
 // The core's vector "seal-plan": 100000 iterations, passphrase "caf\u00e9 au lait".
 const vectorFile =
     '4d4b504c01a0860100000102030405060708090a0b0c0d0e0f101112131415161718191a1b64a248e1ebd8bec58b23db4de649af271e5614389789dc069109b339681e4eb8e648c73ee3c78d48dc3cfcfbd65dd334272bd4';
-
-class FixedClock implements EngineClock {
-  FixedClock(this.now);
-
-  int now;
-
-  @override
-  int get monoMs => 0;
-
-  @override
-  int? get unixS => now;
-
-  @override
-  EngineTimer at(int atMonoMs, void Function() callback) =>
-      throw UnimplementedError();
-}
 
 class TestSealer extends PlanSealer {
   const TestSealer();

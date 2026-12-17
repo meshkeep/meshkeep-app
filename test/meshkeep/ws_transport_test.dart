@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/test_depot.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/provision/client.dart';
 import 'package:meshcore_open/meshkeep/provision/controller.dart';
 import 'package:meshcore_open/meshkeep/provision/depot_wifi.dart';
@@ -20,43 +19,13 @@ import 'package:meshcore_open/meshkeep/provision/messages.dart';
 import 'package:meshcore_open/meshkeep/provision/provisioner.dart';
 import 'package:meshcore_open/meshkeep/provision/ws_transport.dart';
 
+import 'support/fake_clock.dart' show InertClock, InstantClock;
+import 'support/lcg.dart';
+
 // Fixed before the tests were written.
 const seedDepot = 0x5eed0222;
 const seedDraw = 0x5eed0223;
 const pw = 'correct horse';
-
-class _Clock implements EngineClock {
-  @override
-  int get monoMs => 0;
-
-  @override
-  int? get unixS => 1767300000;
-
-  @override
-  EngineTimer at(int atMonoMs, void Function() callback) => _Timer();
-}
-
-/// Every timeout passes at once.
-class _InstantClock extends _Clock {
-  @override
-  EngineTimer at(int atMonoMs, void Function() callback) {
-    scheduleMicrotask(callback);
-    return _Timer();
-  }
-}
-
-class _Timer implements EngineTimer {
-  @override
-  void cancel() {}
-}
-
-class _Rng {
-  int s = seedDraw;
-
-  Uint8List bytes(int n) => Uint8List.fromList([
-    for (var i = 0; i < n; i++) (s = (s * 1103515245 + 12345) & 0x7fffffff) >> 16 & 0xff,
-  ]);
-}
 
 /// A WebSocket whose far end is a [TestDepot] on the depot's own WiFi.
 class FakeSocket implements DepotSocket {
@@ -158,8 +127,8 @@ void main() {
     test('frames in and out are bare binary messages', () async {
       final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
       final link = WsProvisionLink(sock);
-      final client = DepotClient(link: link, clock: _Clock());
-      final prov = DepotProvisioner(client: client, random: _Rng().bytes);
+      final client = DepotClient(link: link, clock: InertClock());
+      final prov = DepotProvisioner(client: client, random: Lcg(seedDraw).bytes);
       final info = await prov.open(handshake: false);
       expect(info.passwordSet, isFalse);
       expect(info.transport, 2);
@@ -178,8 +147,8 @@ void main() {
       final link = WsProvisionLink(sock);
       final got = <Uint8List>[];
       link.frames.listen(got.add);
-      final client = DepotClient(link: link, clock: _Clock());
-      final prov = DepotProvisioner(client: client, random: _Rng().bytes);
+      final client = DepotClient(link: link, clock: InertClock());
+      final prov = DepotProvisioner(client: client, random: Lcg(seedDraw).bytes);
       await prov.open(handshake: false);
       expect(got, isNotEmpty);
       expect(got.every((f) => f.isNotEmpty && f.length <= wsFrameLimit), isTrue);
@@ -263,8 +232,8 @@ void main() {
   group('controller', () {
     ProvisionController make(FakeSocket s, _Binder b) => ProvisionController(
       links: _WifiLinks(s, b),
-      clock: _Clock(),
-      random: _Rng().bytes,
+      clock: InertClock(),
+      random: Lcg(seedDraw).bytes,
     );
 
     test('claim and add over the depot WiFi, no reset offered', () async {
@@ -304,8 +273,8 @@ void main() {
       final b = _Binder();
       final c = ProvisionController(
         links: _WifiLinks(sock, b),
-        clock: _InstantClock(),
-        random: _Rng().bytes,
+        clock: InstantClock(),
+        random: Lcg(seedDraw).bytes,
       );
       await c.connectWifi();
       expect(c.message, ProvText.depotBusy);
@@ -317,8 +286,8 @@ void main() {
   group('failure paths', () {
     ProvisionController make(FakeSocket s, _Binder b) => ProvisionController(
       links: _WifiLinks(s, b),
-      clock: _Clock(),
-      random: _Rng().bytes,
+      clock: InertClock(),
+      random: Lcg(seedDraw).bytes,
     );
 
     test('an argument error on open closes the link and the binding', () async {
@@ -377,8 +346,8 @@ void main() {
       final b = _Binder();
       final c = ProvisionController(
         links: _WifiLinks(sock, b),
-        clock: _InstantClock(),
-        random: _Rng().bytes,
+        clock: InstantClock(),
+        random: Lcg(seedDraw).bytes,
       );
       await c.connectWifi();
       expect(c.message, ProvText.depotBusy);

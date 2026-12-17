@@ -21,8 +21,8 @@ import 'package:qr/src/rs_block.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'bridge_cases.dart' as cases;
-import 'engine_test.dart' as e;
-import 'ui_test.dart' show Rig;
+import 'support/fake_clock.dart' show FakeClock;
+import 'support/ui_rig.dart' show Rig;
 
 // Fixed before the tests were written.
 const seedCreate = 0x5eed0085;
@@ -274,7 +274,7 @@ void main() {
   });
 
   group('form', () {
-    final clock = e.FakeClock();
+    final clock = FakeClock();
     // What the fake date and time picker returns next, as Unix seconds.
     final picks = <int>[];
     // The phone is an hour ahead of UTC.

@@ -17,8 +17,9 @@ import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/engine/channel_engine.dart';
 import 'package:meshcore_open/meshkeep/engine/companion_link.dart';
 
-import 'engine_test.dart'
-    show FakeClock, FakeCompanion, MemoryStore, depot, secret, terms;
+import 'support/engine_fakes.dart'
+    show FakeCompanion, MemoryStore, depot, secret, terms;
+import 'support/fake_clock.dart' show FakeClock;
 
 // Fixed before the tests were written.
 const seedDepot = 0x5eed0170;

@@ -14,7 +14,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_text.dart';
 import 'package:meshcore_open/meshkeep/organiser/event_store.dart';
@@ -25,6 +24,8 @@ import 'package:meshcore_open/meshkeep/organiser/plan.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_ops.dart';
 import 'package:meshcore_open/meshkeep/provision/frames.dart' show hex, unhex;
 
+import 'support/fake_clock.dart' show FixedClock;
+
 // Fixed before the tests were written.
 const seedPlan = 0x5eed0213;
 const seedOther = 0x5eed0214;
@@ -32,22 +33,6 @@ const seedOther = 0x5eed0214;
 // 2026-01-02 00:00 and 2026-01-03 00:00 UTC.
 const from = 1767312000;
 const until = 1767398400;
-
-class FixedClock implements EngineClock {
-  FixedClock(this.now);
-
-  int now;
-
-  @override
-  int get monoMs => 0;
-
-  @override
-  int? get unixS => now;
-
-  @override
-  EngineTimer at(int atMonoMs, void Function() callback) =>
-      throw UnimplementedError();
-}
 
 Uint8List depot(int n) => Uint8List.fromList([n, n, n, n]);
 

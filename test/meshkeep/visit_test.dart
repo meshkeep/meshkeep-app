@@ -5,7 +5,6 @@
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -16,7 +15,6 @@ import 'package:meshcore_open/meshkeep/bridge/api/provision.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/test_depot.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
 import 'package:meshcore_open/meshkeep/organiser/event_store.dart';
 import 'package:meshcore_open/meshkeep/organiser/health/health_model.dart';
@@ -38,6 +36,11 @@ import 'package:meshcore_open/meshkeep/provision/plan_visit.dart';
 import 'package:meshcore_open/meshkeep/provision/provision_screen.dart';
 import 'package:meshcore_open/models/contact.dart';
 
+import 'support/depot_link.dart';
+import 'support/fake_clock.dart';
+import 'support/flush.dart';
+import 'support/lcg.dart';
+
 // Fixed before the tests were written.
 const seedDepot = 0x5eed0215;
 const seedDraw = 0x5eed0216;
@@ -49,118 +52,6 @@ const pw = 'correct horse';
 // 2026-01-02 00:00 and 2026-01-03 00:00 UTC.
 const from = 1767312000;
 const until = 1767398400;
-
-class FakeTimer implements EngineTimer {
-  FakeTimer(this.at, this.callback);
-
-  final int at;
-  final void Function() callback;
-  bool cancelled = false;
-
-  @override
-  void cancel() => cancelled = true;
-}
-
-class FakeClock implements EngineClock {
-  FakeClock(this.wall);
-
-  int wall;
-  int mono = 1000;
-  final List<FakeTimer> timers = [];
-
-  @override
-  int get monoMs => mono;
-
-  @override
-  int? get unixS => wall;
-
-  @override
-  EngineTimer at(int atMonoMs, void Function() callback) {
-    final t = FakeTimer(atMonoMs, callback);
-    timers.add(t);
-    return t;
-  }
-
-  void advance(int ms) {
-    final end = mono + ms;
-    while (true) {
-      final due = timers.where((t) => !t.cancelled && t.at <= end).toList()
-        ..sort((a, b) => a.at.compareTo(b.at));
-      if (due.isEmpty) break;
-      final t = due.first;
-      timers.remove(t);
-      if (t.at > mono) mono = t.at;
-      t.callback();
-    }
-    mono = end;
-  }
-}
-
-Future<void> flush() async {
-  for (var i = 0; i < 256; i++) {
-    await Future<void>.value();
-  }
-}
-
-class Lcg {
-  Lcg(this.state);
-
-  int state;
-
-  Uint8List bytes(int n) => Uint8List.fromList([
-    for (var i = 0; i < n; i++)
-      () {
-        state = (state * 1103515245 + 12345) & 0x7fffffff;
-        return (state >> 16) & 0xff;
-      }(),
-  ]);
-}
-
-/// A companion-build link to a [TestDepot] over USB.
-class DepotLink implements ProvisionLink {
-  DepotLink(this.depot);
-
-  final TestDepot depot;
-  final _out = StreamController<Uint8List>.broadcast(sync: true);
-  final List<Uint8List> sent = [];
-
-  /// Drops the reply to the next frame this takes, once.
-  bool Function(Uint8List frame)? dropOnce;
-
-  @override
-  Stream<Uint8List> get frames => _out.stream;
-
-  @override
-  void setMode(ProvMode m) {}
-
-  @override
-  Future<void> close() async {}
-
-  Iterable<int> get ops => [
-    for (final f in sent)
-      if (f[0] == cmdMeshkeep && f.length > 1) f[1],
-  ];
-
-  @override
-  Future<void> send(Uint8List frame) async {
-    sent.add(Uint8List.fromList(frame));
-    if (frame[0] == cmdStockDeviceQuery) {
-      _out.add(Uint8List.fromList([respStockDeviceInfo, 3, 0, 0]));
-      return;
-    }
-    if (frame[0] == 1) {
-      _out.add(Uint8List.fromList([respStockSelfInfo, 0, 0]));
-      return;
-    }
-    for (final r in depot.rx(transport: 0, frame: frame)) {
-      if (dropOnce != null && dropOnce!(frame)) {
-        dropOnce = null;
-        continue;
-      }
-      _out.add(Uint8List.fromList(r));
-    }
-  }
-}
 
 class _Links implements ProvisionLinks {
   _Links(this.depot);
@@ -230,7 +121,7 @@ void main() {
     setUp(() async {
       depot = TestDepot(espnow: true, seed: seedDepot);
       links = _Links(depot);
-      clock = FakeClock(from + 60);
+      clock = FakeClock.wall(from + 60);
       org = OrganiserController(
         store: MemEventStore(),
         clock: clock,
@@ -612,7 +503,7 @@ void main() {
     testWidgets('the depot dialog picks from the radio', (t) async {
       final org = OrganiserController(
         store: MemEventStore(),
-        clock: FakeClock(from),
+        clock: FakeClock.wall(from),
         rng: MkRng.seeded(seed: seedPlan),
       );
       final id = await org.create(makeInvite());
@@ -624,7 +515,7 @@ void main() {
           home: OrganiserScreen(
             controller: org,
             env: OrganiserEnv(
-              clock: FakeClock(from),
+              clock: FakeClock.wall(from),
               rng: MkRng.seeded(seed: seedPlan),
               offsetAt: (_) => Duration.zero,
               pickTime: (context, current) async => from,
@@ -658,7 +549,7 @@ void main() {
     testWidgets('the depot card shows what the depot reported', (t) async {
       final org = OrganiserController(
         store: MemEventStore(),
-        clock: FakeClock(from),
+        clock: FakeClock.wall(from),
         rng: MkRng.seeded(seed: seedPlan),
       );
       final id = await org.adopt(
@@ -714,7 +605,7 @@ void main() {
           home: OrganiserScreen(
             controller: org,
             env: OrganiserEnv(
-              clock: FakeClock(from),
+              clock: FakeClock.wall(from),
               rng: MkRng.seeded(seed: seedPlan),
               offsetAt: (_) => Duration.zero,
               pickTime: (context, current) async => from,
