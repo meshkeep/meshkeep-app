@@ -41,6 +41,11 @@ abstract final class PlanFileText {
   static const String saveFailed = 'Could not save the file.';
   static const String readFailed = 'Could not read the file.';
 
+  static const String replacedTitle = 'Add a replaced event?';
+  static const String replacedBody =
+      'The organiser replaced this event under a new secret. Adding it makes a live plan that members should no longer use.';
+  static const String add = 'Add';
+
   static String replaceBody(String name) =>
       'The file holds a plan for $name that you already have. Replacing it keeps nothing of the current plan.';
 }

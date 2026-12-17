@@ -161,29 +161,47 @@ Future<String?> importPlanFile(
     final plan = openPlanFile(file, pass, sealer: io.sealer);
     return await controller.importPlan(
       plan,
-      (existing) async =>
-          await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text(PlanFileText.replaceTitle),
-              content: Text(PlanFileText.replaceBody(existing.eventName)),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text(OrgText.cancel),
-                ),
-                TextButton(
-                  key: const Key('org-confirm'),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text(PlanFileText.replace),
-                ),
-              ],
-            ),
-          ) ??
-          false,
+      (existing) => _confirm(
+        context,
+        PlanFileText.replaceTitle,
+        PlanFileText.replaceBody(existing.eventName),
+        PlanFileText.replace,
+      ),
+      () => _confirm(
+        context,
+        PlanFileText.replacedTitle,
+        PlanFileText.replacedBody,
+        PlanFileText.add,
+      ),
     );
   } on PlanFileException catch (e) {
     if (context.mounted) _say(context, e.message);
     return null;
   }
 }
+
+Future<bool> _confirm(
+  BuildContext context,
+  String title,
+  String body,
+  String action,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(OrgText.cancel),
+          ),
+          TextButton(
+            key: const Key('org-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ??
+    false;

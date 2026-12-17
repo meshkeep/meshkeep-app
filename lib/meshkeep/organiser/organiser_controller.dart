@@ -78,11 +78,12 @@ class OrganiserController extends ChangeNotifier {
   /// Takes in the plan of an opened plan file. A plan with the same channel
   /// secret is replaced only after [confirmReplace] says yes, and not at all
   /// when the file's invite version is lower (throws [PlanFileException]).
-  /// Otherwise the plan is added. Returns the ID of the plan to show, or null
+  /// A secret held only by a Replaced plan is added after [confirmAddReplaced]. Otherwise the plan is added. Returns the ID of the plan to show, or null
   /// when the replacement was declined.
   Future<String?> importPlan(
     EventPlan file,
     Future<bool> Function(EventPlan existing) confirmReplace,
+    Future<bool> Function() confirmAddReplaced,
   ) async {
     final invite = file.parsed;
     for (final p in _plans) {
@@ -93,6 +94,10 @@ class OrganiserController extends ChangeNotifier {
       if (!await confirmReplace(p)) return null;
       await _put(_fromFile(file, p.planId, p.createdAt));
       return p.planId;
+    }
+    if (_plans.any((p) => listEquals(p.parsed.secret, invite.secret)) &&
+        !await confirmAddReplaced()) {
+      return null;
     }
     final id = newPlanId(rng);
     await _put(_fromFile(file, id, _now));

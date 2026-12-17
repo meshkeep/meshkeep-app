@@ -36,7 +36,7 @@ const until = 1767398400;
 
 const pass = 'correct horse';
 
-// The core's vector "seal-plan": 100000 iterations, passphrase "café au lait".
+// The core's vector "seal-plan": 100000 iterations, passphrase "caf\u00e9 au lait".
 const vectorFile =
     '4d4b504c01a0860100000102030405060708090a0b0c0d0e0f101112131415161718191a1b64a248e1ebd8bec58b23db4de649af271e5614389789dc069109b339681e4eb8e648c73ee3c78d48dc3cfcfbd65dd334272bd4';
 
@@ -123,12 +123,12 @@ void main() {
     test('opens the core vector', () {
       final plain = core.openPlan(
         file: unhex(vectorFile)!,
-        passphrase: 'café au lait',
+        passphrase: 'caf\u00e9 au lait',
       );
       expect(utf8.decode(plain), '{"format":1,"event":"Reading Half"}');
       // That plaintext is JSON but not a plan.
       expect(
-        () => openPlanFile(unhex(vectorFile)!, 'café au lait'),
+        () => openPlanFile(unhex(vectorFile)!, 'caf\u00e9 au lait'),
         throwsA(
           isA<PlanFileException>().having(
             (e) => e.message,
@@ -137,6 +137,14 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('the decomposed form of the passphrase opens the same file', () {
+      final plain = core.openPlan(
+        file: unhex(vectorFile)!,
+        passphrase: 'cafe\u0301 au lait',
+      );
+      expect(utf8.decode(plain), '{"format":1,"event":"Reading Half"}');
     });
 
     test('wrong passphrase, damage and foreign files give one-line errors', () {
@@ -277,6 +285,30 @@ void main() {
       await enter(t, pass);
       expect(find.text(PlanFileText.older), findsOneWidget);
       expect(controller.byId(id)!.parsed.version, 2);
+    });
+
+    testWidgets('import: a replaced secret asks before adding a live plan', (t) async {
+      final id = await controller.create(makeInvite());
+      final old = controller.byId(id)!;
+      await controller.issued(old, makeInvite(seed: seedSeal));
+      expect(controller.byId(id)!.replaced, isTrue);
+      io.picked = seal(old);
+      await pump(t);
+
+      await t.tap(find.byKey(const Key('org-import-file')));
+      await t.pumpAndSettle();
+      await enter(t, pass);
+      expect(find.text(PlanFileText.replacedTitle), findsOneWidget);
+      await t.tap(find.text(OrgText.cancel));
+      await t.pumpAndSettle();
+      expect(controller.plans, hasLength(2));
+
+      await t.tap(find.byKey(const Key('org-import-file')));
+      await t.pumpAndSettle();
+      await enter(t, pass);
+      await t.tap(find.byKey(const Key('org-confirm')));
+      await t.pumpAndSettle();
+      expect(controller.plans, hasLength(3));
     });
 
     testWidgets('import: the same event replaces the plan after asking', (t) async {

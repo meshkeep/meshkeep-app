@@ -1,5 +1,6 @@
 // Meshkeep: saving a plan file in the browser, as a download.
 
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -19,5 +20,6 @@ Future<void> savePlanFile(String name, Uint8List bytes) async {
     ..href = url
     ..download = name;
   a.click();
-  web.URL.revokeObjectURL(url);
+  // Give the browser time to start the download before the URL goes.
+  Timer(const Duration(seconds: 30), () => web.URL.revokeObjectURL(url));
 }
