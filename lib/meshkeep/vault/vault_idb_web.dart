@@ -76,30 +76,54 @@ class IdbVaultStorage implements VaultStorage {
   Future<void> delete(String bucket, String key) =>
       _write((s) => s.delete(_k(bucket, key).toJS));
 
-  Future<Map<String, Uint8List>> _everything() async {
-    final keys = (await _read((s) => s.getAllKeys()))! as JSArray<JSAny?>;
-    final vals = (await _read((s) => s.getAll()))! as JSArray<JSAny?>;
-    final k = keys.toDart;
-    final v = vals.toDart;
-    return {
-      for (var i = 0; i < k.length; i++)
-        (k[i]! as JSString).toDart: (v[i]! as JSUint8Array).toDart,
-    };
+  /// Walks a cursor over [range] in one readonly transaction, so keys and
+  /// values always come from the same snapshot.
+  Future<void> _scan(
+    JSAny? range,
+    void Function(web.IDBCursor c) each, {
+    bool values = true,
+  }) async {
+    final db = await _open();
+    final tx = db.transaction(_store.toJS, 'readonly');
+    final s = tx.objectStore(_store);
+    final req = values ? s.openCursor(range) : s.openKeyCursor(range);
+    final c = Completer<void>();
+    req.onsuccess = ((web.Event _) {
+      final cur = req.result as web.IDBCursor?;
+      if (cur == null) {
+        c.complete();
+        return;
+      }
+      each(cur);
+      cur.continue_();
+    }).toJS;
+    req.onerror = ((web.Event _) {
+      c.completeError(StateError('IndexedDB read failed.'));
+    }).toJS;
+    return c.future;
   }
 
   @override
   Future<Map<String, Uint8List>> all(String bucket) async {
     final p = '$bucket/';
-    return {
-      for (final e in (await _everything()).entries)
-        if (e.key.startsWith(p)) e.key.substring(p.length): e.value,
-    };
+    final out = <String, Uint8List>{};
+    await _scan(web.IDBKeyRange.bound(p.toJS, '$p\uffff'.toJS), (c) {
+      final k = (c.key! as JSString).toDart;
+      out[k.substring(p.length)] =
+          ((c as web.IDBCursorWithValue).value! as JSUint8Array).toDart;
+    });
+    return out;
   }
 
   @override
-  Future<List<String>> buckets() async => {
-    for (final k in (await _everything()).keys) k.substring(0, k.indexOf('/')),
-  }.toList();
+  Future<List<String>> buckets() async {
+    final out = <String>{};
+    await _scan(null, (c) {
+      final k = (c.key! as JSString).toDart;
+      out.add(k.substring(0, k.indexOf('/')));
+    }, values: false);
+    return out.toList();
+  }
 
   @override
   Future<void> clear() => _write((s) => s.clear());

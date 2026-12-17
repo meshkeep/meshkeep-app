@@ -11,12 +11,21 @@ import 'dart:js_interop_unsafe';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
 import 'bridge/frb_generated.dart';
+import 'core_status.dart';
 
 const _global = 'wasm_bindgen';
 const _module = 'pkg/meshkeep_bridge_bg.wasm';
 
 /// Loads the core. Safe to call more than once.
 Future<void> initMeshkeepCore() async {
+  try {
+    await _init();
+  } finally {
+    markMeshkeepCoreSettled();
+  }
+}
+
+Future<void> _init() async {
   if (MeshkeepCore.instance.initialized) return;
   final start = globalContext[_global];
   if (!start.isA<JSFunction>()) {
