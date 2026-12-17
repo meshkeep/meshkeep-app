@@ -308,3 +308,74 @@ fn test_depot_answers_stock_frames_with_nothing() {
     assert!(d.rx(0, vec![22, 3]).unwrap().is_empty());
     assert_eq!(d.channels(), 0);
 }
+
+mod reset {
+    use meshkeep_bridge::api::provision::{
+        hello_outcome, parse_depot_info, reset_confirmed, reset_outcome,
+        reset_reconnect_interval_ms, reset_reconnect_tries, reset_wait_ms, ProvHelloKind,
+        ProvResetKind, ProvResponse,
+    };
+
+    fn resp(op: u8, status: u8, body: &[u8]) -> ProvResponse {
+        ProvResponse {
+            op,
+            tag: 1,
+            status,
+            body: body.to_vec(),
+        }
+    }
+
+    #[test]
+    fn reset_outcomes_follow_the_core() {
+        assert_eq!(reset_outcome(None).kind, ProvResetKind::InProgress);
+        assert_eq!(
+            reset_outcome(Some(resp(0x0B, 0, &[]))).kind,
+            ProvResetKind::Wiped
+        );
+        assert_eq!(
+            reset_outcome(Some(resp(0x0B, 6, &[]))).kind,
+            ProvResetKind::InProgress
+        );
+        let r = reset_outcome(Some(resp(0x0B, 0x87, &[])));
+        assert_eq!((r.kind, r.status), (ProvResetKind::Refused, 0x87));
+    }
+
+    #[test]
+    fn hello_outcomes_follow_the_core() {
+        assert_eq!(
+            hello_outcome(true, resp(1, 5, &[])).kind,
+            ProvHelloKind::StoppedDepot
+        );
+        assert_eq!(
+            hello_outcome(false, resp(1, 5, &[])).kind,
+            ProvHelloKind::Refused
+        );
+        let mut body = vec![0u8; 40];
+        body[0..2].copy_from_slice(b"MK");
+        assert_eq!(
+            hello_outcome(true, resp(1, 0, &body)).kind,
+            ProvHelloKind::NoDepotRole
+        );
+        body[25] = 2;
+        assert_eq!(
+            hello_outcome(true, resp(1, 0, &body)).kind,
+            ProvHelloKind::Depot
+        );
+        assert_eq!(
+            hello_outcome(true, resp(1, 0, &[1])).kind,
+            ProvHelloKind::Unreadable
+        );
+    }
+
+    #[test]
+    fn a_blank_depot_confirms_the_reset() {
+        let mut b = vec![0u8; 21];
+        b[4] = 9;
+        assert!(reset_confirmed(parse_depot_info(b.clone()).unwrap()));
+        b[3] = 1;
+        assert!(!reset_confirmed(parse_depot_info(b).unwrap()));
+        assert!(
+            u32::from(reset_reconnect_tries()) * reset_reconnect_interval_ms() <= reset_wait_ms()
+        );
+    }
+}

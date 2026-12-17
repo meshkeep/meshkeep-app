@@ -243,13 +243,15 @@ class ProvisionController extends ChangeNotifier {
       });
 
   /// Wipes the depot. The caller has confirmed. If the answer is lost or
-  /// the depot goes quiet while it erases, waits for it to come back (about
-  /// 90 s) and checks it is blank.
+  /// the depot goes quiet while it erases, or the depot had failed to start,
+  /// waits for it to come back (about 90 s) and checks it is blank.
   Future<void> reset() => _run(() async {
+    // A stopped depot may fail to start again: confirm it even after OK.
+    final wasStopped = stage == ProvisionStage.stopped;
     final outcome = await _prov!.reset();
     await _closeLink();
     stage = ProvisionStage.choose;
-    if (outcome == ResetOutcome.wiped) {
+    if (outcome == ProvResetKind.wiped && !wasStopped) {
       _note(ProvText.resetOk);
       return;
     }
@@ -264,8 +266,12 @@ class ProvisionController extends ChangeNotifier {
   Future<String?> _awaitReset() async {
     final reopen = _reopen;
     if (reopen == null) return ProvText.resetUnconfirmed;
-    for (var i = 0; i < resetReconnectTries; i++) {
-      await _sleep(resetReconnectIntervalMs);
+    // The link I/O is here; the bounds and the reading of each answer are
+    // the core's (through the bridge).
+    final tries = resetReconnectTries();
+    final interval = resetReconnectIntervalMs();
+    for (var i = 0; i < tries; i++) {
+      await _sleep(interval);
       ProvisionLink? link;
       DepotClient? client;
       try {
@@ -279,13 +285,14 @@ class ProvisionController extends ChangeNotifier {
           if (e.failure == ProvisionFailure.stoppedDepot) {
             return ProvText.resetStillStopped;
           }
-          // Still erasing or restarting.
+          // Still erasing or restarting, or DEPOT_INFO was lost: again.
           continue;
         }
-        await prov.finish();
-        return DepotProvisioner.resetConfirmed(got)
-            ? null
-            : ProvText.resetUnconfirmed;
+        try {
+          // Drops nothing on a blank depot; its answer does not decide.
+          await prov.finish();
+        } catch (_) {}
+        return resetConfirmed(info: got) ? null : ProvText.resetUnconfirmed;
       } catch (_) {
         continue;
       } finally {

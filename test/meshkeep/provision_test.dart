@@ -114,6 +114,9 @@ class FirmwareSim {
   bool stopped = false;
   int stoppedResetStatus = 0;
 
+  /// The stopped depot fails to start again after its reset.
+  bool staysStopped = false;
+
   /// The ops of every Meshkeep frame the app sent, in order.
   final List<int> ops = [];
 }
@@ -172,7 +175,7 @@ class DepotLink implements ProvisionLink {
         var status = statusUnknownOp;
         if (frame[1] == opDepotReset) {
           status = sim.stoppedResetStatus;
-          if (status == statusOk) sim.stopped = false;
+          if (status == statusOk) sim.stopped = sim.staysStopped;
         }
         _emit([0x50, frame[1], frame[2], status]);
         return;
@@ -515,7 +518,7 @@ void main() {
       final r = Rig();
       await r.openAndClaim();
       await r.prov.add(inviteFor(secretOf(0x10)));
-      expect(await r.prov.reset(), ResetOutcome.wiped);
+      expect(await r.prov.reset(), ProvResetKind.wiped);
       // Until the reboot every frame is answered LOCKED.
       expect((await r.rawInfo()).status, statusLocked);
       r.depot.rebootAfterWipe(espnow: true);
@@ -926,7 +929,36 @@ void main() {
         expect(c.message, ProvText.stopped);
         await drive(clock, c.reset());
         expect(c.message, ProvText.resetOk);
-        expect(sim.ops, [opHello, opDepotReset]);
+        // Reset straight after HELLO, then reconnected and confirmed blank.
+        expect(sim.ops, [
+          opHello,
+          opDepotReset,
+          opHello,
+          opDepotInfo,
+          opHello,
+        ]);
+      });
+
+      test('a stopped depot that still does not start is reported', () async {
+        final depot = TestDepot(espnow: true, seed: seedDepot);
+        final sim = FirmwareSim()
+          ..stopped = true
+          ..staysStopped = true;
+        final clock = FakeClock();
+        final c = ProvisionController(
+          links: _FakeLinks(
+            depot,
+            ProvisionPlatform.usbAndBle,
+            false,
+            sim: sim,
+            repeater: true,
+          ),
+          clock: clock,
+        );
+        await c.connectUsb('p');
+        await drive(clock, c.reset());
+        expect(c.message, ProvText.resetStillStopped);
+        expect(c.messageIsError, isTrue);
       });
 
       test('a stopped depot that cannot wipe is an error', () async {

@@ -88,22 +88,6 @@ extension DepotInfoX on ProvDepotInfo {
   bool get hasEspNow => espnow != 0 || espnowChannel != 0;
 }
 
-/// What `DEPOT_RESET` ended in (wire format section 8).
-enum ResetOutcome {
-  /// `OK`: the depot is erasing and will reboot.
-  wiped,
-
-  /// No answer after the resends, `NO_SESSION` (a resend reached the
-  /// rebooted depot) or a dropped link: reconnect and check with
-  /// [DepotProvisioner.resetConfirmed].
-  inProgress,
-}
-
-/// After a reset in progress: tries at reconnecting, this far apart. With
-/// the handshake's own resends they add up to about 90 s.
-const resetReconnectTries = 6;
-const resetReconnectIntervalMs = 5000;
-
 class DepotProvisioner {
   DepotProvisioner({required this.client, required this.random});
 
@@ -142,20 +126,23 @@ class DepotProvisioner {
       }
     }
     final reply = await client.run(client.core.hello(eventVersion: 1));
-    if (repeater && reply.status == statusUnknownOp) {
-      throw ProvisionException(
-        ProvisionFailure.stoppedDepot,
-        status: reply.status,
-        op: opHello,
-      );
-    }
-    final hello = await _ok(opHello, reply);
-    final info = parseHelloReply(body: hello.body);
-    if (info == null) {
-      throw const ProvisionException(ProvisionFailure.badReply, op: opHello);
-    }
-    if (!info.depot) {
-      throw const ProvisionException(ProvisionFailure.notDepot, op: opHello);
+    // The core's reading of HELLO (wire format section 8).
+    final hello = helloOutcome(repeater: repeater, reply: reply);
+    switch (hello.kind) {
+      case ProvHelloKind.depot:
+        break;
+      case ProvHelloKind.stoppedDepot:
+        throw ProvisionException(
+          ProvisionFailure.stoppedDepot,
+          status: reply.status,
+          op: opHello,
+        );
+      case ProvHelloKind.noDepotRole:
+        throw const ProvisionException(ProvisionFailure.notDepot, op: opHello);
+      case ProvHelloKind.unreadable:
+        throw const ProvisionException(ProvisionFailure.badReply, op: opHello);
+      case ProvHelloKind.refused:
+        await _ok(opHello, reply);
     }
     return this.info();
   }
@@ -363,26 +350,28 @@ class DepotProvisioner {
 
   /// Wipes every channel, the password and the store. Over USB only; on a
   /// stopped depot, without a session. The depot erases and reboots, so no
-  /// `HELLO` follows. Any status but `OK` and `NO_SESSION` is thrown.
-  Future<ResetOutcome> reset() async {
-    final ProvResponse r;
+  /// `HELLO` follows. Returns [ProvResetKind.wiped] or
+  /// [ProvResetKind.inProgress] as the core reads the answer; a refusal is
+  /// thrown.
+  Future<ProvResetKind> reset() async {
+    ProvResponse? r;
     try {
       r = await client.run(client.core.depotReset());
     } on ProvisionException catch (e) {
-      if (e.failure == ProvisionFailure.noAnswer) return ResetOutcome.inProgress;
-      rethrow;
+      if (e.failure != ProvisionFailure.noAnswer) rethrow;
     } catch (_) {
       // The link dropped: native USB goes away at the reboot.
-      return ResetOutcome.inProgress;
     }
-    if (r.status == statusNoSession) return ResetOutcome.inProgress;
-    await _ok(opDepotReset, r);
-    return ResetOutcome.wiped;
+    final o = resetOutcome(reply: r);
+    if (o.kind == ProvResetKind.refused) {
+      throw ProvisionException(
+        ProvisionFailure.status,
+        status: o.status,
+        op: opDepotReset,
+      );
+    }
+    return o.kind;
   }
-
-  /// A reconnected depot's `DEPOT_INFO` shows the reset done.
-  static bool resetConfirmed(ProvDepotInfo i) =>
-      !i.passwordSet && i.channels == 0;
 
   /// Ends the visit with `HELLO`, which drops the unlock. Call it before
   /// reporting the work done.
