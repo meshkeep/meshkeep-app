@@ -144,7 +144,7 @@ class DepotProvisioner {
       case ProvHelloKind.refused:
         await _ok(opHello, reply);
     }
-    return this.info();
+    return info();
   }
 
   Future<ProvDepotInfo> info() async {
