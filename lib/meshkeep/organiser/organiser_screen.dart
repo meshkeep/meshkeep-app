@@ -13,9 +13,9 @@ import '../invite/invite_form.dart';
 import '../invite/invite_preview.dart';
 import '../invite/invite_share.dart';
 import '../invite/invite_text.dart';
-import '../provision/frames.dart' show hex, parseAreaPath, maxAreaPaths;
 import '../ui/strings.dart';
 import '../vault/vault_screen.dart' show VaultScreenText;
+import 'depot_screen.dart';
 import 'health/health_model.dart' show HealthSource;
 import 'health/health_text.dart';
 import 'health/health_view.dart';
@@ -26,7 +26,7 @@ import 'plan_file.dart' show PlanFileText;
 import 'plan_file_io.dart';
 import 'plan_file_ui.dart';
 import 'plan_ops.dart' show pinnedInvite;
-import 'visit/area_path_editor.dart';
+import 'visit/area_path_editor.dart' show RepeaterChoice;
 import 'visit/visit_panel.dart';
 import 'visit/visit_text.dart';
 
@@ -63,6 +63,7 @@ class OrganiserEnv {
     this.planFiles = const PlanFileIo(),
     this.repeaters,
     this.onLock,
+    this.openLink = openExternalLink,
   });
 
   final EngineClock clock;
@@ -83,6 +84,9 @@ class OrganiserEnv {
 
   /// Web build: forgets the console passphrase key. Null elsewhere.
   final VoidCallback? onLock;
+
+  /// Opens the depot guide and the firmware releases.
+  final OpenLink openLink;
 }
 
 class OrganiserScreen extends StatefulWidget {
@@ -436,10 +440,11 @@ class EventDetailView extends StatelessWidget {
                 icon: const Icon(Icons.qr_code_2),
                 label: const Text(OrgText.share),
               ),
-              OutlinedButton(
+              OutlinedButton.icon(
                 key: const Key('org-reissue'),
                 onPressed: () => _reissue(context, plan),
-                child: const Text(OrgText.reissue),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text(OrgText.reissue),
               ),
               OutlinedButton(
                 key: const Key('org-export-file'),
@@ -591,14 +596,27 @@ class EventDetailView extends StatelessWidget {
   }
 
   Future<void> _editDepot(BuildContext context, EventPlan plan, int? i) async {
-    final r = await showDialog<_DepotEdit>(
-      context: context,
-      builder: (_) => _DepotDialog(
-        existing: i == null ? null : plan.depots[i],
-        choices: env.repeaters?.call() ?? const [],
+    final r = await Navigator.of(context).push<Object>(
+      MaterialPageRoute(
+        builder: (_) => DepotScreen(
+          existing: i == null ? null : plan.depots[i],
+          choices: env.repeaters?.call() ?? const [],
+          openLink: env.openLink,
+        ),
       ),
     );
-    if (r == null) return;
+    if (r is DepotPaste) {
+      if (!context.mounted) return;
+      // An invite mkhost updated with its depot: the same event takes it in.
+      final id = await Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => _PasteScreen(controller: controller)),
+      );
+      if (id != null && id != plan.planId && context.mounted) {
+        onSwitch(context, id);
+      }
+      return;
+    }
+    if (r is! DepotEdit) return;
     if (i == null) {
       await controller.addDepot(plan, r.label, r.paths, r.notes);
     } else {
@@ -737,121 +755,6 @@ class _DepotCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _DepotEdit {
-  const _DepotEdit(this.label, this.paths, this.notes);
-
-  final String label;
-  final List<Uint8List> paths;
-  final String notes;
-}
-
-class _DepotDialog extends StatefulWidget {
-  const _DepotDialog({this.existing, this.choices = const []});
-
-  final PlannedDepot? existing;
-  final List<RepeaterChoice> choices;
-
-  @override
-  State<_DepotDialog> createState() => _DepotDialogState();
-}
-
-class _DepotDialogState extends State<_DepotDialog> {
-  late final TextEditingController _label;
-  late final TextEditingController _paths;
-  late final TextEditingController _notes;
-  String? _labelError;
-  String? _pathError;
-
-  @override
-  void initState() {
-    super.initState();
-    final d = widget.existing;
-    _label = TextEditingController(text: d?.label ?? '');
-    _paths = TextEditingController(text: d?.areaPaths.map(hex).join('\n') ?? '');
-    _notes = TextEditingController(text: d?.notes ?? '');
-  }
-
-  @override
-  void dispose() {
-    _label.dispose();
-    _paths.dispose();
-    _notes.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final labelOk = labelFits(_label.text);
-    final paths = <Uint8List>[];
-    String? pathError;
-    for (final line in _paths.text.split('\n')) {
-      if (line.trim().isEmpty) continue;
-      final p = parseAreaPath(line);
-      if (p == null) {
-        pathError = OrgText.badPath;
-        break;
-      }
-      paths.add(p);
-    }
-    if (pathError == null && paths.length > maxAreaPaths) {
-      pathError = OrgText.tooManyPaths;
-    }
-    setState(() {
-      _labelError = labelOk ? null : OrgText.needLabel;
-      _pathError = pathError;
-    });
-    if (labelOk && pathError == null) {
-      Navigator.pop(context, _DepotEdit(_label.text.trim(), paths, _notes.text));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.existing == null ? OrgText.addDepot : OrgText.editDepot),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const Key('depot-label'),
-              controller: _label,
-              decoration: InputDecoration(
-                labelText: OrgText.label,
-                errorText: _labelError,
-              ),
-            ),
-            const SizedBox(height: 8),
-            AreaPathField(
-              controller: _paths,
-              choices: widget.choices,
-              error: _pathError,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('depot-notes'),
-              controller: _notes,
-              minLines: 1,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: OrgText.notes),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text(OrgText.cancel),
-        ),
-        TextButton(
-          key: const Key('depot-save'),
-          onPressed: _save,
-          child: const Text(OrgText.save),
-        ),
-      ],
     );
   }
 }

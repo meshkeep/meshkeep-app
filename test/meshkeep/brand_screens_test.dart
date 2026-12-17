@@ -1,5 +1,6 @@
-// Meshkeep: renders the channel screen in light and dark to PNG files, which
-// CI uploads as the `brand-screens` artifact. Locally they land in
+// Meshkeep: renders the channel screen, the organiser's create-invite form
+// and its Add a depot screen in light and dark to PNG files, which CI uploads
+// as the `brand-screens` artifact. Locally they land in
 // build/screenshots, or in $SCREENSHOT_DIR.
 
 import 'dart:io';
@@ -10,9 +11,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
+import 'package:meshcore_open/meshkeep/engine/clock.dart';
+import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
+import 'package:meshcore_open/meshkeep/organiser/event_store.dart';
+import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
+import 'package:meshcore_open/meshkeep/organiser/organiser_screen.dart';
 import 'package:meshcore_open/meshkeep/ui/channel_screen.dart';
 import 'package:meshcore_open/meshkeep/ui/hidden_channels.dart';
 import 'package:meshcore_open/theme/mesh_theme.dart';
@@ -50,6 +57,77 @@ String? _materialIcons() {
     if (File('$r/$tail').existsSync()) return '$r/$tail';
   }
   return null;
+}
+
+// Fixed before the screenshots were taken.
+const _seed = 0x5eed0254;
+// 2027-03-06 08:00 UTC.
+const _now = 1804320000;
+
+class _Clock implements EngineClock {
+  @override
+  int get monoMs => 0;
+
+  @override
+  int? get unixS => _now;
+
+  @override
+  EngineTimer at(int atMonoMs, void Function() callback) =>
+      throw UnimplementedError();
+}
+
+Future<void> _shot(WidgetTester tester, GlobalKey key, String name) async {
+  final dir = Directory(
+    Platform.environment['SCREENSHOT_DIR'] ?? 'build/screenshots',
+  )..createSync(recursive: true);
+  final file = File('${dir.path}/$name.png');
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage();
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    await file.writeAsBytes(png!.buffer.asUint8List());
+  });
+  expect(file.lengthSync(), greaterThan(10000));
+}
+
+Future<(GlobalKey, OrganiserController)> _organiser(
+  WidgetTester tester,
+  ThemeMode mode,
+  double heightDp,
+) async {
+  tester.view.physicalSize = Size(824, heightDp * 2);
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+  final c = OrganiserController(
+    store: MemEventStore(),
+    clock: _Clock(),
+    rng: MkRng.seeded(seed: _seed),
+  );
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: MeshTheme.light(),
+        darkTheme: MeshTheme.dark(),
+        themeMode: mode,
+        home: OrganiserScreen(
+          controller: c,
+          env: OrganiserEnv(
+            clock: _Clock(),
+            rng: MkRng.seeded(seed: _seed),
+            offsetAt: (_) => Duration.zero,
+            openProvision: (context, plan, index, report) async {},
+            openLink: (_) async {},
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (key, c);
 }
 
 void main() {
@@ -147,6 +225,42 @@ void main() {
         await file.writeAsBytes(png!.buffer.asUint8List());
       });
       expect(file.lengthSync(), greaterThan(10000));
+    });
+  }
+
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('create-invite form, ${mode.name}', (tester) async {
+      final (key, _) = await _organiser(tester, mode, 915);
+      await tester.tap(find.byKey(const Key('org-new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Reading Half');
+      // No caret, and the label settled above the text.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await _shot(tester, key, 'create-invite-${mode.name}');
+      await tester.tap(find.byKey(const ValueKey('invite-advanced')));
+      await tester.pumpAndSettle();
+      await _shot(tester, key, 'create-invite-advanced-${mode.name}');
+    });
+
+    testWidgets('add a depot, ${mode.name}', (tester) async {
+      final (key, c) = await _organiser(tester, mode, 1200);
+      await c.create(
+        createInvite(
+          const InviteDraft(
+            eventName: 'Reading Half',
+            validFrom: _now,
+            validUntil: _now + 86400,
+          ),
+          MkRng.seeded(seed: _seed),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reading Half'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('org-add-depot')));
+      await tester.pumpAndSettle();
+      await _shot(tester, key, 'add-depot-${mode.name}');
     });
   }
 }

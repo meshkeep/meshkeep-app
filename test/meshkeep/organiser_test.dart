@@ -342,6 +342,40 @@ void main() {
   });
 
   group('controller', () {
+    test('create pins no depot: only a provisioning visit does', () async {
+      final c = OrganiserController(
+        store: MemEventStore(),
+        clock: FixedClock(from),
+        rng: MkRng.seeded(seed: seedPlan),
+      );
+      // IDs nobody provisioned, as the old form let an organiser type.
+      final id = await c.create(makeInvite());
+      var p = c.byId(id)!;
+      expect(p.depots, isEmpty);
+      expect(p.parsed.depots, isEmpty);
+      expect(p.parsed.eventName, 'Reading Half');
+
+      await c.addDepot(p, 'Church tower', [], '');
+      p = c.byId(id)!;
+      expect(p.depots.single.state, DepotState.planned);
+      // Updating the invite pins nothing new.
+      await c.issued(p, reissueInvite(p.parsed, InviteDraft.fromInvite(p.parsed)));
+      p = c.byId(id)!;
+      expect(p.depots.single.state, DepotState.planned);
+      expect(p.parsed.depots, isEmpty);
+
+      await c.provisioned(
+        id,
+        0,
+        depot(9),
+        inviteWithDepot(p.parsed, depot(9)),
+        {'at': from + 60},
+      );
+      p = c.byId(id)!;
+      expect(p.depots.single.state, DepotState.provisioned);
+      expect(p.parsed.depots.map(depotHex), ['09090909']);
+    });
+
     test('create, reissue, new secret and delete persist', () async {
       final store = MemEventStore();
       final clock = FixedClock(from);
@@ -453,6 +487,8 @@ void main() {
       await t.tap(find.byKey(const Key('org-new')));
       await t.pumpAndSettle();
       await t.enterText(find.byType(TextField).first, 'Reading Half');
+      await t.tap(find.byKey(const ValueKey('invite-advanced')));
+      await t.pumpAndSettle();
       await t.enterText(find.widgetWithText(TextField, InviteText.region), 'reading');
       await t.tap(find.text(InviteText.create));
       await t.pumpAndSettle();
@@ -472,7 +508,7 @@ void main() {
     });
 
     testWidgets('retire asks first; cancel keeps the depot', (t) async {
-      await controller.create(makeInvite());
+      await controller.adopt(makeInvite());
       await pump(t);
       await t.tap(find.textContaining('Reading Half'));
       await t.pumpAndSettle();
@@ -497,7 +533,7 @@ void main() {
     });
 
     testWidgets('a replaced plan shows no edit actions', (t) async {
-      final id = await controller.create(makeInvite());
+      final id = await controller.adopt(makeInvite());
       final plan = controller.byId(id)!;
       await controller.issued(
         plan,
@@ -522,7 +558,7 @@ void main() {
     });
 
     testWidgets('two panes from 900 wide, one below', (t) async {
-      await controller.create(makeInvite());
+      await controller.adopt(makeInvite());
       await pump(t, width: 1000);
       expect(find.text(OrgText.pickEvent), findsOneWidget);
       await t.tap(find.textContaining('Reading Half'));
@@ -561,6 +597,8 @@ void main() {
       await t.pumpAndSettle();
       expect(controller.byId(id)!.depots.single.label, 'Church tower');
       expect(find.text(OrgText.noId), findsOneWidget);
+      expect(find.text(OrgText.planned), findsOneWidget);
+      expect(find.text(OrgText.provisioned), findsNothing);
 
       await t.tap(find.byKey(const Key('depot-provision')));
       await t.pumpAndSettle();
@@ -580,6 +618,73 @@ void main() {
       expect(d.idHex, '0a0b0c0d');
       expect(controller.byId(id)!.parsed.version, 2);
       expect(find.text(OrgText.lastVisit('2026-01-02 00:00')), findsOneWidget);
+      expect(find.text(OrgText.provisioned), findsOneWidget);
+    });
+
+    testWidgets('Add a depot explains both kinds and links out', (t) async {
+      final opened = <Uri>[];
+      final base = env();
+      await controller.create(makeInvite(depots: []));
+      await pump(
+        t,
+        e: OrganiserEnv(
+          clock: base.clock,
+          rng: base.rng,
+          offsetAt: base.offsetAt,
+          pickTime: base.pickTime,
+          openProvision: base.openProvision,
+          openLink: (u) async => opened.add(u),
+        ),
+      );
+      await t.tap(find.textContaining('Reading Half'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-add-depot')));
+      await t.pumpAndSettle();
+      expect(find.text(OrgText.hostTitle), findsOneWidget);
+      expect(find.text(OrgText.firmwareTitle), findsOneWidget);
+      expect(find.text(OrgText.firmwareNotYet), findsOneWidget);
+      await t.tap(find.byKey(const Key('depot-guide')));
+      await t.tap(find.byKey(const Key('depot-firmware')));
+      await t.pump();
+      expect(opened, [
+        Uri.parse('https://meshkeep.github.io/guides/depot.html'),
+        Uri.parse('https://github.com/meshkeep/meshkeep-firmware/releases'),
+      ]);
+    });
+
+    testWidgets('a pasted mkhost invite pins its depot as Provisioned', (
+      t,
+    ) async {
+      final id = await controller.create(makeInvite(depots: []));
+      final plan = controller.byId(id)!;
+      // mkhost provisioned a depot and updated the invite with its ID.
+      final fromHost = inviteWithDepot(plan.parsed, depot(7));
+      await pump(t);
+      await t.tap(find.textContaining('Reading Half'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-add-depot')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('depot-paste')));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const Key('org-paste-field')),
+        buildInvite(invite: fromHost),
+      );
+      await t.pump();
+      await t.tap(find.byKey(const Key('org-paste-add')));
+      await t.pumpAndSettle();
+      final d = controller.byId(id)!.depots.single;
+      expect(d.idHex, '07070707');
+      expect(d.state, DepotState.provisioned);
+      expect(controller.plans, hasLength(1));
+    });
+
+    testWidgets('the create form has no depot ID field', (t) async {
+      await pump(t);
+      await t.tap(find.byKey(const Key('org-new')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('depot-input')), findsNothing);
+      expect(find.text(InviteText.depotsLabel), findsNothing);
     });
 
     testWidgets('remove asks first and only for a planned depot', (t) async {

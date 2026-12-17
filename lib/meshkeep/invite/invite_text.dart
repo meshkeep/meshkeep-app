@@ -4,26 +4,29 @@ abstract final class InviteText {
   static const String entry = 'Create an event invite';
   static const String entryDesc = 'Invite members to a Meshkeep channel.';
   static const String createTitle = 'New invite';
-  static const String reissueTitle = 'Reissue invite';
+  static const String reissueTitle = 'Update invite';
+  static const String reissueIntro =
+      'Change the dates, remove depots or start a new secret. Provisioning a depot updates the invite by itself.';
   static const String shareTitle = 'Invite';
   static const String eventName = 'Event name';
   static const String validFrom = 'Starts';
   static const String validUntil = 'Ends';
-  static const String depotId = 'Depot ID';
-  static const String depotHint = '8 hex characters';
   static const String depotsLabel = 'Depots';
-  static const String addDepot = 'Add';
   static const String removeDepot = 'Remove depot';
+  static const String advanced = 'Advanced';
   static const String region = 'Region';
-  static const String regenerate = 'Generate a new region';
+  static const String regionHelp =
+      'Leave blank unless your repeaters use regions.';
+  static const String regenerate = 'Suggest a region';
   static const String espnow = 'Depot ESP-NOW channel';
+  static const String espnowHelp = 'The Wi-Fi channel firmware depots sync on.';
   static const String espnowDefault = 'Default (1)';
   static const String newSecret = 'New secret';
   static const String newSecretDesc =
-      'Closes the old channel. Depots are added after provisioning.';
+      'Closes the old channel. Depots need provisioning again.';
   static const String create = 'Create invite';
-  static const String reissue = 'Reissue invite';
-  static const String reissueExisting = 'Reissue';
+  static const String reissue = 'Update invite';
+  static const String reissueExisting = 'Update an invite';
   static const String pasteTitle = 'Existing invite';
   static const String continueLabel = 'Continue';
   static const String share = 'Share';
