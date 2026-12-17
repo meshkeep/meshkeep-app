@@ -1,0 +1,872 @@
+// Meshkeep: the Organiser section. A list of events and, for the picked
+// event, its plan: invite, depots and actions. Two panes from 900 dp wide;
+// one pane at a time below that.
+
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../bridge/api/invite.dart';
+import '../bridge/api/rng.dart';
+import '../engine/clock.dart';
+import '../invite/invite_form.dart';
+import '../invite/invite_preview.dart';
+import '../invite/invite_share.dart';
+import '../invite/invite_text.dart';
+import '../provision/frames.dart' show hex, parseAreaPath, maxAreaPaths;
+import '../ui/strings.dart';
+import 'organiser_controller.dart';
+import 'organiser_text.dart';
+import 'plan.dart';
+import 'plan_ops.dart' show pinnedInvite;
+
+const double twoPaneWidth = 900;
+
+/// Tells the console a provisioning visit added the channel to a depot.
+typedef ProvisionReport =
+    Future<void> Function(
+      Uint8List? depotId,
+      Invite invite,
+      Map<String, Object?> visit,
+    );
+
+/// Opens depot provisioning for the depot at [index] of [plan]. Reports each
+/// channel added through [report].
+typedef OpenProvision =
+    Future<void> Function(
+      BuildContext context,
+      EventPlan plan,
+      int index,
+      ProvisionReport report,
+    );
+
+/// What the screens need besides the controller; tests replace each.
+class OrganiserEnv {
+  const OrganiserEnv({
+    required this.clock,
+    required this.rng,
+    required this.openProvision,
+    this.share = shareInviteText,
+    this.offsetAt = systemOffsetAt,
+    this.pickTime = pickLocalDateTime,
+  });
+
+  final EngineClock clock;
+  final MkRng rng;
+  final OpenProvision openProvision;
+  final InviteShare share;
+  final Duration Function(int unixS) offsetAt;
+  final InviteTimePicker pickTime;
+}
+
+class OrganiserScreen extends StatefulWidget {
+  const OrganiserScreen({super.key, required this.controller, required this.env});
+
+  final OrganiserController controller;
+  final OrganiserEnv env;
+
+  @override
+  State<OrganiserScreen> createState() => _OrganiserScreenState();
+}
+
+class _OrganiserScreenState extends State<OrganiserScreen> {
+  String? _selected;
+
+  OrganiserController get c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!c.loaded) c.load();
+  }
+
+  Route<void> _detailRoute(String id) => MaterialPageRoute<void>(
+    builder: (_) => _DetailScreen(
+      controller: c,
+      env: widget.env,
+      planId: id,
+      onSwitch: _switchTo,
+    ),
+  );
+
+  void _switchTo(BuildContext context, String id) {
+    if (MediaQuery.sizeOf(context).width >= twoPaneWidth) {
+      setState(() => _selected = id);
+    } else {
+      Navigator.of(context).pushReplacement(_detailRoute(id));
+    }
+  }
+
+  Future<void> _create() async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _CreateScreen(controller: c, env: widget.env),
+      ),
+    );
+    if (id != null && mounted) _open(id);
+  }
+
+  Future<void> _paste() async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => _PasteScreen(controller: c)),
+    );
+    if (id != null && mounted) _open(id);
+  }
+
+  void _open(String id) {
+    if (MediaQuery.sizeOf(context).width >= twoPaneWidth) {
+      setState(() => _selected = id);
+    } else {
+      Navigator.of(context).push(_detailRoute(id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final wide = MediaQuery.sizeOf(context).width >= twoPaneWidth;
+        final list = _EventList(
+          plans: c.plans,
+          loaded: c.loaded,
+          selected: wide ? _selected : null,
+          onTap: (id) {
+            if (wide) {
+              setState(() => _selected = id);
+            } else {
+              Navigator.of(context).push(_detailRoute(id));
+            }
+          },
+        );
+        final sel = c.byId(_selected);
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(OrgText.title),
+            actions: [
+              IconButton(
+                key: const Key('org-add-invite'),
+                tooltip: OrgText.addInvite,
+                icon: const Icon(Icons.input),
+                onPressed: _paste,
+              ),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            key: const Key('org-new'),
+            onPressed: _create,
+            icon: const Icon(Icons.add),
+            label: const Text(OrgText.newEvent),
+          ),
+          body: wide
+              ? Row(
+                  children: [
+                    SizedBox(width: 360, child: list),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: sel == null
+                          ? const Center(child: Text(OrgText.pickEvent))
+                          : EventDetailView(
+                              key: ValueKey(sel.planId),
+                              controller: c,
+                              env: widget.env,
+                              planId: sel.planId,
+                              onSwitch: _switchTo,
+                            ),
+                    ),
+                  ],
+                )
+              : list,
+        );
+      },
+    );
+  }
+}
+
+class _EventList extends StatelessWidget {
+  const _EventList({
+    required this.plans,
+    required this.loaded,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final List<EventPlan> plans;
+  final bool loaded;
+  final String? selected;
+  final void Function(String id) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loaded && plans.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(OrgText.noEvents, textAlign: TextAlign.center),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 88),
+      children: [
+        for (final p in plans)
+          _EventTile(plan: p, selected: p.planId == selected, onTap: onTap),
+      ],
+    );
+  }
+}
+
+class _EventTile extends StatelessWidget {
+  const _EventTile({
+    required this.plan,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final EventPlan plan;
+  final bool selected;
+  final void Function(String id) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = plan.parsed;
+    return ListTile(
+      key: ValueKey('event-${plan.planId}'),
+      selected: selected,
+      title: Text(i.eventName, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        plan.replaced
+            ? OrgText.replaced
+            : '${formatUtc(i.validFrom)} UTC, ${OrgText.version(i.version)}',
+      ),
+      trailing: plan.replaced ? const Icon(Icons.lock_outline) : null,
+      onTap: () => onTap(plan.planId),
+    );
+  }
+}
+
+/// The detail as a screen, for phone width.
+class _DetailScreen extends StatelessWidget {
+  const _DetailScreen({
+    required this.controller,
+    required this.env,
+    required this.planId,
+    required this.onSwitch,
+  });
+
+  final OrganiserController controller;
+  final OrganiserEnv env;
+  final String planId;
+  final void Function(BuildContext, String) onSwitch;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final p = controller.byId(planId);
+        return Scaffold(
+          appBar: AppBar(title: Text(p?.eventName ?? OrgText.title)),
+          body: p == null
+              ? const SizedBox.shrink()
+              : EventDetailView(
+                  controller: controller,
+                  env: env,
+                  planId: planId,
+                  onSwitch: onSwitch,
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// One event's plan and its actions.
+class EventDetailView extends StatelessWidget {
+  const EventDetailView({
+    super.key,
+    required this.controller,
+    required this.env,
+    required this.planId,
+    required this.onSwitch,
+  });
+
+  final OrganiserController controller;
+  final OrganiserEnv env;
+  final String planId;
+
+  /// Shows another plan in place of this one (after a new secret).
+  final void Function(BuildContext context, String planId) onSwitch;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final plan = controller.byId(planId);
+        if (plan == null) return const SizedBox.shrink();
+        return _body(context, plan);
+      },
+    );
+  }
+
+  Widget _body(BuildContext context, EventPlan plan) {
+    final theme = Theme.of(context);
+    final inv = plan.parsed;
+    final active = [
+      for (var i = 0; i < plan.depots.length; i++)
+        if (plan.depots[i].state != DepotState.retired) i,
+    ];
+    final retired = [
+      for (var i = 0; i < plan.depots.length; i++)
+        if (plan.depots[i].state == DepotState.retired) i,
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(inv.eventName, style: theme.textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(
+          OrgText.window(
+            '${formatUtc(inv.validFrom)} to ${formatUtc(inv.validUntil)}',
+          ),
+        ),
+        Text(OrgText.version(inv.version)),
+        const SizedBox(height: 12),
+        if (plan.replaced) ...[
+          Text(
+            OrgText.replaced,
+            key: const Key('org-replaced'),
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (plan.replacedBy != null &&
+                  controller.byId(plan.replacedBy) != null)
+                TextButton(
+                  key: const Key('org-open-new'),
+                  onPressed: () => onSwitch(context, plan.replacedBy!),
+                  child: const Text(OrgText.replacedBy),
+                ),
+              TextButton(
+                key: const Key('org-delete'),
+                onPressed: () => _deletePlan(context, plan),
+                child: const Text(OrgText.delete),
+              ),
+            ],
+          ),
+        ] else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: const Key('org-share'),
+                onPressed: () => _share(context, plan),
+                icon: const Icon(Icons.qr_code_2),
+                label: const Text(OrgText.share),
+              ),
+              OutlinedButton(
+                key: const Key('org-reissue'),
+                onPressed: () => _reissue(context, plan),
+                child: const Text(OrgText.reissue),
+              ),
+            ],
+          ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Text(OrgText.depots, style: theme.textTheme.titleMedium),
+            ),
+            if (!plan.replaced)
+              TextButton.icon(
+                key: const Key('org-add-depot'),
+                onPressed: () => _editDepot(context, plan, null),
+                icon: const Icon(Icons.add),
+                label: const Text(OrgText.addDepot),
+              ),
+          ],
+        ),
+        if (active.isEmpty) const Text(OrgText.noDepots),
+        for (final i in active)
+          _DepotCard(
+            key: ValueKey('depot-card-$i'),
+            depot: plan.depots[i],
+            readOnly: plan.replaced,
+            onEdit: () => _editDepot(context, plan, i),
+            onProvision: () => env.openProvision(
+              context,
+              plan,
+              i,
+              (id, invite, visit) =>
+                  controller.provisioned(plan.planId, i, id, invite, visit),
+            ),
+            onRetire: () => _retire(context, plan, i),
+            onRemove: () => _remove(context, plan, i),
+          ),
+        if (retired.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(OrgText.retiredTitle, style: theme.textTheme.titleMedium),
+          for (final i in retired)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(plan.depots[i].label),
+              subtitle: Text(plan.depots[i].idHex),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Future<bool> _ask(
+    BuildContext context,
+    String title,
+    String body,
+    String action,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(OrgText.cancel),
+          ),
+          TextButton(
+            key: const Key('org-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<void> _retire(BuildContext context, EventPlan plan, int i) async {
+    final d = plan.depots[i];
+    if (await _ask(
+      context,
+      OrgText.retireTitle(d.label),
+      OrgText.retireBody,
+      OrgText.retire,
+    )) {
+      await controller.retire(plan, i);
+    }
+  }
+
+  Future<void> _remove(BuildContext context, EventPlan plan, int i) async {
+    final d = plan.depots[i];
+    if (await _ask(
+      context,
+      OrgText.removeTitle(d.label),
+      OrgText.removeBody,
+      OrgText.remove,
+    )) {
+      await controller.removePlanned(plan, i);
+    }
+  }
+
+  Future<void> _deletePlan(BuildContext context, EventPlan plan) async {
+    if (await _ask(
+      context,
+      OrgText.delete,
+      plan.depots.any((d) => d.id != null) || plan.retired.isNotEmpty
+          ? OrgText.deleteBodyDepots
+          : OrgText.deleteBody,
+      OrgText.delete,
+    )) {
+      await controller.deleteReplaced(plan);
+      // One pane: leave the detail screen. Two panes: the pane empties.
+      if (context.mounted && MediaQuery.sizeOf(context).width < twoPaneWidth) {
+        Navigator.of(context).maybePop();
+      }
+    }
+  }
+
+  void _share(BuildContext context, EventPlan plan) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => InviteShareScreen(
+          invite: plan.parsed,
+          text: plan.invite,
+          share: env.share,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _reissue(BuildContext context, EventPlan plan) async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => _ReissueScreen(controller: controller, env: env, plan: plan),
+      ),
+    );
+    if (id != null && id != plan.planId && context.mounted) {
+      onSwitch(context, id);
+    }
+  }
+
+  Future<void> _editDepot(BuildContext context, EventPlan plan, int? i) async {
+    final r = await showDialog<_DepotEdit>(
+      context: context,
+      builder: (_) => _DepotDialog(existing: i == null ? null : plan.depots[i]),
+    );
+    if (r == null) return;
+    if (i == null) {
+      await controller.addDepot(plan, r.label, r.paths, r.notes);
+    } else {
+      await controller.edit(
+        plan,
+        i,
+        label: r.label,
+        paths: r.paths,
+        notes: r.notes,
+      );
+    }
+  }
+}
+
+class _DepotCard extends StatelessWidget {
+  const _DepotCard({
+    super.key,
+    required this.depot,
+    required this.readOnly,
+    required this.onEdit,
+    required this.onProvision,
+    required this.onRetire,
+    required this.onRemove,
+  });
+
+  final PlannedDepot depot;
+  final bool readOnly;
+  final VoidCallback onEdit;
+  final VoidCallback onProvision;
+  final VoidCallback onRetire;
+  final VoidCallback onRemove;
+
+  String get _state {
+    switch (depot.state) {
+      case DepotState.planned:
+        return OrgText.planned;
+      case DepotState.provisioned:
+        return OrgText.provisioned;
+      case DepotState.retired:
+        return OrgText.retiredState;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final at = depot.lastVisit?['at'];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    depot.label,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Text(_state, key: const Key('depot-state')),
+              ],
+            ),
+            Text(depot.id == null ? OrgText.noId : depot.idHex),
+            Text(OrgText.pathsCount(depot.areaPaths.length)),
+            Text(
+              at is int
+                  ? OrgText.lastVisit(formatUtc(at))
+                  : OrgText.notVisited,
+            ),
+            if (depot.visitDue)
+              Text(
+                OrgText.visitDue,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            if (depot.notes.isNotEmpty) Text(depot.notes),
+            if (!readOnly)
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    key: const Key('depot-provision'),
+                    onPressed: onProvision,
+                    child: const Text(OrgText.provision),
+                  ),
+                  TextButton(
+                    key: const Key('depot-edit'),
+                    onPressed: onEdit,
+                    child: const Text(OrgText.editDepot),
+                  ),
+                  if (depot.state == DepotState.provisioned)
+                    TextButton(
+                      key: const Key('depot-retire'),
+                      onPressed: onRetire,
+                      child: const Text(OrgText.retire),
+                    ),
+                  if (depot.state == DepotState.planned)
+                    TextButton(
+                      key: const Key('depot-remove'),
+                      onPressed: onRemove,
+                      child: const Text(OrgText.remove),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DepotEdit {
+  const _DepotEdit(this.label, this.paths, this.notes);
+
+  final String label;
+  final List<Uint8List> paths;
+  final String notes;
+}
+
+class _DepotDialog extends StatefulWidget {
+  const _DepotDialog({this.existing});
+
+  final PlannedDepot? existing;
+
+  @override
+  State<_DepotDialog> createState() => _DepotDialogState();
+}
+
+class _DepotDialogState extends State<_DepotDialog> {
+  late final TextEditingController _label;
+  late final TextEditingController _paths;
+  late final TextEditingController _notes;
+  String? _labelError;
+  String? _pathError;
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.existing;
+    _label = TextEditingController(text: d?.label ?? '');
+    _paths = TextEditingController(text: d?.areaPaths.map(hex).join('\n') ?? '');
+    _notes = TextEditingController(text: d?.notes ?? '');
+  }
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _paths.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final labelOk = labelFits(_label.text);
+    final paths = <Uint8List>[];
+    String? pathError;
+    for (final line in _paths.text.split('\n')) {
+      if (line.trim().isEmpty) continue;
+      final p = parseAreaPath(line);
+      if (p == null) {
+        pathError = OrgText.badPath;
+        break;
+      }
+      paths.add(p);
+    }
+    if (pathError == null && paths.length > maxAreaPaths) {
+      pathError = OrgText.tooManyPaths;
+    }
+    setState(() {
+      _labelError = labelOk ? null : OrgText.needLabel;
+      _pathError = pathError;
+    });
+    if (labelOk && pathError == null) {
+      Navigator.pop(context, _DepotEdit(_label.text.trim(), paths, _notes.text));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.existing == null ? OrgText.addDepot : OrgText.editDepot),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const Key('depot-label'),
+              controller: _label,
+              decoration: InputDecoration(
+                labelText: OrgText.label,
+                errorText: _labelError,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('depot-paths'),
+              controller: _paths,
+              minLines: 2,
+              maxLines: 6,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: OrgText.areaPaths,
+                errorText: _pathError,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('depot-notes'),
+              controller: _notes,
+              minLines: 1,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: OrgText.notes),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text(OrgText.cancel),
+        ),
+        TextButton(
+          key: const Key('depot-save'),
+          onPressed: _save,
+          child: const Text(OrgText.save),
+        ),
+      ],
+    );
+  }
+}
+
+class _CreateScreen extends StatelessWidget {
+  const _CreateScreen({required this.controller, required this.env});
+
+  final OrganiserController controller;
+  final OrganiserEnv env;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text(InviteText.createTitle)),
+      body: InviteForm(
+        clock: env.clock,
+        rng: env.rng,
+        offsetAt: env.offsetAt,
+        pickTime: env.pickTime,
+        onIssued: (invite, _) async {
+          final id = await controller.create(invite);
+          if (context.mounted) Navigator.of(context).pop(id);
+        },
+      ),
+    );
+  }
+}
+
+class _ReissueScreen extends StatelessWidget {
+  const _ReissueScreen({
+    required this.controller,
+    required this.env,
+    required this.plan,
+  });
+
+  final OrganiserController controller;
+  final OrganiserEnv env;
+  final EventPlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text(InviteText.reissueTitle)),
+      body: InviteForm(
+        clock: env.clock,
+        rng: env.rng,
+        offsetAt: env.offsetAt,
+        pickTime: env.pickTime,
+        // Only the Provisioned depots are pinned.
+        existing: pinnedInvite(plan),
+        onIssued: (invite, _) async {
+          final id = await controller.issued(plan, invite);
+          if (context.mounted) Navigator.of(context).pop(id);
+        },
+      ),
+    );
+  }
+}
+
+class _PasteScreen extends StatefulWidget {
+  const _PasteScreen({required this.controller});
+
+  final OrganiserController controller;
+
+  @override
+  State<_PasteScreen> createState() => _PasteScreenState();
+}
+
+class _PasteScreenState extends State<_PasteScreen> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = previewInvite(_text.text);
+    return Scaffold(
+      appBar: AppBar(title: const Text(OrgText.pasteTitle)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            key: const Key('org-paste-field'),
+            controller: _text,
+            minLines: 2,
+            maxLines: 5,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              labelText: MkText.inviteLabel,
+              hintText: MkText.inviteHint,
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 8),
+          if (preview != null)
+            Text(preview.eventName)
+          else if (_text.text.trim().isNotEmpty)
+            Text(
+              MkText.notAnInvite,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          const SizedBox(height: 16),
+          FilledButton(
+            key: const Key('org-paste-add'),
+            onPressed: preview == null
+                ? null
+                : () async {
+                    final id = await widget.controller.adopt(preview.invite);
+                    if (context.mounted) Navigator.of(context).pop(id);
+                  },
+            child: const Text(InviteText.continueLabel),
+          ),
+        ],
+      ),
+    );
+  }
+}

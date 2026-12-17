@@ -32,8 +32,12 @@ import 'package:meshcore_open/storage/prefs_manager.dart';
 import 'package:meshcore_open/theme/mesh_theme.dart';
 
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
-import 'package:meshcore_open/meshkeep/invite/invite_form.dart';
-import 'package:meshcore_open/meshkeep/invite/invite_text.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
+import 'package:meshcore_open/meshkeep/engine/clock.dart';
+import 'package:meshcore_open/meshkeep/organiser/event_store.dart';
+import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
+import 'package:meshcore_open/meshkeep/organiser/organiser_entry.dart';
+import 'package:meshcore_open/meshkeep/organiser/organiser_screen.dart';
 import 'package:meshcore_open/meshkeep/ui/entry.dart';
 import 'package:meshcore_open/meshkeep/ui/join_screen.dart';
 import 'package:meshcore_open/meshkeep/ui/strings.dart';
@@ -216,14 +220,22 @@ void main() {
     expect(find.byType(MeshkeepJoinScreen), findsOneWidget);
   });
 
-  testWidgets('the Add Channel sheet offers Create an event invite and opens '
-      'the form', (tester) async {
+  testWidgets('the Add Channel sheet offers Organiser and opens it',
+      (tester) async {
+    debugSetMeshkeepOrganiser(
+      OrganiserController(
+        store: MemEventStore(),
+        clock: SystemEngineClock(),
+        rng: MkRng.seeded(seed: 0x5eed0213),
+      ),
+    );
+    addTearDown(() => debugSetMeshkeepOrganiser(null));
     await pump(tester);
     await openAddSheet(tester);
-    expect(find.text(InviteText.entryDesc), findsOneWidget);
-    await tester.tap(find.text(InviteText.entry));
+    expect(find.text(OrgText.entryDesc), findsOneWidget);
+    await tester.tap(find.text(OrgText.entry));
     await _settle(tester);
-    expect(find.byType(InviteFormScreen), findsOneWidget);
+    expect(find.byType(OrganiserScreen), findsOneWidget);
   });
 
   testWidgets('a MESHKEEP: invite from Scan a QR Code reaches the join flow '
