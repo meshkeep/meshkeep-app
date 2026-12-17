@@ -7,6 +7,7 @@ pub mod member;
 pub mod provision;
 pub mod record;
 pub mod rng;
+pub mod seal;
 pub mod store;
 pub mod test_depot;
 pub mod testkit;
