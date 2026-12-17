@@ -77,7 +77,7 @@ class MeshkeepCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1660199820;
+  int get rustContentHash => 2111506789;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -194,6 +194,11 @@ abstract class MeshkeepCoreApi extends BaseApi {
     required Member that,
     required int monoMs,
     int? unixS,
+  });
+
+  DepotObservation? crateApiMemberMemberDepotObservation({
+    required Member that,
+    required List<int> depot,
   });
 
   List<Uint8List> crateApiMemberMemberDepots({required Member that});
@@ -1423,6 +1428,39 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  DepotObservation? crateApiMemberMemberDepotObservation({
+    required Member that,
+    required List<int> depot,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(depot, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_depot_observation,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiMemberMemberDepotObservationConstMeta,
+        argValues: [that, depot],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMemberMemberDepotObservationConstMeta =>
+      const TaskConstMeta(
+        debugName: "Member_depot_observation",
+        argNames: ["that", "depot"],
+      );
+
+  @override
   List<Uint8List> crateApiMemberMemberDepots({required Member that}) {
     return handler.executeSync(
       SyncTask(
@@ -1432,7 +1470,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
@@ -1466,7 +1504,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_box_autoadd_message_id(message, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1499,7 +1537,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_16_strict,
@@ -1535,7 +1573,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1572,7 +1610,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_box_autoadd_invite_terms(terms, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1607,7 +1645,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_box_autoadd_stream_key(stream, serializer);
           sse_encode_u_32(through, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1644,7 +1682,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1673,7 +1711,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_CastedPrimitive_u_64,
@@ -1710,7 +1748,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1747,7 +1785,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_list_prim_u_8_loose(raw, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1787,7 +1825,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_list_prim_u_8_loose(raw, serializer);
           sse_encode_i_8(snrX4, serializer);
           sse_encode_i_8(rssi, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1820,7 +1858,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_box_autoadd_message_id(message, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_outbox_state,
@@ -1849,7 +1887,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1883,7 +1921,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_bool(ok, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1912,7 +1950,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_member_output,
@@ -1944,7 +1982,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_member_tx,
@@ -1979,7 +2017,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_list_prim_u_8_loose(payload, serializer);
           sse_encode_u_32(received, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2018,7 +2056,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_u_32(senderTs, serializer);
           sse_encode_String(text, serializer);
           sse_encode_u_32(received, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2053,7 +2091,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_box_autoadd_record_key(key, serializer);
           sse_encode_list_prim_u_8_loose(value, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2090,7 +2128,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_box_autoadd_message_id(message, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2126,7 +2164,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_message_id,
@@ -2160,7 +2198,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2188,7 +2226,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_member_status,
@@ -2218,7 +2256,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(depot, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_sync_state,
@@ -2253,7 +2291,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2289,7 +2327,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
           sse_encode_opt_box_autoadd_u_32(unixS, serializer);
           sse_encode_u_32(handle, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2318,7 +2356,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_view_item,
@@ -2340,7 +2378,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2364,7 +2402,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_CastedPrimitive_u_64(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2395,7 +2433,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2430,7 +2468,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(depotId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2464,7 +2502,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_u_8(index, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2496,7 +2534,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2528,7 +2566,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2564,7 +2602,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_u_8(espnow, serializer);
           sse_encode_opt_box_autoadd_u_8(channel, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2598,7 +2636,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_u_8(eventVersion, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2629,7 +2667,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(f, serializer);
           sse_encode_u_8(firstTag, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2663,7 +2701,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(password, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2697,7 +2735,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(password, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2724,7 +2762,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_prov_mode(mode, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2753,7 +2791,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
@@ -2786,7 +2824,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2815,7 +2853,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2845,7 +2883,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_prov_mode(mode, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2878,7 +2916,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_step,
@@ -2909,7 +2947,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_step,
@@ -2938,7 +2976,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_step,
@@ -2964,7 +3002,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_8,
@@ -2994,7 +3032,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(depotId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_u_16,
@@ -3024,7 +3062,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_bool(espnow, serializer);
           sse_encode_CastedPrimitive_u_64(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -3058,7 +3096,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_bool(espnow, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3093,7 +3131,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_u_8(transport, serializer);
           sse_encode_list_prim_u_8_loose(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
@@ -3126,7 +3164,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3152,7 +3190,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_mode,
@@ -3178,7 +3216,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3201,7 +3239,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(secret, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_8,
@@ -3230,7 +3268,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_list_prim_u_8_loose(secret, serializer);
           sse_encode_list_prim_u_8_loose(depotId, serializer);
           sse_encode_list_list_prim_u_8_strict(areaPaths, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3256,7 +3294,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3289,7 +3327,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3319,7 +3357,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_bool(repeater, serializer);
           sse_encode_box_autoadd_prov_response(reply, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_hello_outcome,
@@ -3344,7 +3382,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3367,7 +3405,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -3394,7 +3432,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
           sse_encode_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -3424,7 +3462,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(newer, serializer);
           sse_encode_box_autoadd_invite(older, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -3450,7 +3488,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite_terms,
@@ -3473,7 +3511,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3500,7 +3538,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
           sse_encode_list_prim_u_8_loose(depotId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -3529,7 +3567,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3554,7 +3592,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_channel_reply,
@@ -3577,7 +3615,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_depot_info,
@@ -3600,7 +3638,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_hello_reply,
@@ -3623,7 +3661,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -3648,7 +3686,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_record_header_fields,
@@ -3674,7 +3712,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(appName, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3699,7 +3737,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3722,7 +3760,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_record_content,
@@ -3751,7 +3793,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 101,
           )!;
         },
         codec: SseCodec(
@@ -3778,7 +3820,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 102,
           )!;
         },
         codec: SseCodec(
@@ -3804,7 +3846,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 103,
           )!;
         },
         codec: SseCodec(
@@ -3833,7 +3875,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 104,
           )!;
         },
         codec: SseCodec(
@@ -3859,7 +3901,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 105,
           )!;
         },
         codec: SseCodec(
@@ -3898,7 +3940,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 106,
           )!;
         },
         codec: SseCodec(
@@ -3938,7 +3980,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 107,
           )!;
         },
         codec: SseCodec(
@@ -3976,7 +4018,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 107,
+            funcId: 108,
           )!;
         },
         codec: SseCodec(
@@ -4010,7 +4052,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 108,
+            funcId: 109,
           )!;
         },
         codec: SseCodec(
@@ -4049,7 +4091,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 109,
+            funcId: 110,
           )!;
         },
         codec: SseCodec(
@@ -4086,7 +4128,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 111,
           )!;
         },
         codec: SseCodec(
@@ -4116,7 +4158,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 111,
+            funcId: 112,
           )!;
         },
         codec: SseCodec(
@@ -4143,7 +4185,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 112,
+            funcId: 113,
           )!;
         },
         codec: SseCodec(
@@ -4176,7 +4218,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 113,
+            funcId: 114,
           )!;
         },
         codec: SseCodec(
@@ -4206,7 +4248,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 115,
           )!;
         },
         codec: SseCodec(
@@ -4645,6 +4687,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  DepotObservation dco_decode_box_autoadd_depot_observation(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_depot_observation(raw);
+  }
+
+  @protected
   HistoryEntry dco_decode_box_autoadd_history_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_history_entry(raw);
@@ -4810,6 +4858,24 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ContentKind dco_decode_content_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ContentKind.values[raw as int];
+  }
+
+  @protected
+  DepotObservation dco_decode_depot_observation(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return DepotObservation(
+      lastAnnounceUnix: dco_decode_opt_box_autoadd_u_32(arr[0]),
+      lastAnnounceMonoMs: dco_decode_opt_CastedPrimitive_u_64(arr[1]),
+      epoch: dco_decode_opt_box_autoadd_u_16(arr[2]),
+      oldestHeldS: dco_decode_opt_box_autoadd_u_32(arr[3]),
+      heardZeroHop: dco_decode_bool(arr[4]),
+      pathKnown: dco_decode_bool(arr[5]),
+      lastReplyUnix: dco_decode_opt_box_autoadd_u_32(arr[6]),
+      lastReplyMonoMs: dco_decode_opt_CastedPrimitive_u_64(arr[7]),
+    );
   }
 
   @protected
@@ -5062,6 +5128,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+  }
+
+  @protected
+  DepotObservation? dco_decode_opt_box_autoadd_depot_observation(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_depot_observation(raw);
   }
 
   @protected
@@ -5987,6 +6059,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  DepotObservation sse_decode_box_autoadd_depot_observation(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_depot_observation(deserializer));
+  }
+
+  @protected
   HistoryEntry sse_decode_box_autoadd_history_entry(
     SseDeserializer deserializer,
   ) {
@@ -6183,6 +6263,31 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return ContentKind.values[inner];
+  }
+
+  @protected
+  DepotObservation sse_decode_depot_observation(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_lastAnnounceUnix = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_lastAnnounceMonoMs = sse_decode_opt_CastedPrimitive_u_64(
+      deserializer,
+    );
+    var var_epoch = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_oldestHeldS = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_heardZeroHop = sse_decode_bool(deserializer);
+    var var_pathKnown = sse_decode_bool(deserializer);
+    var var_lastReplyUnix = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_lastReplyMonoMs = sse_decode_opt_CastedPrimitive_u_64(deserializer);
+    return DepotObservation(
+      lastAnnounceUnix: var_lastAnnounceUnix,
+      lastAnnounceMonoMs: var_lastAnnounceMonoMs,
+      epoch: var_epoch,
+      oldestHeldS: var_oldestHeldS,
+      heardZeroHop: var_heardZeroHop,
+      pathKnown: var_pathKnown,
+      lastReplyUnix: var_lastReplyUnix,
+      lastReplyMonoMs: var_lastReplyMonoMs,
+    );
   }
 
   @protected
@@ -6509,6 +6614,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bool(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  DepotObservation? sse_decode_opt_box_autoadd_depot_observation(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_depot_observation(deserializer));
     } else {
       return null;
     }
@@ -7659,6 +7777,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_depot_observation(
+    DepotObservation self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_depot_observation(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_history_entry(
     HistoryEntry self,
     SseSerializer serializer,
@@ -7887,6 +8014,22 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   void sse_encode_content_kind(ContentKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_depot_observation(
+    DepotObservation self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_u_32(self.lastAnnounceUnix, serializer);
+    sse_encode_opt_CastedPrimitive_u_64(self.lastAnnounceMonoMs, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.epoch, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.oldestHeldS, serializer);
+    sse_encode_bool(self.heardZeroHop, serializer);
+    sse_encode_bool(self.pathKnown, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.lastReplyUnix, serializer);
+    sse_encode_opt_CastedPrimitive_u_64(self.lastReplyMonoMs, serializer);
   }
 
   @protected
@@ -8147,6 +8290,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bool(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_depot_observation(
+    DepotObservation? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_depot_observation(self, serializer);
     }
   }
 
@@ -8960,6 +9116,13 @@ class MemberImpl extends RustOpaque implements Member {
         monoMs: monoMs,
         unixS: unixS,
       );
+
+  /// What this member has heard from a pinned depot; none if the depot is
+  /// not pinned.
+  DepotObservation? depotObservation({required List<int> depot}) => MeshkeepCore
+      .instance
+      .api
+      .crateApiMemberMemberDepotObservation(that: this, depot: depot);
 
   /// Pinned depots, in invite order, 4 bytes each.
   List<Uint8List> depots() =>

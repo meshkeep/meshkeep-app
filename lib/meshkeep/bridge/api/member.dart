@@ -10,13 +10,17 @@ import 'rng.dart';
 import 'types.dart';
 import 'view.dart';
 
-// These functions are ignored because they are not marked as `pub`: `empty`, `event_to`, `key_from`, `key_to`, `now`, `output_to`, `refusal_to`, `source_to`, `sync_state`, `terms_from`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`
+// These functions are ignored because they are not marked as `pub`: `empty`, `event_to`, `key_from`, `key_to`, `now`, `observation`, `output_to`, `refusal_to`, `source_to`, `sync_state`, `terms_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Member>>
 abstract class Member implements RustOpaqueInterface {
   /// The companion connected or rebooted.
   void companionConnected({required int monoMs, int? unixS});
+
+  /// What this member has heard from a pinned depot; none if the depot is
+  /// not pinned.
+  DepotObservation? depotObservation({required List<int> depot});
 
   /// Pinned depots, in invite order, 4 bytes each.
   List<Uint8List> depots();
@@ -141,6 +145,62 @@ abstract class Member implements RustOpaqueInterface {
 
   /// The channel in display order.
   List<ViewItem> viewItems();
+}
+
+/// What this member has heard from one pinned depot, in RAM only. Each
+/// `*_unix` is the receive time by the caller's clock (none if it had none
+/// then); each `*_mono_ms` the same moment on the monotonic clock.
+class DepotObservation {
+  final int? lastAnnounceUnix;
+  final int? lastAnnounceMonoMs;
+
+  /// Store epoch the last announce carried.
+  final int? epoch;
+
+  /// Age of the oldest packet held as of the last announce, in seconds.
+  final int? oldestHeldS;
+  final bool heardZeroHop;
+
+  /// A path to the depot is confirmed by a reply.
+  final bool pathKnown;
+  final int? lastReplyUnix;
+  final int? lastReplyMonoMs;
+
+  const DepotObservation({
+    this.lastAnnounceUnix,
+    this.lastAnnounceMonoMs,
+    this.epoch,
+    this.oldestHeldS,
+    required this.heardZeroHop,
+    required this.pathKnown,
+    this.lastReplyUnix,
+    this.lastReplyMonoMs,
+  });
+
+  @override
+  int get hashCode =>
+      lastAnnounceUnix.hashCode ^
+      lastAnnounceMonoMs.hashCode ^
+      epoch.hashCode ^
+      oldestHeldS.hashCode ^
+      heardZeroHop.hashCode ^
+      pathKnown.hashCode ^
+      lastReplyUnix.hashCode ^
+      lastReplyMonoMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DepotObservation &&
+          runtimeType == other.runtimeType &&
+          lastAnnounceUnix == other.lastAnnounceUnix &&
+          lastAnnounceMonoMs == other.lastAnnounceMonoMs &&
+          epoch == other.epoch &&
+          oldestHeldS == other.oldestHeldS &&
+          heardZeroHop == other.heardZeroHop &&
+          pathKnown == other.pathKnown &&
+          lastReplyUnix == other.lastReplyUnix &&
+          lastReplyMonoMs == other.lastReplyMonoMs;
 }
 
 /// What the user interface is told. Only the fields of `kind` are set.

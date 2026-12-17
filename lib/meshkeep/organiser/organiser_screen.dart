@@ -15,6 +15,9 @@ import '../invite/invite_share.dart';
 import '../invite/invite_text.dart';
 import '../provision/frames.dart' show hex, parseAreaPath, maxAreaPaths;
 import '../ui/strings.dart';
+import 'health/health_model.dart' show HealthSource;
+import 'health/health_text.dart';
+import 'health/health_view.dart';
 import 'organiser_controller.dart';
 import 'organiser_text.dart';
 import 'plan.dart';
@@ -49,6 +52,7 @@ class OrganiserEnv {
     this.share = shareInviteText,
     this.offsetAt = systemOffsetAt,
     this.pickTime = pickLocalDateTime,
+    this.healthSource,
   });
 
   final EngineClock clock;
@@ -57,6 +61,10 @@ class OrganiserEnv {
   final InviteShare share;
   final Duration Function(int unixS) offsetAt;
   final InviteTimePicker pickTime;
+
+  /// The member core's view of a plan's channel for the Health tab. Null, or
+  /// a null result, means no radio is joined to the channel.
+  final HealthSource? Function(EventPlan plan)? healthSource;
 }
 
 class OrganiserScreen extends StatefulWidget {
@@ -305,7 +313,31 @@ class EventDetailView extends StatelessWidget {
       builder: (context, _) {
         final plan = controller.byId(planId);
         if (plan == null) return const SizedBox.shrink();
-        return _body(context, plan);
+        return DefaultTabController(
+          length: 2,
+          child: Column(
+            children: [
+              const TabBar(
+                tabs: [
+                  Tab(text: HealthText.plan),
+                  Tab(text: HealthText.tab, key: Key('org-tab-health')),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _body(context, plan),
+                    HealthView(
+                      plan: plan,
+                      source: () => env.healthSource?.call(plan),
+                      clock: env.clock,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
       },
     );
   }
