@@ -113,4 +113,4 @@ The Add Channel sheet's "Create an event invite" card is now the Organiser entry
 - `organiser_controller.dart`: plans in memory over a store. `organiser_screen.dart`: event list and detail, two panes from 900 dp wide. Create, reissue and New secret reuse `InviteForm`; share reuses `InviteShareScreen`.
 - Provisioning from a plan: `MeshkeepProvisionScreen` takes `initialInvite` and `initialPaths`; `ProvisionController` exposes `lastAdded` and `addCount`, and `openProvisionForPlan` reports each channel added back to the plan.
 
-Tests: `test/meshkeep/organiser_test.dart` (fake clock, seeds 0x5eed0213 and 0x5eed0214), `test/screens/meshkeep_add_sheet_test.dart`.
+Tests: `test/meshkeep/organiser_test.dart` (fake clock, seeds 0x5eed0213 and 0x5eed0214), `test/meshkeep/add_sheet_test.dart`.

@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../../widgets/qr_scanner_widget.dart';
 import 'strings.dart';
 
+/// Whether [data] is a Meshkeep invite (`MESHKEEP:`).
+bool isMeshkeepInvite(String data) => data.trim().startsWith('MESHKEEP:');
+
 /// The text of the first `MESHKEEP:` code read, or null.
 Future<String?> scanInvite(BuildContext context) =>
     Navigator.of(context).push<String>(
@@ -20,7 +23,7 @@ class _ScanScreen extends StatelessWidget {
       appBar: AppBar(title: const Text(MkText.scanTitle)),
       body: QrScannerWidget(
         themed: true,
-        validator: (d) => d.trim().startsWith('MESHKEEP:'),
+        validator: isMeshkeepInvite,
         onScanned: (d) => Navigator.of(context).pop(d.trim()),
       ),
     );

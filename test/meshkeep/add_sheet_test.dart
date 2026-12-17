@@ -33,7 +33,7 @@ import 'package:meshcore_open/theme/mesh_theme.dart';
 
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
-import 'package:meshcore_open/meshkeep/engine/clock.dart';
+import 'package:meshcore_open/meshkeep/ui/hidden_channels.dart';
 import 'package:meshcore_open/meshkeep/organiser/event_store.dart';
 import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
 import 'package:meshcore_open/meshkeep/organiser/organiser_entry.dart';
@@ -44,8 +44,8 @@ import 'package:meshcore_open/meshkeep/ui/strings.dart';
 import 'package:meshcore_open/screens/community_qr_scanner_screen.dart';
 import 'package:meshcore_open/widgets/qr_scanner_widget.dart';
 
-import '../meshkeep/bridge_cases.dart' as cases;
-import '../meshkeep/ui_test.dart' show Rig;
+import 'bridge_cases.dart' as cases;
+import 'ui_test.dart' show Rig;
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 final _radioKey = Uint8List.fromList(List<int>.generate(32, (i) => 0xA0 + i));
@@ -173,9 +173,12 @@ void main() {
         (call) async => tempDir.path,
       );
 
+  tearDownAll(() => tempDir.deleteSync(recursive: true));
+
   setUpAll(() async => MeshkeepCore.init());
 
   setUp(() async {
+    MeshkeepHidden.clear();
     SharedPreferences.setMockInitialValues({});
     PrefsManager.reset();
     await PrefsManager.initialize();
@@ -222,15 +225,15 @@ void main() {
 
   testWidgets('the Add Channel sheet offers Organiser and opens it',
       (tester) async {
+    final rig = await pump(tester);
     debugSetMeshkeepOrganiser(
       OrganiserController(
         store: MemEventStore(),
-        clock: SystemEngineClock(),
+        clock: rig.clock,
         rng: MkRng.seeded(seed: 0x5eed0213),
       ),
     );
     addTearDown(() => debugSetMeshkeepOrganiser(null));
-    await pump(tester);
     await openAddSheet(tester);
     expect(find.text(OrgText.entryDesc), findsOneWidget);
     await tester.tap(find.text(OrgText.entry));

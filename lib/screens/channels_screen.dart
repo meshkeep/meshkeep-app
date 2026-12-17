@@ -1687,41 +1687,42 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                             subtitle: sheetContext.l10n.channels_scanQrCodeDesc,
                           ),
                           if (selectedOption == 4) buildExpandedContent()!,
-                          if (meshkeepCoreReady)
+                          if (meshkeepCoreReady) ...[
                             buildOptionCard(
-                            optionIndex: 6,
-                            icon: Icons.hub_outlined,
-                            title: MkText.entryJoin,
-                            subtitle: MkText.entryJoinDesc,
-                            onActivate: () {
-                              Navigator.pop(sheetContext);
-                              openMeshkeepJoin(context);
-                            },
-                          ),
-                          if (meshkeepCoreReady)
+                              optionIndex: 6,
+                              icon: Icons.hub_outlined,
+                              title: MkText.entryJoin,
+                              subtitle: MkText.entryJoinDesc,
+                              onActivate: () {
+                                Navigator.pop(sheetContext);
+                                openMeshkeepJoin(context);
+                              },
+                            ),
                             buildOptionCard(
-                            optionIndex: 7,
-                            icon: Icons.settings_input_antenna,
-                            title: ProvText.entry,
-                            subtitle: ProvText.entryDesc,
-                            onActivate: () {
-                              Navigator.pop(sheetContext);
-                              openMeshkeepProvision(context);
-                            },
-                          ),
+                              optionIndex: 7,
+                              icon: Icons.settings_input_antenna,
+                              title: ProvText.entry,
+                              subtitle: ProvText.entryDesc,
+                              onActivate: () {
+                                Navigator.pop(sheetContext);
+                                openMeshkeepProvision(context);
+                              },
+                            ),
+                          ],
                           SectionHeader(
                             sheetContext.l10n.channels_addSectionCreate,
                           ),
-                          buildOptionCard(
-                            optionIndex: 8,
-                            icon: Icons.qr_code_2,
-                            title: OrgText.entry,
-                            subtitle: OrgText.entryDesc,
-                            onActivate: () {
-                              Navigator.pop(sheetContext);
-                              openMeshkeepOrganiser(context);
-                            },
-                          ),
+                          if (meshkeepCoreReady)
+                            buildOptionCard(
+                              optionIndex: 8,
+                              icon: Icons.qr_code_2,
+                              title: OrgText.entry,
+                              subtitle: OrgText.entryDesc,
+                              onActivate: () {
+                                Navigator.pop(sheetContext);
+                                openMeshkeepOrganiser(context);
+                              },
+                            ),
                           buildOptionCard(
                             optionIndex: 0,
                             icon: Icons.add,

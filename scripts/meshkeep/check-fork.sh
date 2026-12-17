@@ -38,7 +38,7 @@ for f in .github/workflows/*.yml .github/workflows/*.yaml; do
       fi ;;
   esac
 done
-for f in meshkeep-ci meshkeep-ios meshkeep-upstream; do
+for f in meshkeep-ci meshkeep-web meshkeep-ios meshkeep-android-release meshkeep-testflight-external meshkeep-upstream; do
   test -f ".github/workflows/$f.yml" || bad "$f.yml is missing"
 done
 has .github/workflows/meshkeep-ci.yml '! -path test/screens/copy_messages_test.dart' "copy_messages_test.dart exclusion missing"
@@ -158,6 +158,19 @@ if grep -rqIiE 'api\.giphy\.com|giphy_api|GIPHY_API_KEY' lib --include='*.dart';
 if grep -rqI '51bd0381-4685-4666-bae8-48940f6d77c0' lib; then bad "Stadia demo key is back in lib"; fi
 has lib/models/app_settings.dart "'MESHKEEP_MAP_TILE_KEY'" "map tile key is not taken from MESHKEEP_MAP_TILE_KEY"
 has lib/models/app_settings.dart 'return mapTileBuildKey;' "Stadia key is not the build key"
+
+# Meshkeep hooks in upstream files (docs/meshkeep/upstream.md, Upstream files we change).
+has lib/screens/channels_screen.dart 'const MeshkeepEntry(),' "Meshkeep entry is not on the channels screen"
+has lib/screens/channels_screen.dart 'meshkeepVisibleChannels(connector.channels)' "Meshkeep channels are not hidden from the channels list"
+has lib/screens/channels_screen.dart 'openMeshkeepJoin(context);' "Add Channel sheet does not offer joining a Meshkeep channel"
+has lib/screens/channels_screen.dart 'openMeshkeepProvision(context);' "Add Channel sheet does not offer depot setup"
+has lib/screens/channels_screen.dart 'openMeshkeepOrganiser(context);' "Add Channel sheet does not offer the Organiser"
+has lib/screens/community_qr_scanner_screen.dart 'meshkeepHandlesScan(data)' "QR scanner does not hand Meshkeep invites to the join flow"
+has lib/screens/about_screen.dart 'meshkeepCoreVersion' "About screen does not show the core version"
+has lib/main.dart 'meshkeepVaultGate(child)' "web console vault gate is not wired into main.dart"
+has lib/l10n/app_en.arb '"appTitle": "Meshkeep"' "appTitle is not Meshkeep"
+has android/app/src/main/kotlin/com/meshcore/meshcore_open/MainActivity.kt 'm0lte.meshkeep.DepotWifiBinder(' "depot Wi-Fi channel is not registered in MainActivity"
+has android/app/src/main/AndroidManifest.xml 'android:networkSecurityConfig="@xml/network_security_config"' "depot plain-text WebSocket is not allowed (network security config)"
 
 # Rust core through flutter_rust_bridge (docs/meshkeep/bridge.md).
 has pubspec.yaml '  flutter_rust_bridge: ' "flutter_rust_bridge dependency is gone"
