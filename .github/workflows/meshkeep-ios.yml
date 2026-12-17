@@ -43,11 +43,16 @@ jobs:
           cache: true
       # The optional ONNX binary archive has failed TLS validation on macOS CI.
       - run: scripts/onnx.sh off
-      - name: Read the version from pubspec.yaml
+      - name: Version name from the tag
         id: version
         run: |
-          name=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml | head -n1)
-          [ -n "$name" ] || { echo "::error::No version in pubspec.yaml"; exit 1; }
+          # fieldtest-vX.Y.Z -> X.Y.Z; manual runs use 0.0.0. pubspec.yaml's version is upstream's and is not used.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            name="${GITHUB_REF_NAME#fieldtest-v}"
+            [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tag $GITHUB_REF_NAME is not fieldtest-vX.Y.Z"; exit 1; }
+          else
+            name=0.0.0
+          fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
       - name: Build, sign and upload
         env:

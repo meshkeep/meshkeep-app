@@ -7,7 +7,7 @@ The Android app is Meshkeep, application ID `m0lte.meshkeep`. The `meshkeep-andr
 - Push a tag: `git tag -a fieldtest-v0.1.0 <sha> -m "Release notes here" && git push origin fieldtest-v0.1.0`. The tag also runs the iOS TestFlight build. The tag message becomes the GitHub Release notes and the Play release notes (first 500 characters, as en-US; make sure en-US is a language on the store listing, or it is the default). Use an annotated tag (`-a`) to give it a message.
 - Or run the workflow by hand from the Actions tab. A manual run builds and keeps the files as a workflow artifact; it never makes a release or uploads to Play.
 
-The version name comes from `pubspec.yaml`. The version code is the workflow run number, which only goes up. Play needs each upload to have a higher code than the last. The numbers restart if the workflow file is renamed or recreated, so keep the name. Re-running a tag run reuses its number, so Play refuses the upload if the first attempt got through; tag a new version instead.
+The version name comes from the tag (`fieldtest-vX.Y.Z` gives `X.Y.Z`; manual runs use `0.0.0`), not `pubspec.yaml`. The version code is the workflow run number, which only goes up. Play needs each upload to have a higher code than the last. The numbers restart if the workflow file is renamed or recreated, so keep the name. Re-running a tag run reuses its number, so Play refuses the upload if the first attempt got through; tag a new version instead.
 
 Without the signing secrets the run builds an unsigned (debug-key) AAB and APK, keeps them as the `meshkeep-android-unsigned` artifact and logs a notice. Without `PLAY_SERVICE_ACCOUNT_JSON` it signs and releases but skips the Play upload, with a notice. Neither is a failure.
 
