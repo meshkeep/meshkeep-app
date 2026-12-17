@@ -223,6 +223,8 @@ class MeshkeepSession extends ChangeNotifier {
 
   void retry(MessageId id) => _runner?.retry(id);
 
+  void discard(MessageId id) => _runner?.discard(id);
+
   /// Asks every depot for older messages.
   void catchUp() {
     final inv = _invite;

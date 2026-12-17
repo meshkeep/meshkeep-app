@@ -27,6 +27,9 @@ abstract class ChannelRunner {
 
   void retry(MessageId message);
 
+  /// Drops a message that is not Stored.
+  void discard(MessageId message);
+
   /// Asks [depot] for messages older than catch-up pulled.
   void fetchOlder(Uint8List depot);
 
@@ -66,6 +69,9 @@ class EngineRunner implements ChannelRunner {
 
   @override
   void retry(MessageId message) => engine.retry(message);
+
+  @override
+  void discard(MessageId message) => engine.discard(message);
 
   @override
   void fetchOlder(Uint8List depot) => engine.fetchOlder(depot);

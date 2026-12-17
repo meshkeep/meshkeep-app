@@ -196,6 +196,11 @@ class FakeRunner implements ChannelRunner {
   @override
   void retry(MessageId message) {}
 
+  final List<MessageId> discarded = [];
+
+  @override
+  void discard(MessageId message) => discarded.add(message);
+
   @override
   void fetchOlder(Uint8List depot) {
     fetched.add(depot);
@@ -399,6 +404,34 @@ void main() {
       await tester.pump();
       expect(find.text('No depot in reach'), findsOneWidget);
       expect(find.text(MkText.tryAgain), findsOneWidget);
+    });
+
+    testWidgets('Discard asks first, then drops the message', (tester) async {
+      final r = await joined();
+      await tester.pumpWidget(screen(r));
+      r.session.send('x');
+      r.runner.setState(0, OutboxStateKind.held);
+      await tester.pump();
+      await tester.tap(find.text(MkText.discard));
+      await tester.pumpAndSettle();
+      expect(find.text(MkText.discardConfirm), findsOneWidget);
+      await tester.tap(find.text(MkText.cancel));
+      await tester.pumpAndSettle();
+      expect(r.runner.discarded, isEmpty);
+      await tester.tap(find.text(MkText.discard));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(MkText.discard).last);
+      await tester.pumpAndSettle();
+      expect(r.runner.discarded, [r.runner.id(0)]);
+    });
+
+    testWidgets('a Stored message has no Discard', (tester) async {
+      final r = await joined();
+      await tester.pumpWidget(screen(r));
+      r.session.send('x');
+      r.runner.setState(0, OutboxStateKind.stored, stored: 1);
+      await tester.pump();
+      expect(find.text(MkText.discard), findsNothing);
     });
 
     testWidgets('a gap marker is replaced on catch-up', (tester) async {

@@ -248,6 +248,11 @@ class _ItemView extends StatelessWidget {
     final state = item.state;
     final stateText = state == null ? null : MkText.state(state);
     final held = state?.kind == OutboxStateKind.held && state?.expired != true;
+    final discardable =
+        own &&
+        (state?.kind == OutboxStateKind.queued ||
+            state?.kind == OutboxStateKind.waiting ||
+            state?.kind == OutboxStateKind.held);
     final conflict = item.kind == ViewItemKind.conflict;
     final scheme = theme.colorScheme;
     final mine = MeshBubbleTheme.of(context);
@@ -305,8 +310,8 @@ class _ItemView extends StatelessWidget {
             if (state != null && stateText != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     MeshkeepStateChip(state: state, label: stateText),
                     if (held && id != null)
@@ -322,6 +327,18 @@ class _ItemView extends StatelessWidget {
                           child: const Text(MkText.tryAgain),
                         ),
                       ),
+                    if (discardable && id != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: ink,
+                            minimumSize: const Size(64, 56),
+                          ),
+                          onPressed: () => _confirmDiscard(context, id),
+                          child: const Text(MkText.discard),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -329,5 +346,25 @@ class _ItemView extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDiscard(BuildContext context, MessageId id) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text(MkText.discardConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text(MkText.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text(MkText.discard),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) session.discard(id);
   }
 }
