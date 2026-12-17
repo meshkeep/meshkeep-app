@@ -16,4 +16,10 @@ If a run fails, its log says why. A missing secret is named in the first step.
 - Internal testers (up to 100): add them to the App Store Connect team first (Users and Access, any role that includes TestFlight), then add them to an internal group under TestFlight. They get each build as soon as it finishes processing, with no review.
 - External testers: create an external group and enable its public link. The first build of each version needs Beta App Review before testers can install it, usually within a day. Later builds of the same version go straight out.
 
+### Setting up external testing
+
+Run the `meshkeep-testflight-external` workflow by hand once a build has finished processing. Input: `version` (for example `0.1.0`). The beta review contact comes from the org secrets `ASC_REVIEW_FIRST_NAME`, `ASC_REVIEW_LAST_NAME` and `ASC_REVIEW_PHONE` (phone with country code), so nothing personal is stored in the repo.
+
+It creates the external group "Field test" with a public link, sets the beta app description, feedback email (app-support@tomfanning.name) and privacy policy (https://meshkeep.github.io/privacy.html), fills in the review details and notes, sets what to test, adds the latest processed build of that version to the group, submits it for beta app review and prints the public link. Rerunning is safe; it only changes what differs. It uses the same ASC secrets as `meshkeep-ios`, and the script is `scripts/meshkeep/testflight_external.py`.
+
 Testers install with the TestFlight app and open the invitation or public link.

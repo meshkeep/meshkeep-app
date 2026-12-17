@@ -1,0 +1,32 @@
+name: meshkeep-testflight-external
+
+# Sets up external TestFlight testing and submits a build for beta app review. Manual only; safe to rerun.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version name of the build, e.g. 0.1.0 (from the fieldtest-v tag)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  external:
+    name: External testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_REVIEW_FIRST_NAME: ${{ secrets.ASC_REVIEW_FIRST_NAME }}
+      ASC_REVIEW_LAST_NAME: ${{ secrets.ASC_REVIEW_LAST_NAME }}
+      ASC_REVIEW_PHONE: ${{ secrets.ASC_REVIEW_PHONE }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install 'PyJWT[crypto]==2.10.1'
+      - name: Configure and submit
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/meshkeep/testflight_external.py --version "$VERSION"
