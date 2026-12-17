@@ -47,7 +47,8 @@ pub fn invite_with_depot(invite: Invite, depot_id: Vec<u8>) -> Result<Invite, Mk
 
 use meshkeep_core::proto::client::{
     self as core_client, ChannelReply, Client as CoreClient, Deframer as CoreDeframer,
-    DepotInfoReply, Exchange as CoreExchange, Failure, HelloReply, Mode, Step,
+    DepotInfoReply, Exchange as CoreExchange, Failure, HelloOutcome, HelloReply, Mode,
+    ResetOutcome, Response, Step,
 };
 use meshkeep_core::types::DepotId;
 
@@ -425,4 +426,137 @@ impl ProvDeframer {
     pub fn next_frame(&mut self) -> Option<Vec<u8>> {
         self.inner.next_frame()
     }
+}
+
+// DEPOT_RESET (wire format section 8): what its answer means, what HELLO says
+// about the radio, and when a reconnected depot shows the reset done. The
+// rules are the core's; Dart does the link I/O and the reconnect loop.
+
+/// What a `DEPOT_RESET` exchange ended in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvResetKind {
+    /// `OK`: the depot is erasing and will reboot.
+    Wiped,
+    /// No reply, `NO_SESSION` or a dropped link: reconnect and confirm.
+    InProgress,
+    /// Any other status, in [`ProvResetOutcome::status`].
+    Refused,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProvResetOutcome {
+    pub kind: ProvResetKind,
+    /// The refusing status; 0 otherwise.
+    pub status: u8,
+}
+
+fn response_of(r: &ProvResponse) -> Response {
+    Response {
+        op: r.op,
+        tag: r.tag,
+        status: r.status,
+        body: r.body.clone(),
+    }
+}
+
+/// The outcome of the reset's reply; pass null when there was none (no
+/// reply after the resends, or the link failed).
+#[frb(sync)]
+pub fn reset_outcome(reply: Option<ProvResponse>) -> ProvResetOutcome {
+    let r = reply.as_ref().map(response_of);
+    match ResetOutcome::from_reply(r.as_ref()) {
+        ResetOutcome::Wiped => ProvResetOutcome {
+            kind: ProvResetKind::Wiped,
+            status: 0,
+        },
+        ResetOutcome::InProgress => ProvResetOutcome {
+            kind: ProvResetKind::InProgress,
+            status: 0,
+        },
+        ResetOutcome::Refused(s) => ProvResetOutcome {
+            kind: ProvResetKind::Refused,
+            status: s,
+        },
+    }
+}
+
+/// A reconnected depot's `DEPOT_INFO` shows the reset done: no password and
+/// no channels.
+#[frb(sync)]
+pub fn reset_confirmed(info: ProvDepotInfo) -> bool {
+    core_client::reset_confirmed(&DepotInfoReply {
+        password_set: info.password_set,
+        unlocked: info.unlocked,
+        transport: info.transport,
+        channels: info.channels,
+        max_channels: info.max_channels,
+        store_state: info.store_state,
+        store_bytes: info.store_bytes,
+        store_used: info.store_used,
+        running_s: info.running_s,
+        faults: info.faults,
+        espnow: info.espnow,
+        espnow_channel: info.espnow_channel,
+    })
+}
+
+/// What `HELLO`'s answer says about the radio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvHelloKind {
+    /// A Meshkeep radio with the depot role.
+    Depot,
+    /// A Meshkeep radio without it.
+    NoDepotRole,
+    /// A repeater build answering `UNKNOWN_OP`: a depot whose store or core
+    /// failed to start. It takes only `DEPOT_RESET`, sent without a session.
+    StoppedDepot,
+    /// Any other status, in [`ProvHelloOutcome::status`].
+    Refused,
+    /// `OK` with a body that does not parse.
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvHelloOutcome {
+    pub kind: ProvHelloKind,
+    /// The reply's status.
+    pub status: u8,
+}
+
+/// Classifies `HELLO`'s reply; `repeater` is what the stock handshake showed.
+#[frb(sync)]
+pub fn hello_outcome(repeater: bool, reply: ProvResponse) -> ProvHelloOutcome {
+    let build = if repeater {
+        core_client::Build::Repeater
+    } else {
+        core_client::Build::Companion
+    };
+    let kind = match HelloOutcome::from_reply(build, &response_of(&reply)) {
+        HelloOutcome::Depot(_) => ProvHelloKind::Depot,
+        HelloOutcome::NoDepotRole => ProvHelloKind::NoDepotRole,
+        HelloOutcome::StoppedDepot => ProvHelloKind::StoppedDepot,
+        HelloOutcome::Refused(_) => ProvHelloKind::Refused,
+        HelloOutcome::Unreadable => ProvHelloKind::Unreadable,
+    };
+    ProvHelloOutcome {
+        kind,
+        status: reply.status,
+    }
+}
+
+/// After a reset in progress: tries at reconnecting, this far apart, about
+/// [`reset_wait_ms`] in all with the handshake's own resends.
+#[frb(sync)]
+pub fn reset_reconnect_tries() -> u8 {
+    core_client::RESET_RECONNECT_TRIES
+}
+
+#[frb(sync)]
+pub fn reset_reconnect_interval_ms() -> u32 {
+    core_client::RESET_RECONNECT_INTERVAL_MS as u32
+}
+
+#[frb(sync)]
+pub fn reset_wait_ms() -> u32 {
+    core_client::RESET_WAIT_MS as u32
 }

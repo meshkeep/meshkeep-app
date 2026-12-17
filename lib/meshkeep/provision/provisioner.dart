@@ -125,18 +125,26 @@ class DepotProvisioner {
         );
       }
     }
-    final hello = await _ok(
-      opHello,
-      await client.run(client.core.hello(eventVersion: 1)),
-    );
-    final info = parseHelloReply(body: hello.body);
-    if (info == null) {
-      throw const ProvisionException(ProvisionFailure.badReply, op: opHello);
+    final reply = await client.run(client.core.hello(eventVersion: 1));
+    // The core's reading of HELLO (wire format section 8).
+    final hello = helloOutcome(repeater: repeater, reply: reply);
+    switch (hello.kind) {
+      case ProvHelloKind.depot:
+        break;
+      case ProvHelloKind.stoppedDepot:
+        throw ProvisionException(
+          ProvisionFailure.stoppedDepot,
+          status: reply.status,
+          op: opHello,
+        );
+      case ProvHelloKind.noDepotRole:
+        throw const ProvisionException(ProvisionFailure.notDepot, op: opHello);
+      case ProvHelloKind.unreadable:
+        throw const ProvisionException(ProvisionFailure.badReply, op: opHello);
+      case ProvHelloKind.refused:
+        await _ok(opHello, reply);
     }
-    if (!info.depot) {
-      throw const ProvisionException(ProvisionFailure.notDepot, op: opHello);
-    }
-    return this.info();
+    return info();
   }
 
   Future<ProvDepotInfo> info() async {
@@ -340,10 +348,29 @@ class DepotProvisioner {
     return reissueInvite(invite, setEspNow: true, espnowChannel: channel);
   }
 
-  /// Wipes every channel, the password and the store. Over USB only. The
-  /// depot reboots, so no `HELLO` follows.
-  Future<void> reset() async {
-    await _ok(opDepotReset, await client.run(client.core.depotReset()));
+  /// Wipes every channel, the password and the store. Over USB only; on a
+  /// stopped depot, without a session. The depot erases and reboots, so no
+  /// `HELLO` follows. Returns [ProvResetKind.wiped] or
+  /// [ProvResetKind.inProgress] as the core reads the answer; a refusal is
+  /// thrown.
+  Future<ProvResetKind> reset() async {
+    ProvResponse? r;
+    try {
+      r = await client.run(client.core.depotReset());
+    } on ProvisionException catch (e) {
+      if (e.failure != ProvisionFailure.noAnswer) rethrow;
+    } catch (_) {
+      // The link dropped: native USB goes away at the reboot.
+    }
+    final o = resetOutcome(reply: r);
+    if (o.kind == ProvResetKind.refused) {
+      throw ProvisionException(
+        ProvisionFailure.status,
+        status: o.status,
+        op: opDepotReset,
+      );
+    }
+    return o.kind;
   }
 
   /// Ends the visit with `HELLO`, which drops the unlock. Call it before

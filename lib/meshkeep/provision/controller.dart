@@ -1,6 +1,8 @@
 // Meshkeep: the provisioning visit as state a screen can show. One depot,
 // one link, one visit: connect, claim or unlock, work, then done.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../bridge/api/error.dart';
@@ -25,6 +27,9 @@ enum ProvisionStage {
 
   /// The visit ended.
   done,
+
+  /// Over USB, a depot whose store or core failed to start: only a reset.
+  stopped,
 }
 
 class ProvisionController extends ChangeNotifier {
@@ -69,6 +74,9 @@ class ProvisionController extends ChangeNotifier {
   DepotClient? _client;
   ProvisionLink? _link;
 
+  /// Opens the last USB port again, to find the depot after a reset.
+  Future<ProvisionLink> Function()? _reopen;
+
   bool get usbAllowed => links.platform == ProvisionPlatform.usbAndBle;
   bool get bleAllowed => links.platform != ProvisionPlatform.none;
   bool get repeaterBuild => _prov?.repeater ?? false;
@@ -99,10 +107,13 @@ class ProvisionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> connectUsb(String port) =>
-      _connect(() => links.openUsb(port), f: frameMax, handshake: true);
+  Future<void> connectUsb(String port) {
+    _reopen = () => links.openUsb(port);
+    return _connect(_reopen!, f: frameMax, handshake: true);
+  }
 
   Future<void> connectBle() {
+    _reopen = null;
     final link = links.connectedBle();
     if (link == null) {
       _note(
@@ -126,7 +137,17 @@ class ProvisionController extends ChangeNotifier {
     _client = client;
     final prov = DepotProvisioner(client: client, random: random);
     _prov = prov;
-    info = await prov.open(handshake: handshake);
+    try {
+      info = await prov.open(handshake: handshake);
+    } on ProvisionException catch (e) {
+      if (e.failure != ProvisionFailure.stoppedDepot) rethrow;
+      // Keep the link: the user may reset it.
+      info = null;
+      held = const [];
+      stage = ProvisionStage.stopped;
+      _note(ProvText.stopped, error: true);
+      return;
+    }
     stage = info!.unlocked ? ProvisionStage.ready : ProvisionStage.locked;
     if (info!.unlocked) await _refresh();
     message = null;
@@ -221,13 +242,72 @@ class ProvisionController extends ChangeNotifier {
         _note(ProvText.settingsSaved);
       });
 
-  /// Wipes the depot. The caller has confirmed.
+  /// Wipes the depot. The caller has confirmed. If the answer is lost or
+  /// the depot goes quiet while it erases, or the depot had failed to start,
+  /// waits for it to come back (about 90 s) and checks it is blank.
   Future<void> reset() => _run(() async {
-    await _prov!.reset();
+    // A stopped depot may fail to start again: confirm it even after OK.
+    final wasStopped = stage == ProvisionStage.stopped;
+    final outcome = await _prov!.reset();
     await _closeLink();
     stage = ProvisionStage.choose;
-    _note(ProvText.resetOk);
+    if (outcome == ProvResetKind.wiped && !wasStopped) {
+      _note(ProvText.resetOk);
+      return;
+    }
+    _note(ProvText.resetWaiting);
+    notifyListeners();
+    final back = await _awaitReset();
+    _note(back ?? ProvText.resetOk, error: back != null);
   });
+
+  /// Reconnects after a reset in progress. Null once the depot is back and
+  /// blank, else the line to show.
+  Future<String?> _awaitReset() async {
+    final reopen = _reopen;
+    if (reopen == null) return ProvText.resetUnconfirmed;
+    // The link I/O is here; the bounds and the reading of each answer are
+    // the core's (through the bridge).
+    final tries = resetReconnectTries();
+    final interval = resetReconnectIntervalMs();
+    for (var i = 0; i < tries; i++) {
+      await _sleep(interval);
+      ProvisionLink? link;
+      DepotClient? client;
+      try {
+        link = await reopen();
+        client = DepotClient(link: link, clock: clock);
+        final prov = DepotProvisioner(client: client, random: random);
+        final ProvDepotInfo got;
+        try {
+          got = await prov.open(handshake: true);
+        } on ProvisionException catch (e) {
+          if (e.failure == ProvisionFailure.stoppedDepot) {
+            return ProvText.resetStillStopped;
+          }
+          // Still erasing or restarting, or DEPOT_INFO was lost: again.
+          continue;
+        }
+        try {
+          // Drops nothing on a blank depot; its answer does not decide.
+          await prov.finish();
+        } catch (_) {}
+        return resetConfirmed(info: got) ? null : ProvText.resetUnconfirmed;
+      } catch (_) {
+        continue;
+      } finally {
+        await client?.close();
+        await link?.close();
+      }
+    }
+    return ProvText.resetUnconfirmed;
+  }
+
+  Future<void> _sleep(int ms) {
+    final done = Completer<void>();
+    clock.at(clock.monoMs + ms, done.complete);
+    return done.future;
+  }
 
   /// Ends the visit with `HELLO`, then closes the link.
   Future<void> finish() => _run(() async {

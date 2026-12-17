@@ -310,11 +310,8 @@ void main() {
     expect(sender.state(id).kind, OutboxStateKind.sent);
 
     sender.radio.connect();
-    // Stepped like a host that also wakes on radio activity: the core's
-    // nextDeadline alone does not reach stored here (reported on the PR).
-    for (var i = 0; i < 8; i++) {
-      await mesh.run(5 * minute);
-    }
+    // One long advance driven by nextDeadline alone.
+    await mesh.run(40 * minute);
     expect(sender.state(id).kind, OutboxStateKind.stored);
     expect(sender.state(id).storedDepots, 1);
     expect(sender.radio.floods, hasLength(1), reason: 'never flooded again');

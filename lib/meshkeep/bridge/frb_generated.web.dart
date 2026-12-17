@@ -543,10 +543,22 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvFailure dco_decode_prov_failure(dynamic raw);
 
   @protected
+  ProvHelloKind dco_decode_prov_hello_kind(dynamic raw);
+
+  @protected
+  ProvHelloOutcome dco_decode_prov_hello_outcome(dynamic raw);
+
+  @protected
   ProvHelloReply dco_decode_prov_hello_reply(dynamic raw);
 
   @protected
   ProvMode dco_decode_prov_mode(dynamic raw);
+
+  @protected
+  ProvResetKind dco_decode_prov_reset_kind(dynamic raw);
+
+  @protected
+  ProvResetOutcome dco_decode_prov_reset_outcome(dynamic raw);
 
   @protected
   ProvResponse dco_decode_prov_response(dynamic raw);
@@ -1137,10 +1149,22 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvFailure sse_decode_prov_failure(SseDeserializer deserializer);
 
   @protected
+  ProvHelloKind sse_decode_prov_hello_kind(SseDeserializer deserializer);
+
+  @protected
+  ProvHelloOutcome sse_decode_prov_hello_outcome(SseDeserializer deserializer);
+
+  @protected
   ProvHelloReply sse_decode_prov_hello_reply(SseDeserializer deserializer);
 
   @protected
   ProvMode sse_decode_prov_mode(SseDeserializer deserializer);
+
+  @protected
+  ProvResetKind sse_decode_prov_reset_kind(SseDeserializer deserializer);
+
+  @protected
+  ProvResetOutcome sse_decode_prov_reset_outcome(SseDeserializer deserializer);
 
   @protected
   ProvResponse sse_decode_prov_response(SseDeserializer deserializer);
@@ -1861,6 +1885,15 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_prov_failure(ProvFailure self, SseSerializer serializer);
 
   @protected
+  void sse_encode_prov_hello_kind(ProvHelloKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_hello_outcome(
+    ProvHelloOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_prov_hello_reply(
     ProvHelloReply self,
     SseSerializer serializer,
@@ -1868,6 +1901,15 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void sse_encode_prov_mode(ProvMode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_reset_kind(ProvResetKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prov_reset_outcome(
+    ProvResetOutcome self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_prov_response(ProvResponse self, SseSerializer serializer);
