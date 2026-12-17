@@ -15,9 +15,7 @@ void main() {
     expect(meshkeepCoreReady, isFalse);
     app.main();
     // The core is the first thing main awaits.
-    for (var i = 0; i < 50 && !meshkeepCoreReady; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await tester.runAsync(() => meshkeepCoreSettled);
     expect(meshkeepCoreReady, isTrue);
     expect(() => parseInvite(text: 'MESHKEEP:AAAA'), throwsA(isA<Object>()));
   });

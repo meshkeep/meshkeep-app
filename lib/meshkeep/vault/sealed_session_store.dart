@@ -14,6 +14,10 @@ import 'vault.dart';
 import 'vault_storage.dart';
 
 const String _session = 'session';
+const String _log = 'log';
+
+/// A stored row's key: its number, padded so keys sort in order.
+String _rowKey(int n) => n.toString().padLeft(12, '0');
 
 Uint8List _unhex(String s) => Uint8List.fromList([
   for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16),
@@ -28,6 +32,10 @@ class SealedSessionStore implements MeshkeepSessionStore {
   final Vault vault;
   final VaultStorage storage;
   final int Function() _historyKept;
+
+  /// Log appends run one after another, each row under its own key.
+  Future<void> _logTail = Future.value();
+  int? _logNext;
 
   Future<String?> _text(String key) async {
     final v = await storage.get(_session, key);
@@ -49,25 +57,43 @@ class SealedSessionStore implements MeshkeepSessionStore {
   @override
   Future<void> clear() async {
     for (final b in await storage.buckets()) {
-      if (b == _session || b.startsWith('rec-') || b.startsWith('hist-')) {
+      if (b == _session ||
+          b == _log ||
+          b.startsWith('rec-') ||
+          b.startsWith('hist-')) {
         for (final k in (await storage.all(b)).keys) {
           await storage.delete(b, k);
         }
       }
     }
+    _logNext = null;
   }
 
+  /// Rows from the single value older builds kept, then one value per row.
   @override
   Future<List<String>> loadLog() async {
-    final t = await _text('log');
-    if (t == null) return const [];
-    return t.split('\n').where((l) => l.isNotEmpty).toList();
+    final old = await _text('log');
+    final rows = await storage.all(_log);
+    final keys = rows.keys.toList()..sort();
+    return [
+      ...?old?.split('\n'),
+      for (final k in keys) utf8.decode(vault.open(rows[k]!)),
+    ].where((l) => l.isNotEmpty).toList();
   }
 
   @override
-  Future<void> appendLog(String line) async {
-    final t = await _text('log') ?? '';
-    await _put('log', '$t$line\n');
+  Future<void> appendLog(String line) {
+    final done = _logTail.then((_) => _appendLog(line));
+    _logTail = done.catchError((Object _) {});
+    return done;
+  }
+
+  Future<void> _appendLog(String line) async {
+    final n =
+        _logNext ??
+        (await storage.all(_log)).keys.map(int.parse).fold<int>(-1, _max) + 1;
+    await storage.put(_log, _rowKey(n), vault.seal(_utf8(line)));
+    _logNext = n + 1;
   }
 
   @override
@@ -120,28 +146,64 @@ class SealedRecordStore implements MeshkeepRecordStore {
     _next = next + 1;
     await storage.put(
       _hist,
-      next.toString().padLeft(12, '0'),
+      _rowKey(next),
       vault.seal(_utf8(jsonEncode(_entryJson(entry)))),
     );
     final old = next - keep;
-    if (old >= 0) await storage.delete(_hist, old.toString().padLeft(12, '0'));
+    if (old >= 0) await storage.delete(_hist, _rowKey(old));
   }
 
+  /// Entries that do not open or parse, or come from a newer build, are
+  /// skipped, as the native store does.
   @override
   Future<List<HistoryEntry>> loadHistory() async {
     final all = await storage.all(_hist);
     final keys = all.keys.toList()..sort();
-    return [
-      for (final k in keys)
-        _entryFrom(jsonDecode(utf8.decode(vault.open(all[k]!))) as Map),
-    ];
+    final out = <HistoryEntry>[];
+    for (final k in keys) {
+      final HistoryEntry? e;
+      try {
+        e = _entryFrom(jsonDecode(utf8.decode(vault.open(all[k]!))) as Map);
+      } on Object {
+        continue;
+      }
+      if (e != null) out.add(e);
+    }
+    return out;
   }
 }
 
 int _max(int a, int b) => a > b ? a : b;
 
+// Stored codes, fixed: reordering the Dart enums must not change them. They
+// are the enum indexes earlier builds stored, and the codes the native store
+// uses for states.
+const Map<HistoryKind, int> _kindCode = {
+  HistoryKind.heard: 0,
+  HistoryKind.own: 1,
+  HistoryKind.state: 2,
+};
+
+const Map<OutboxStateKind, int> _stateCode = {
+  OutboxStateKind.queued: 0,
+  OutboxStateKind.sent: 1,
+  OutboxStateKind.waiting: 2,
+  OutboxStateKind.checking: 3,
+  OutboxStateKind.held: 4,
+  OutboxStateKind.stored: 5,
+  OutboxStateKind.retired: 6,
+  OutboxStateKind.discarded: 7,
+};
+
+K? _byCode<K>(Map<K, int> codes, Object? code) {
+  for (final e in codes.entries) {
+    if (e.value == code) return e.key;
+  }
+  return null;
+}
+
 Map<String, Object?> _entryJson(HistoryEntry e) => {
-  'kind': e.kind.index,
+  'kind': _kindCode[e.kind],
   if (e.payload != null) 'payload': hexOf(e.payload!),
   if (e.received != null) 'received': e.received,
   if (e.message != null)
@@ -155,17 +217,21 @@ Map<String, Object?> _entryJson(HistoryEntry e) => {
   if (e.text != null) 'text': e.text,
   if (e.state != null)
     'state': {
-      'kind': e.state!.kind.index,
+      'kind': _stateCode[e.state!.kind],
       'storedDepots': e.state!.storedDepots,
       'expired': e.state!.expired,
     },
 };
 
-HistoryEntry _entryFrom(Map j) {
+/// The entry, or null when it holds a code this build does not know.
+HistoryEntry? _entryFrom(Map j) {
   final m = j['message'] as Map?;
   final s = j['state'] as Map?;
+  final kind = _byCode(_kindCode, j['kind']);
+  final state = s == null ? null : _byCode(_stateCode, s['kind']);
+  if (kind == null || (s != null && state == null)) return null;
   return HistoryEntry(
-    kind: HistoryKind.values[j['kind'] as int],
+    kind: kind,
     payload: j['payload'] == null ? null : _unhex(j['payload'] as String),
     received: j['received'] as int?,
     message: m == null
@@ -181,7 +247,7 @@ HistoryEntry _entryFrom(Map j) {
     state: s == null
         ? null
         : OutboxState(
-            kind: OutboxStateKind.values[s['kind'] as int],
+            kind: state!,
             storedDepots: s['storedDepots'] as int,
             expired: s['expired'] as bool,
           ),

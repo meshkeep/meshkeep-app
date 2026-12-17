@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/store.dart';
+import 'package:meshcore_open/meshkeep/engine/channel_engine.dart';
 import 'package:meshcore_open/meshkeep/engine/record_store.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
@@ -30,6 +31,7 @@ import 'package:meshcore_open/meshkeep/vault/vault_screen.dart';
 import 'package:meshcore_open/meshkeep/vault/vault_storage.dart';
 
 import 'bridge_cases.dart' as cases;
+import 'support/engine_fakes.dart' as ef;
 import 'support/fake_clock.dart' show FakeClock;
 import 'support/ui_rig.dart' show FakeHost, FakeLink, FakeRunner;
 
@@ -37,6 +39,7 @@ import 'support/ui_rig.dart' show FakeHost, FakeLink, FakeRunner;
 const seedRng = 0x5eed0219;
 const seedKey = 0x5eed021a;
 const seedInvite = 0x5eed021b;
+const seedEngine = 0x5eed0260;
 
 const pass = 'correct horse';
 
@@ -46,6 +49,41 @@ const until = 1767398400;
 
 Vault makeVault(MemVaultStorage s) =>
     Vault(storage: s, rng: MkRng.seeded(seed: seedRng), random: Random(seedKey));
+
+/// A vault that hands the test the future of the latest call the screen
+/// started, so a test awaits the work itself instead of guessing how long it
+/// takes.
+class WatchedVault extends Vault {
+  WatchedVault(MemVaultStorage s)
+    : super(
+        storage: s,
+        rng: MkRng.seeded(seed: seedRng),
+        random: Random(seedKey),
+      );
+
+  Future<void>? _last;
+
+  /// Waits for the latest call to end, failed or not.
+  Future<void> settled() async {
+    final f = _last;
+    _last = null;
+    if (f == null) throw StateError('No vault call started.');
+    await f.then((_) {}, onError: (_) {});
+  }
+
+  Future<void> _watch(Future<void> Function() call) => _last = call();
+
+  @override
+  Future<void> setUp(String passphrase) =>
+      _watch(() => super.setUp(passphrase));
+
+  @override
+  Future<void> unlock(String passphrase) =>
+      _watch(() => super.unlock(passphrase));
+
+  @override
+  Future<void> forgot() => _watch(() => super.forgot());
+}
 
 EventPlan makePlan() => planFromInvite(
   createInvite(
@@ -176,6 +214,67 @@ void main() {
   });
 
   group('sealed stores', () {
+    test('ten log rows appended at once are all kept, in order', () async {
+      final s = MemVaultStorage();
+      final v = makeVault(s);
+      await v.setUp(pass);
+      final store = SealedSessionStore(v, s);
+      final rows = [for (var i = 0; i < 10; i++) 'row $i'];
+      await Future.wait([for (final r in rows) store.appendLog(r)]);
+      expect(await store.loadLog(), rows);
+      expect(await SealedSessionStore(v, s).loadLog(), rows);
+    });
+
+    test('a log an older build kept as one value is read first', () async {
+      final s = MemVaultStorage();
+      final v = makeVault(s);
+      await v.setUp(pass);
+      await s.put('session', 'log', v.seal(utf8.encode('a,b\nc,d\n')));
+      final store = SealedSessionStore(v, s);
+      await store.appendLog('e,f');
+      expect(await store.loadLog(), ['a,b', 'c,d', 'e,f']);
+    });
+
+    test('a damaged or newer history entry is skipped and the channel starts', () async {
+      final s = MemVaultStorage();
+      final v = makeVault(s);
+      await v.setUp(pass);
+      MeshkeepChannelEngine engine(MeshkeepRecordStore store) =>
+          MeshkeepChannelEngine(
+            link: ef.FakeCompanion(),
+            clock: FakeClock(),
+            store: store,
+            secret: ef.secret,
+            senderPrefix: ef.ownPrefix,
+            terms: ef.terms(),
+            slotName: 'Marshals',
+            rng: () => MkRng.seeded(seed: seedEngine),
+          );
+      final first = engine(await SealedSessionStore(v, s).openRecords('aa-bb'));
+      await first.start();
+      final id = first.send('Checkpoint 4 clear')!;
+      await first.settled();
+      await first.dispose();
+
+      final kept = (await s.all('hist-aa-bb')).keys.map(int.parse).toList()..sort();
+      expect(kept, isNotEmpty);
+      String at(int n) => n.toString().padLeft(12, '0');
+      await s.put('hist-aa-bb', at(kept.last + 1), Uint8List.fromList([1, 2, 3]));
+      await s.put('hist-aa-bb', at(kept.last + 2), v.seal(utf8.encode(jsonEncode({'kind': 99}))));
+      await s.put(
+        'hist-aa-bb',
+        at(kept.last + 3),
+        v.seal(utf8.encode(jsonEncode({'kind': 2, 'state': {'kind': 99, 'storedDepots': 0, 'expired': false}}))),
+      );
+
+      final records = await SealedSessionStore(v, s).openRecords('aa-bb');
+      expect(await records.loadHistory(), hasLength(kept.length));
+      final second = engine(records);
+      await second.start();
+      expect(second.outboxState(id)!.kind, OutboxStateKind.queued);
+      await second.dispose();
+    });
+
     test('a plan is not stored in clear and survives lock and reopen', () async {
       final s = MemVaultStorage();
       final v = makeVault(s);
@@ -291,7 +390,7 @@ void main() {
 
     testWidgets('first use asks twice, then opens', (t) async {
       final s = MemVaultStorage();
-      final v = makeVault(s);
+      final v = WatchedVault(s);
       await t.pumpWidget(host(v));
       await t.pump();
       expect(find.byKey(const Key('vault-again')), findsOneWidget);
@@ -302,17 +401,15 @@ void main() {
       expect(find.text(VaultText.mismatch), findsOneWidget);
       expect(find.text('inside'), findsNothing);
       await t.enterText(find.byKey(const Key('vault-again')), pass);
-      await t.runAsync(() async {
-        await t.tap(find.byKey(const Key('vault-submit')));
-        await Future<void>.delayed(const Duration(seconds: 2));
-      });
+      await t.tap(find.byKey(const Key('vault-submit')));
+      await v.settled();
       await t.pump();
       expect(find.text('inside'), findsOneWidget);
     });
 
     testWidgets('later it asks once; wrong says only that', (t) async {
       final s = MemVaultStorage();
-      final v = makeVault(s);
+      final v = WatchedVault(s);
       await t.runAsync(() async {
         await v.setUp(pass);
         await v.lock();
@@ -322,10 +419,8 @@ void main() {
       await t.pump();
       expect(find.byKey(const Key('vault-again')), findsNothing);
       await t.enterText(find.byKey(const Key('vault-pass')), 'wrong passphrase');
-      await t.runAsync(() async {
-        await t.tap(find.byKey(const Key('vault-submit')));
-        await Future<void>.delayed(const Duration(seconds: 2));
-      });
+      await t.tap(find.byKey(const Key('vault-submit')));
+      await v.settled();
       await t.pump();
       expect(find.text(VaultText.wrong), findsOneWidget);
       expect(find.text('inside'), findsNothing);
@@ -333,7 +428,7 @@ void main() {
 
     testWidgets('forgot names what is lost and clears on confirm', (t) async {
       final s = MemVaultStorage();
-      final v = makeVault(s);
+      final v = WatchedVault(s);
       await t.runAsync(() async {
         await v.setUp(pass);
         await SealedEventStore(v, s).put(makePlan());
@@ -345,10 +440,9 @@ void main() {
       await t.tap(find.byKey(const Key('vault-forgot')));
       await t.pumpAndSettle();
       expect(find.text(VaultText.forgotBody), findsOneWidget);
-      await t.runAsync(() async {
-        await t.tap(find.byKey(const Key('vault-forgot-confirm')));
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
+      await t.tap(find.byKey(const Key('vault-forgot-confirm')));
+      await t.pump();
+      await v.settled();
       await t.pumpAndSettle();
       expect(s.dump(), isEmpty);
       expect(find.byKey(const Key('vault-again')), findsOneWidget);

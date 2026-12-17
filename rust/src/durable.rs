@@ -803,9 +803,16 @@ mod tests {
 
     #[test]
     fn the_real_filesystem_round_trips() {
-        let base = std::env::temp_dir().join(format!("mk-durable-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let dir = base.join("radio").join("channel");
+        /// Removes the directory when the test ends, pass or fail.
+        struct TempDir(std::path::PathBuf);
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let base = TempDir(std::env::temp_dir().join(format!("mk-durable-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&base.0);
+        let dir = base.0.join("radio").join("channel");
         let mut d = ChannelDir::open(StdFs, &dir).unwrap();
         d.write_record(1, &id(1), b"a").unwrap();
         d.write_record(2, &id(2), b"b").unwrap();
@@ -814,6 +821,5 @@ mod tests {
         let d = ChannelDir::open(StdFs, &dir).unwrap();
         assert_eq!(d.load_records().unwrap(), vec![(1, id(1), b"a".to_vec())]);
         assert_eq!(d.load_history().unwrap(), vec![b"h".to_vec()]);
-        std::fs::remove_dir_all(&base).unwrap();
     }
 }
