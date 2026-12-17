@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: scripts/meshkeep/check-fork.sh
       - run: scripts/meshkeep/test-check-fork.sh
+      - run: scripts/meshkeep/test-console-sw-manifest.sh
       - name: Rust toolchain (rust/rust-toolchain.toml)
         working-directory: rust
         run: rustup toolchain install && rustup show active-toolchain
