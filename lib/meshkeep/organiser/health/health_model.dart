@@ -187,8 +187,9 @@ Set<HealthFlag> depotFlags({
     flags.add(HealthFlag.epochChanged);
   }
   final pct = visit.usedPercent;
-  if (pct != null && pct > storeUsedFlagPercent)
+  if (pct != null && pct > storeUsedFlagPercent) {
     flags.add(HealthFlag.storeFull);
+  }
   if (visit.hasFault) flags.add(HealthFlag.fault);
   if (pathsDue) flags.add(HealthFlag.pathsChanged);
   return flags;
