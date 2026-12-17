@@ -36,6 +36,15 @@ class _Clock implements EngineClock {
   EngineTimer at(int atMonoMs, void Function() callback) => _Timer();
 }
 
+/// Every timeout passes at once.
+class _InstantClock extends _Clock {
+  @override
+  EngineTimer at(int atMonoMs, void Function() callback) {
+    scheduleMicrotask(callback);
+    return _Timer();
+  }
+}
+
 class _Timer implements EngineTimer {
   @override
   void cancel() {}
@@ -59,6 +68,9 @@ class FakeSocket implements DepotSocket {
   bool closed = false;
   int? _code;
 
+  /// Replaces the depot's answer to a frame.
+  void Function()? onSend;
+
   /// Messages the app sees in front of the depot's real answers.
   final List<Object> before = [];
 
@@ -71,6 +83,10 @@ class FakeSocket implements DepotSocket {
   @override
   void sendBinary(Uint8List data) {
     sent.add(Uint8List.fromList(data));
+    if (onSend != null) {
+      onSend!();
+      return;
+    }
     for (final m in before) {
       _in.add(m);
     }
@@ -286,10 +302,71 @@ void main() {
       final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot))
         ..closeFromDepot(wsCloseBusy);
       final b = _Binder();
-      final c = make(sock, b);
+      final c = ProvisionController(
+        links: _WifiLinks(sock, b),
+        clock: _InstantClock(),
+        random: _Rng().bytes,
+      );
       await c.connectWifi();
       expect(c.message, ProvText.depotBusy);
       expect(c.messageIsError, isTrue);
+      expect(b.calls, ['bind', 'release']);
+    });
+  });
+
+  group('failure paths', () {
+    ProvisionController make(FakeSocket s, _Binder b) => ProvisionController(
+      links: _WifiLinks(s, b),
+      clock: _Clock(),
+      random: _Rng().bytes,
+    );
+
+    test('an argument error on open closes the link and the binding', () async {
+      final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot))
+        ..onSend = () => throw ArgumentError('frame');
+      final b = _Binder();
+      final c = make(sock, b);
+      await c.connectWifi();
+      expect(c.messageIsError, isTrue);
+      expect(sock.closed, isTrue);
+      expect(b.calls, ['bind', 'release']);
+    });
+
+    test('a second connect closes the first link', () async {
+      final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
+      final b = _Binder();
+      final c = make(sock, b);
+      await c.connectWifi();
+      expect(c.stage, ProvisionStage.locked);
+      await c.connectWifi();
+      expect(b.calls, ['bind', 'release', 'bind']);
+    });
+
+    test('the binding is released in the background and taken on return',
+        () async {
+      final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
+      final b = _Binder();
+      final c = make(sock, b);
+      await c.connectWifi();
+      await c.appPaused();
+      await c.appResumed();
+      expect(b.calls, ['bind', 'release', 'bind']);
+      await c.abandon();
+      expect(b.calls.last, 'release');
+    });
+
+    test('a late 1013 shows busy, not a timeout', () async {
+      final sock = FakeSocket(TestDepot(espnow: true, seed: seedDepot));
+      // The close arrives after the first frame went out, with no reply.
+      sock.onSend = () => sock.closeFromDepot(wsCloseBusy);
+      final b = _Binder();
+      final c = ProvisionController(
+        links: _WifiLinks(sock, b),
+        clock: _InstantClock(),
+        random: _Rng().bytes,
+      );
+      await c.connectWifi();
+      expect(c.message, ProvText.depotBusy);
       expect(b.calls, ['bind', 'release']);
     });
   });

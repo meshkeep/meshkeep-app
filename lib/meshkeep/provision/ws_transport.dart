@@ -43,8 +43,14 @@ abstract class DepotSocket {
 
 /// A depot reached over its WiFi access point.
 class WsProvisionLink implements ProvisionLink {
-  WsProvisionLink(this.socket, {Future<void> Function()? onClose})
-    : _onClose = onClose {
+  WsProvisionLink(
+    this.socket, {
+    Future<void> Function()? onClose,
+    Future<void> Function()? onPause,
+    Future<void> Function()? onResume,
+  }) : _onClose = onClose,
+       _onPause = onPause,
+       _onResume = onResume {
     _sub = socket.messages.listen(
       _onMessage,
       onError: (Object _) {},
@@ -54,6 +60,8 @@ class WsProvisionLink implements ProvisionLink {
 
   final DepotSocket socket;
   final Future<void> Function()? _onClose;
+  final Future<void> Function()? _onPause;
+  final Future<void> Function()? _onResume;
   final _out = StreamController<Uint8List>.broadcast(sync: true);
   late final StreamSubscription<Object?> _sub;
   bool _closed = false;
@@ -84,6 +92,11 @@ class WsProvisionLink implements ProvisionLink {
   /// The depot has no stock handshake and no serial deframing.
   @override
   void setMode(ProvMode mode) {}
+
+  /// Lets go of the network binding while the app is in the background.
+  Future<void> pause() async => _closed ? null : await _onPause?.call();
+
+  Future<void> resume() async => _closed ? null : await _onResume?.call();
 
   @override
   Future<void> close() async {

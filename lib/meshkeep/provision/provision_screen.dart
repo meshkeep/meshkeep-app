@@ -46,7 +46,8 @@ class MeshkeepProvisionScreen extends StatefulWidget {
   State<MeshkeepProvisionScreen> createState() => _ScreenState();
 }
 
-class _ScreenState extends State<MeshkeepProvisionScreen> {
+class _ScreenState extends State<MeshkeepProvisionScreen>
+    with WidgetsBindingObserver {
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
   bool _showPassword = false;
@@ -62,6 +63,7 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final start = widget.initialInvite;
     if (start != null) {
       _invite.text = buildInvite(invite: start);
@@ -72,7 +74,17 @@ class _ScreenState extends State<MeshkeepProvisionScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      c.appResumed();
+    } else if (state == AppLifecycleState.paused) {
+      c.appPaused();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     c.abandon();
     _password.dispose();
     _confirmPassword.dispose();

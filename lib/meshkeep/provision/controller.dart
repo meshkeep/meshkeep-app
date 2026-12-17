@@ -168,6 +168,8 @@ class ProvisionController extends ChangeNotifier {
     required int f,
     required bool handshake,
   }) => _run(() async {
+    // A link left from an earlier visit goes first, with its binding.
+    await _closeLink();
     final link = await open();
     _link = link;
     final client = DepotClient(link: link, clock: clock, f: f);
@@ -177,8 +179,16 @@ class ProvisionController extends ChangeNotifier {
     try {
       info = await prov.open(handshake: handshake);
       firmware = prov.hello?.coreVersion.join('.');
-    } on ProvisionException catch (e) {
-      if (e.failure != ProvisionFailure.stoppedDepot) rethrow;
+    } catch (e) {
+      if (e is! ProvisionException ||
+          e.failure != ProvisionFailure.stoppedDepot) {
+        // Every other failure lets go of the link and any WiFi binding. A
+        // depot at its limit closes at once: say so rather than time out.
+        final busy = link is WsProvisionLink && link.busy;
+        await _closeLink();
+        if (busy) throw const DepotBusyException();
+        rethrow;
+      }
       // Keep the link: the user may reset it.
       info = null;
       held = const [];
@@ -388,6 +398,18 @@ class ProvisionController extends ChangeNotifier {
       } catch (_) {}
     }
     await _closeLink();
+  }
+
+  /// The app went to the background or came back. The WiFi binding is let
+  /// go while away and taken again on return.
+  Future<void> appPaused() async {
+    final l = _link;
+    if (l is WsProvisionLink) await l.pause();
+  }
+
+  Future<void> appResumed() async {
+    final l = _link;
+    if (l is WsProvisionLink) await l.resume();
   }
 
   Future<void> _closeLink() async {

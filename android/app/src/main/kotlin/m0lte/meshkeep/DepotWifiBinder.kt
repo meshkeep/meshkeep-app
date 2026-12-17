@@ -42,6 +42,7 @@ class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
                 if (cm.bindProcessToNetwork(network)) {
                     result.success(null)
                 } else {
+                    release()
                     result.error("bind", "could not bind to WiFi", null)
                 }
             }
@@ -49,6 +50,7 @@ class DepotWifiBinder(context: Context, messenger: BinaryMessenger) {
             override fun onUnavailable() {
                 if (answered) return
                 answered = true
+                release()
                 result.error("unavailable", "no WiFi network", null)
             }
 

@@ -116,7 +116,12 @@ Future<ProvisionLink> openDepotWifi({
 }) async {
   await binder.bind();
   try {
-    return WsProvisionLink(await connect(), onClose: binder.release);
+    return WsProvisionLink(
+      await connect(),
+      onClose: binder.release,
+      onPause: binder.release,
+      onResume: binder.bind,
+    );
   } catch (_) {
     await binder.release();
     rethrow;
