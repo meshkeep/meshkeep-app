@@ -318,12 +318,23 @@ Keep the updated lockfile with the shell configuration for reproducibility.
 Use a Chromium browser for Bluetooth and USB, or Firefox on a computer for USB. Device APIs are origin-gated, so serve the build over HTTPS.
 
 ```bash
+flutter precache --web
+dart run scripts/web_fallback_fonts.dart
 flutter build web --release --no-web-resources-cdn
 ```
 
 Then serve `build/web/` from your own host. See [install/web](https://meshcoreopen.org/install/web/) for browser support and caveats.
 
-With `--no-web-resources-cdn` the app loads its rendering engine and the Roboto font from your host instead of Google's CDN. Emoji and scripts the bundled fonts lack, such as Chinese, Japanese, Korean, Arabic or Thai, still use fallback fonts from `fonts.gstatic.com` (see [troubleshooting](documentation/troubleshooting.md#text-shows-as-boxes-in-the-browser)).
+The app then loads its rendering engine and all its fonts from your host, so visitors' browsers never contact Google's servers. The script downloads the fallback fonts Flutter would load from `fonts.gstatic.com` (emoji and scripts such as Chinese, Japanese, Korean, Arabic or Thai) into `web/fallback-fonts/`, checked against the SHA-256 checksum list in `scripts/web-fallback-fonts.json` (see [troubleshooting](documentation/troubleshooting.md#text-shows-as-boxes-in-the-browser)).
+
+When the Flutter pin in `pubspec.yaml` changes, CI fails until the checksum list matches the new release:
+
+1. With the new Flutter on PATH, run `flutter precache --web`.
+2. Run `dart run scripts/web_fallback_fonts.dart --update` to rewrite the checksum list in `scripts/web-fallback-fonts.json`.
+3. Run `dart run scripts/web_fallback_fonts.dart`, then check emoji and Chinese text in a web build.
+4. Commit the checksum list with the new pin.
+
+In browsers without a built-in QR code reader, such as Firefox, the QR scanners use the zxing-wasm decoder from `web/zxing-wasm/` (see its [README](web/zxing-wasm/README.md)), served from your host instead of jsDelivr. They work without internet access as long as your host is reachable, or once the decoder has loaded or is cached.
 
 ### Building for Release
 
@@ -342,13 +353,26 @@ flutter build ios --release
 **GitHub Releases:**
 
 Pushing a release tag (`BETA-*`, `PRE-BETA-*`, `Alpha*`, `RELEASE-*`, or
-`v*`) runs CI and attaches both Linux AppImages to that tag's GitHub Release:
+`v*`), or publishing a GitHub Release with a new tag, runs CI and attaches
+these files to that tag's release:
 
 - `meshcore-open-<version>-linux-x86_64.AppImage`
 - `meshcore-open-<version>-linux-aarch64.AppImage`
+- `meshcore-open-<version>-windows-x64.zip`
+- `meshcore-open-<version>-macos.zip` (unsigned, built without ONNX Runtime)
+- `meshcore-open-<version>-web.zip` (the web build, for self-hosting)
+- `meshcore-open-nix-flake.tar.gz`, a Nix flake that installs that release's
+  AppImage on x86_64 and aarch64 Linux:
+  `nix run "https://github.com/zjs81/meshcore-open/releases/download/<tag>/meshcore-open-nix-flake.tar.gz"`
+- `SHA256SUMS.txt`, the checksums of the files above
 
-If the tag has no release yet, CI creates one with generated notes. Re-running
-the workflow replaces the existing Linux assets.
+A platform that fails to build is left out and the rest are still attached.
+If the tag has no release yet, CI creates one with generated notes. CI then
+adds a Downloads section with the web app and Nix links to the release notes,
+and redeploys GitHub Pages so the hosted web app at
+<https://zjs81.github.io/meshcore-open/app/> runs the new release. Android and
+iOS builds are not attached. Re-running the workflow replaces the existing
+assets.
 
 ## Project Structure
 

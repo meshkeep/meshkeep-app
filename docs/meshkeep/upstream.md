@@ -6,7 +6,7 @@ Upstream is https://github.com/zjs81/meshcore-open (MIT). We merge each release 
 
 Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of them except the Actions-settings disablement, and runs first in CI; `scripts/meshkeep/test-check-fork.sh` proves it fails on each regression. The icon is checked against `scripts/meshkeep/icons.sha256`: after deliberately changing the icon, regenerate that file.
 
-- Upstream workflows (`build.yml`, `deploy.yml`, `fastlane.yml`, `flutter_dart.yml`, `pages.yml`) have their `on:` block reduced to `workflow_dispatch`. `deploy.yml` and `pages.yml` are also disabled in the Actions settings; a merge does not change that, but check they are still disabled. New upstream workflows get the same treatment.
+- Upstream workflows (`build.yml`, `fastlane.yml`, `flutter_dart.yml`, `pages.yml`) have their `on:` block reduced to `workflow_dispatch`. `pages.yml` is also disabled in the Actions settings; a merge does not change that, but check it is still disabled. New upstream workflows get the same treatment.
 - Workflows `meshkeep-*.yml` (ci, web, ios, android-release, testflight-external, upstream) and `docs/meshkeep/` are ours; upstream does not touch them.
 - App name Meshkeep on every platform (iOS `CFBundleDisplayName` and `CFBundleName`, Android label, web title, desktop titles, installers).
 - iOS bundle ID `m0lte.meshkeep`. The Android application ID is still upstream's.
@@ -21,7 +21,7 @@ Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of the
 - `ITSAppUsesNonExemptEncryption` is `false` in `ios/Runner/Info.plist`.
 - No seasonal content: the holiday presets, automatic holiday switch, holiday animations and bundled theme pictures are removed (`custom_theme.dart`, `themes_screen.dart`, `app_settings_screen.dart`, `theme_icons.dart` accepts no bundled picture path, the chat screens drop the holiday watcher). Upstream's `holiday_*` source files stay in the tree unused, so merges into them are clean.
 - `test/screens/copy_messages_test.dart` is excluded in `meshkeep-ci.yml`. Drop the exclusion once upstream's copy is green.
-- Versioning: the `version:` line in `pubspec.yaml` stays upstream's (99.0.4+30 at the fork) so merges do not conflict. The iOS and Android release workflows ignore it and pass `--build-name` from the `fieldtest-vX.Y.Z` tag (0.0.0 for manual runs) and `--build-number` from the run number. The About screen shows the platform's version name, so it shows the tag's version. Do not edit the `pubspec.yaml` version to release.
+- Versioning: the `version:` line in `pubspec.yaml` stays upstream's (see `pubspec.yaml`; 99.0.4+30 at the fork) so merges do not conflict. The iOS and Android release workflows ignore it and pass `--build-name` from the `fieldtest-vX.Y.Z` tag (0.0.0 for manual runs) and `--build-number` from the run number. The About screen shows the platform's version name, so it shows the tag's version. Do not edit the `pubspec.yaml` version to release.
 - The Rust core bridge ([bridge.md](bridge.md)): `flutter_rust_bridge` and `flutter_rust_bridge_hooks` in `pubspec.yaml`, the `integration_test` dev dependency, and `hook/build.dart`. If upstream adds its own root `hook/build.dart`, merge the two into one hook. `lib/main.dart` calls `initMeshkeepCore()` first thing (a failed load leaves the Meshkeep entry points hidden: `meshkeepCoreReady`), and `web/index.html` loads `pkg/meshkeep_bridge.js` (the core as WebAssembly). `web/index.html` has no inline script: upstream's inline loader-removal script moved to `web/meshkeep_loader.js` because the web console's CSP forbids inline scripts. On a merge conflict in `index.html`, keep the external script tag and take upstream's other changes; `check-fork.sh` fails on an inline script. `windows/CMakeLists.txt` installs `native_assets/windows/` unconditionally (upstream wraps it in `if(EXISTS)`, which drops native assets from a clean build).
 
 ## Upstream files we change
@@ -30,7 +30,7 @@ Against the fork point (upstream `0d460af6`, 2026-12-07). Everything else Meshke
 
 | Files | Edit | Status |
 |---|---|---|
-| `.github/workflows/{build,deploy,fastlane,flutter_dart,pages}.yml` | `on:` reduced to `workflow_dispatch` | Needed, checked. Upstream deletes `deploy.yml` in BETA-99.0.5: take the deletion |
+| `.github/workflows/{build,fastlane,flutter_dart,pages}.yml` | `on:` reduced to `workflow_dispatch` | Needed, checked |
 | `.gitignore` | `/web/pkg/` | Needed. One-line conflict with BETA-99.0.5: keep both |
 | `README.md` | Meshkeep header above upstream's text | Needed |
 | `documentation/app-name-and-icon.md` | Name and icon tables (read by `test/app_name_and_icon_test.dart`) | Needed. The rest of `documentation/` is upstream's and left as is |
@@ -48,7 +48,7 @@ Against the fork point (upstream `0d460af6`, 2026-12-07). Everything else Meshke
 | `lib/screens/connect_screen.dart`, `lib/screens/app_settings_screen.dart`, `lib/screens/themes_screen.dart`, `lib/screens/chat_screen.dart`, `lib/screens/channel_chat_screen.dart`, `lib/widgets/chat_composer.dart`, `lib/models/custom_theme.dart` | Banner, network map section, GIF picker and holiday features removed | Needed, checked |
 | `lib/models/app_settings.dart`, `lib/services/map_tile_cache_service.dart`, `lib/helpers/message_url_image_helper.dart`, `lib/widgets/gif_message.dart`, `lib/services/network_map/network_map_upload_service.dart` | Privacy defaults, build-time tile key, `allowed` flag | Needed, checked |
 | Deleted: `lib/services/node_banner_service.dart`, `lib/widgets/get_node_banner.dart`, `lib/widgets/gif_picker.dart`, `android/.../drawable/ic_stat_notification.xml` and their tests | Removed features | Needed, checked |
-| `web/flutter_bootstrap.js` (new), `web/meshkeep_loader.js`, `web/console_sw.js` | Loader without Flutter's service worker; external loader script; console worker | Needed. BETA-99.0.5 adds its own `flutter_bootstrap.js` (fallback fonts, no service worker): take upstream's on that merge |
+| `web/flutter_bootstrap.js` (new), `web/meshkeep_loader.js`, `web/console_sw.js` | Loader without Flutter's service worker; external loader script; console worker | Needed. From BETA-99.0.5 it is upstream's file as is |
 | Tests: `test/app_name_and_icon_test.dart`, `test/models/{model_changes,custom_theme}_test.dart`, `test/screens/{chat_composer_screens,routing_settings_screen,slider_semantics,connect_screen}_test.dart`, `test/theme/map_theme_test.dart`; deleted holiday, banner and GIF tests; new `test/models/{no_seasonal_content,theme_pictures}_test.dart`, `test/services/map_source_key_fallback_test.dart`, `test/utils/bookmark_markdown_export_test.dart`, `test/widgets/gif_message_privacy_test.dart` | Follow the edits above | Needed while those edits stand |
 
 Meshkeep code lives in its own directories (`lib/meshkeep/` including `lib/meshkeep/brand/`, `rust/`, `test/meshkeep/`, `hook/`, `integration_test/meshkeep_bridge_test.dart`); touch upstream files as little as possible.
@@ -69,4 +69,4 @@ Meshkeep code lives in its own directories (`lib/meshkeep/` including `lib/meshk
 
 ## Status, 2026-12-17
 
-`main` is upstream `0d460af6` (2026-12-07, after BETA-99.0.4) plus our changes. BETA-99.0.5 (30 commits) is not merged. A trial merge conflicts in `.github/workflows/deploy.yml` (take upstream's deletion), `.gitignore` (keep both lines) and `web/flutter_bootstrap.js` (take upstream's).
+`main` is upstream BETA-99.0.5 plus our changes. Merge notes: `web/flutter_bootstrap.js` is now upstream's (no service worker, fallback fonts from our own host, so nothing loads from fonts.gstatic.com at run time); `.gitignore` keeps both sides. The web builds in `meshkeep-ci.yml` and `meshkeep-web.yml` run `dart run scripts/web_fallback_fonts.dart` first to download those fonts (build time only). Upstream's `build.yml`, `flutter_dart.yml`, `pages.yml` and `fastlane.yml` still have `workflow_dispatch` as their only trigger.

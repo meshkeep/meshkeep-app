@@ -89,12 +89,13 @@ keystore.properties
 .vscode/settings.json
 .contextstream/
 
-# Cloudflare Wrangler
-.wrangler
-
 # Claude Code local working dir (worktrees, jobs, settings)
 .claude/
 
 # Written by scripts/onnx.sh off (ONNX-free build)
 /pubspec_overrides.yaml
 /web/pkg/
+
+# Downloaded by scripts/web_fallback_fonts.dart
+/web/fallback-fonts/*
+!/web/fallback-fonts/LICENSE.txt

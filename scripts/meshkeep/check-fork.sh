@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that the deliberate Meshkeep changes survived an upstream merge.
 # Run from the repo root. Exits non-zero and lists each failure.
-# Not checked: Actions-settings disablement of deploy.yml and pages.yml, and
+# Not checked: Actions-settings disablement of pages.yml, and
 # the repository secrets. See docs/meshkeep/upstream.md.
 set -u
 fail=0
@@ -32,8 +32,10 @@ for f in .github/workflows/*.yml .github/workflows/*.yaml; do
         bad "$f triggers on pull_request or schedule"
       fi ;;
     *)
-      if [ "$(printf '%s\n' "$body" | sed 's/[ \t]//g')" != "workflow_dispatch:" ] &&
-         [ "$(printf '%s\n' "$body" | sed 's/[ \t]//g')" != "workflow_dispatch" ]; then
+      # Trigger names only (the first indent level); workflow_dispatch may carry inputs.
+      keys=$(printf '%s\n' "$body" | grep -E '^ {0,2}["'"'"']?[A-Za-z_]' | sed "s/[ \t:\"']//g" | sort -u)
+      [ -z "$keys" ] && keys=$(printf '%s\n' "$body" | sed 's/[ \t:]//g')
+      if [ "$keys" != "workflow_dispatch" ]; then
         bad "$f is not workflow_dispatch only"
       fi ;;
   esac
