@@ -98,6 +98,8 @@ class MeshkeepSession extends ChangeNotifier {
   String? _notice;
   int? _checkedAt;
   bool _starting = false;
+  // A start failed: retried on the next radio reconnect, not on every change.
+  bool _startFailed = false;
   int? _runnerStartMono;
   bool _initialised = false;
   Uint8List? _scopeSent;
@@ -202,10 +204,18 @@ class MeshkeepSession extends ChangeNotifier {
         unawaited(_maybeStart());
         return _refuse(MkText.leaveFailed);
       }
-      await store.clear();
+      try {
+        await store.clear();
+      } catch (_) {
+        _leaving = false;
+        _startFailed = false;
+        unawaited(_maybeStart());
+        return _refuse(MkText.leaveFailed);
+      }
     } finally {
       _leaving = false;
     }
+    _startFailed = false;
     MeshkeepHidden.show(inv.secret);
     _invite = null;
     _items = const [];
@@ -299,7 +309,7 @@ class MeshkeepSession extends ChangeNotifier {
   }
 
   void _hostChanged() {
-    unawaited(_maybeStart());
+    if (!_startFailed) unawaited(_maybeStart());
     _checkSlot();
     final r = _runner;
     final inv = _invite;
@@ -313,6 +323,7 @@ class MeshkeepSession extends ChangeNotifier {
 
   void _onReadiness(bool ready) {
     _row(ready ? 'companion_connected' : 'companion_disconnected');
+    if (ready) _startFailed = false;
     unawaited(_maybeStart());
   }
 
@@ -356,7 +367,8 @@ class MeshkeepSession extends ChangeNotifier {
       _refresh();
       notifyListeners();
     } catch (_) {
-      // Tried again at the next connect or change.
+      // Tried again at the next radio reconnect.
+      _startFailed = true;
       await _stop();
       _setNotice(MkText.startFailed);
     } finally {
@@ -388,6 +400,7 @@ class MeshkeepSession extends ChangeNotifier {
     vault.addListener(() {
       if (_paused && vault.unlocked) {
         _paused = false;
+        _startFailed = false;
         unawaited(_maybeStart());
       }
     });

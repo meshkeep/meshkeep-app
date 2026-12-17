@@ -654,12 +654,33 @@ void main() {
       expect(r.session.notice, MkText.startFailed);
       expect(r.runner.disposals, 1);
 
+      // A connector update does not retry; a radio reconnect does.
       r.host.notifier.notifyListeners();
+      await flush();
+      expect(r.runner.startCalls, 1);
+      expect(r.session.running, isFalse);
+
+      r.link.disconnect();
+      r.link.connect();
       await r.session.settled();
       await flush();
       expect(r.runner.startCalls, 2);
       expect(r.session.running, isTrue);
       expect(r.session.notice, isNull);
+    });
+
+    test('a store that will not clear keeps the channel running', () async {
+      final r = Rig();
+      await r.up();
+      await r.session.join(cases.inviteText);
+      final secret = r.session.invite!.secret;
+      r.link.slotMap[1] = CompanionSlot(index: 1, name: 'MK', secret: secret);
+      r.store.clearError = StateError('disk');
+      expect(await r.session.leave(), isFalse);
+      expect(r.session.notice, MkText.leaveFailed);
+      expect(r.session.joined, isTrue);
+      await flush();
+      expect(r.session.running, isTrue);
     });
 
     test('stored state from a newer app shows its line', () async {
