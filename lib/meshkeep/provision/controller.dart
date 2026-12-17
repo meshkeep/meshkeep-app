@@ -136,14 +136,14 @@ class ProvisionController extends ChangeNotifier {
   }
 
   bool get wifiAllowed {
-    final l = links;
+    final Object l = links;
     return l is WifiProvisionLinks && l.wifiAllowed;
   }
 
   /// The depot's access point, which the phone has joined already. The
   /// depot has no stock handshake: the first frame is `HELLO`.
   Future<void> connectWifi() {
-    final l = links;
+    final Object l = links;
     if (l is! WifiProvisionLinks) return Future.value();
     _reopen = null;
     return _connect(l.openWifi, f: frameMax, handshake: false);
