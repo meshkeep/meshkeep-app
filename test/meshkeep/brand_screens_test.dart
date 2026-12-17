@@ -234,7 +234,9 @@ void main() {
       await tester.tap(find.byKey(const Key('org-new')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Reading Half');
-      await tester.pump();
+      // No caret, and the label settled above the text.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await _shot(tester, key, 'create-invite-${mode.name}');
       await tester.tap(find.byKey(const ValueKey('invite-advanced')));
       await tester.pumpAndSettle();

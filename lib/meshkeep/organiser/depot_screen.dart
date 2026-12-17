@@ -267,7 +267,17 @@ class _Kind extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 4),
-                  Wrap(spacing: 4, children: actions),
+                  // Buttons sit flush with the text above them.
+                  TextButtonTheme(
+                    data: TextButtonThemeData(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                    ),
+                    child: Wrap(spacing: 24, children: actions),
+                  ),
                 ],
               ),
             ),
@@ -287,7 +297,11 @@ class _LinkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: onPressed,
-    style: TextButton.styleFrom(iconAlignment: IconAlignment.end),
+    style: TextButton.styleFrom(
+      iconAlignment: IconAlignment.end,
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 48),
+    ),
     icon: const Icon(Icons.open_in_new, size: 18),
     label: Text(label),
   );
