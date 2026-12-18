@@ -40,6 +40,8 @@ abstract final class PlanFileText {
   static const String replace = 'Replace';
   static const String saveFailed = 'Could not save the file.';
   static const String readFailed = 'Could not read the file.';
+  static const String workerFailed =
+      'Could not start the plan worker. Reload the page.';
 
   static const String replacedTitle = 'Add a replaced event?';
   static const String replacedBody =
@@ -66,6 +68,8 @@ PlanFileException _mapped(String code) {
       return const PlanFileException(PlanFileText.badLength);
     case 'NotASealedFile':
       return const PlanFileException(PlanFileText.notPlan);
+    case 'Worker':
+      return const PlanFileException(PlanFileText.workerFailed);
     default:
       return const PlanFileException(PlanFileText.wrongOrDamaged);
   }

@@ -20,6 +20,11 @@ self.onmessage = async (event) => {
   const { op, passphrase } = event.data;
   try {
     await load();
+  } catch (e) {
+    self.postMessage({ ok: false, code: 'Worker' });
+    return;
+  }
+  try {
     const out = op === 'seal'
       ? globalThis.wasm_bindgen.plan_worker_seal(event.data.plaintext, passphrase)
       : globalThis.wasm_bindgen.plan_worker_open(event.data.file, passphrase);

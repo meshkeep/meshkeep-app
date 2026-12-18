@@ -109,38 +109,47 @@ void _say(BuildContext context, String text) {
 }
 
 /// Seals [plan] under a passphrase asked for twice and hands the file over.
+/// [onBusy] is told while the core is sealing or the file is being saved.
 Future<void> exportPlanFile(
   BuildContext context,
   EventPlan plan,
-  PlanFileIo io,
-) async {
+  PlanFileIo io, {
+  void Function(bool busy)? onBusy,
+}) async {
   final pass = await askPassphrase(
     context,
     twice: true,
     action: PlanFileText.exportFile,
   );
   if (pass == null || !context.mounted) return;
-  Uint8List bytes;
+  onBusy?.call(true);
   try {
-    bytes = await sealPlanFile(plan, pass, sealer: io.sealer);
-  } on PlanFileException catch (e) {
-    if (context.mounted) _say(context, e.message);
-    return;
-  }
-  try {
-    await io.save(planFileName(plan.eventName), bytes);
-  } on Object {
-    if (context.mounted) _say(context, PlanFileText.saveFailed);
+    Uint8List bytes;
+    try {
+      bytes = await sealPlanFile(plan, pass, sealer: io.sealer);
+    } on PlanFileException catch (e) {
+      if (context.mounted) _say(context, e.message);
+      return;
+    }
+    try {
+      await io.save(planFileName(plan.eventName), bytes);
+    } on Object {
+      if (context.mounted) _say(context, PlanFileText.saveFailed);
+    }
+  } finally {
+    onBusy?.call(false);
   }
 }
 
 /// Picks a file, asks for its passphrase and takes the plan in. Returns the
-/// ID of the plan to show, or null.
+/// ID of the plan to show, or null. [onBusy] is told while the core is
+/// opening the file.
 Future<String?> importPlanFile(
   BuildContext context,
   OrganiserController controller,
-  PlanFileIo io,
-) async {
+  PlanFileIo io, {
+  void Function(bool busy)? onBusy,
+}) async {
   Uint8List? file;
   try {
     file = await io.pick();
@@ -156,7 +165,14 @@ Future<String?> importPlanFile(
   );
   if (pass == null || !context.mounted) return null;
   try {
-    final plan = await openPlanFile(file, pass, sealer: io.sealer);
+    EventPlan plan;
+    onBusy?.call(true);
+    try {
+      plan = await openPlanFile(file, pass, sealer: io.sealer);
+    } finally {
+      onBusy?.call(false);
+    }
+    if (!context.mounted) return null;
     return await controller.importPlan(
       plan,
       (existing) => _confirm(

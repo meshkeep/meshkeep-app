@@ -4,6 +4,7 @@
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -24,6 +25,8 @@ import 'package:meshcore_open/meshkeep/organiser/plan.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_file.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_file_io.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_ops.dart';
+import 'package:meshcore_open/meshkeep/organiser/plan_sealer.dart'
+    show PlanFailure;
 import 'package:meshcore_open/meshkeep/provision/frames.dart' show unhex;
 
 import 'support/fake_clock.dart' show FixedClock;
@@ -85,17 +88,71 @@ class TestSealer extends PlanSealer {
 
 const inlineSealer = TestSealer(inline: true);
 
+class FailingSealer extends PlanSealer {
+  const FailingSealer();
+
+  @override
+  Future<Uint8List> seal(Uint8List plaintext, String passphrase) =>
+      Future.error(const PlanFailure('Worker'));
+
+  @override
+  Future<Uint8List> open(Uint8List file, String passphrase) =>
+      Future.error(const PlanFailure('Worker'));
+}
+
+class GatedSealer extends PlanSealer {
+  GatedSealer() : super(seed: seedSeal);
+
+  final _seals = <
+    ({Completer<Uint8List> done, Uint8List plaintext, String passphrase})
+  >[];
+  final _opens = <
+    ({Completer<Uint8List> done, Uint8List file, String passphrase})
+  >[];
+
+  int get sealCalls => _seals.length;
+  int get openCalls => _opens.length;
+
+  @override
+  Future<Uint8List> seal(Uint8List plaintext, String passphrase) {
+    final done = Completer<Uint8List>();
+    _seals.add((done: done, plaintext: plaintext, passphrase: passphrase));
+    return done.future;
+  }
+
+  @override
+  Future<Uint8List> open(Uint8List file, String passphrase) {
+    final done = Completer<Uint8List>();
+    _opens.add((done: done, file: file, passphrase: passphrase));
+    return done.future;
+  }
+
+  void releaseSeal() {
+    final call = _seals.removeAt(0);
+    call.done.complete(inlineSealer.sealNow(call.plaintext, call.passphrase));
+  }
+
+  void releaseOpen() {
+    final call = _opens.removeAt(0);
+    call.done.complete(inlineSealer.openNow(call.file, call.passphrase));
+  }
+}
+
 class FakeIo extends PlanFileIo {
-  FakeIo() : super(sealer: inlineSealer);
+  FakeIo({super.sealer = inlineSealer});
 
   final saved = <String, Uint8List>{};
   Uint8List? picked;
+  int pickCalls = 0;
 
   @override
   Future<void> save(String name, Uint8List bytes) async => saved[name] = bytes;
 
   @override
-  Future<Uint8List?> pick() async => picked;
+  Future<Uint8List?> pick() async {
+    pickCalls++;
+    return picked;
+  }
 }
 
 Invite makeInvite({String name = 'Reading Half', int seed = seedPlan}) =>
@@ -206,6 +263,26 @@ void main() {
         );
       },
     );
+
+    test('a plan worker that fails to load says so', () async {
+      final p = makePlan();
+      final file = await seal(p);
+      Matcher workerFailed() => throwsA(
+        isA<PlanFileException>().having(
+          (e) => e.message,
+          'message',
+          'Could not start the plan worker. Reload the page.',
+        ),
+      );
+      await expectLater(
+        sealPlanFile(p, pass, sealer: const FailingSealer()),
+        workerFailed(),
+      );
+      await expectLater(
+        openPlanFile(file, pass, sealer: const FailingSealer()),
+        workerFailed(),
+      );
+    });
   });
 
   group('screens', () {
@@ -285,6 +362,46 @@ void main() {
       expect(io.saved, isEmpty);
     });
 
+    testWidgets('export: busy while sealing and a second tap is ignored', (
+      t,
+    ) async {
+      final gated = GatedSealer();
+      io = FakeIo(sealer: gated);
+      await controller.create(makeInvite());
+      await pump(t);
+      await t.tap(find.text('Reading Half'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-export-file')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('pf-pass')), pass);
+      await t.enterText(find.byKey(const Key('pf-pass2')), pass);
+      await t.tap(find.byKey(const Key('pf-ok')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      await t.pump();
+
+      expect(gated.sealCalls, 1);
+      expect(find.byKey(const Key('org-export-busy')), findsOneWidget);
+      expect(
+        t
+            .widget<OutlinedButton>(find.byKey(const Key('org-export-file')))
+            .onPressed,
+        isNull,
+      );
+      await t.tap(
+        find.byKey(const Key('org-export-file')),
+        warnIfMissed: false,
+      );
+      await t.pump();
+      expect(gated.sealCalls, 1);
+      expect(find.byKey(const Key('pf-pass')), findsNothing);
+
+      gated.releaseSeal();
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('org-export-busy')), findsNothing);
+      expect(io.saved.keys, ['reading-half.mkplan']);
+    });
+
     testWidgets('import: a new event is added and opened', (t) async {
       io.picked = await seal(makePlan(seed: seedSeal, name: 'Other Event'));
       await pump(t);
@@ -302,6 +419,41 @@ void main() {
       await enter(t, 'not the one');
       expect(find.text(PlanFileText.wrongOrDamaged), findsOneWidget);
       expect(controller.plans, isEmpty);
+    });
+
+    testWidgets('import: busy while opening and a second tap is ignored', (
+      t,
+    ) async {
+      final gated = GatedSealer();
+      io = FakeIo(sealer: gated);
+      io.picked = await seal(makePlan(seed: seedSeal, name: 'Other Event'));
+      await pump(t);
+      await t.tap(find.byKey(const Key('org-import-file')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('pf-pass')), pass);
+      await t.tap(find.byKey(const Key('pf-ok')));
+      await t.pump(const Duration(milliseconds: 500));
+
+      expect(gated.openCalls, 1);
+      expect(find.byKey(const Key('org-import-busy')), findsOneWidget);
+      expect(
+        t
+            .widget<IconButton>(find.byKey(const Key('org-import-file')))
+            .onPressed,
+        isNull,
+      );
+      await t.tap(
+        find.byKey(const Key('org-import-file')),
+        warnIfMissed: false,
+      );
+      await t.pump();
+      expect(gated.openCalls, 1);
+      expect(io.pickCalls, 1);
+
+      gated.releaseOpen();
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('org-import-busy')), findsNothing);
+      expect(controller.plans.single.eventName, 'Other Event');
     });
 
     testWidgets('import: an older file is refused', (t) async {
