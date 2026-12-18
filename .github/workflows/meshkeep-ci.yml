@@ -121,7 +121,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
       - run: flutter pub get
-      - run: flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64 --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY"
+      # Retried once: Maven and NDK downloads on hosted runners fail now and then.
+      - run: |
+          build() { flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64 --dart-define=MESHKEEP_MAP_TILE_KEY="$MAP_TILE_KEY"; }
+          build || { echo "::warning::APK build failed; retrying once"; sleep 30; build; }
         env:
           MAP_TILE_KEY: ${{ secrets.MAP_TILE_KEY }}
       - name: Rust core in the APK for every ABI
