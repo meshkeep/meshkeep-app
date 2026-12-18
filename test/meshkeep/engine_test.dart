@@ -339,6 +339,38 @@ void main() {
     );
   });
 
+  test('raw packets over maxFrameSize - 2 are dropped and counted', () async {
+    final companion = FakeCompanion();
+    final engine = MeshkeepChannelEngine(
+      link: companion,
+      clock: FakeClock(),
+      store: MemoryStore(),
+      secret: secret,
+      senderPrefix: ownPrefix,
+      terms: terms(),
+      slotName: 'Marshals',
+      rng: () => MkRng.seeded(seed: seedFirst),
+      newMember:
+          ({
+            required secret,
+            required senderPrefix,
+            required terms,
+            required rng,
+          }) => ScriptedMember([
+            MemberTx(raw: Uint8List(mkMaxRawTx)),
+            MemberTx(raw: Uint8List(171)),
+            MemberTx(raw: Uint8List(174)),
+            MemberTx(raw: Uint8List(mkMaxRawTx - 1)),
+          ]),
+    );
+    await engine.start();
+    companion.connect();
+    await engine.settled();
+    expect(companion.rawSent.map((r) => r.length), [170, 169]);
+    expect(engine.txOversize, 2);
+    await engine.dispose();
+  });
+
   test('packets wait while the companion is away', () async {
     final r = Rig();
     await r.start();
@@ -513,4 +545,39 @@ class FailingHistoryStore extends MemoryStore {
   @override
   Future<List<HistoryEntry>> loadHistory() async =>
       throw StateError('read failed');
+}
+
+/// A member that releases a fixed list of packets, for testing the engine's
+/// own limits around the core.
+class ScriptedMember implements Member {
+  ScriptedMember(this._txs);
+
+  final List<MemberTx> _txs;
+  int _next = 0;
+  bool _disposed = false;
+
+  @override
+  bool get isDisposed => _disposed;
+
+  @override
+  void dispose() => _disposed = true;
+
+  @override
+  int? nextDeadline() => null;
+
+  @override
+  MemberOutput? pollOutput() => null;
+
+  @override
+  MemberTx? pollTransmit({required int monoMs, int? unixS}) =>
+      _next < _txs.length ? _txs[_next++] : null;
+
+  @override
+  void start({required int monoMs, int? unixS}) {}
+
+  @override
+  void companionConnected({required int monoMs, int? unixS}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

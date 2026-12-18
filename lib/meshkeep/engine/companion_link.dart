@@ -4,6 +4,8 @@
 
 import 'dart:typed_data';
 
+import '../../connector/meshcore_protocol.dart' show maxFrameSize;
+
 /// `PUSH_CODE_LOG_RX_DATA`: `[0x88, snr x4, rssi, raw...]`, every packet the
 /// radio receives, while an app is connected.
 const int mkPushLogRxData = 0x88;
@@ -21,8 +23,9 @@ const int mkRespChannelDataRecv = 27;
 /// `CMD_SEND_RAW_PACKET`: `[65, priority, raw...]`.
 const int mkCmdSendRawPacket = 65;
 
-/// The largest raw packet `CMD_SEND_RAW_PACKET` carries.
-const int mkMaxRawTx = 174;
+/// The largest raw packet `CMD_SEND_RAW_PACKET` carries in one frame:
+/// [maxFrameSize] less the command and priority bytes.
+const int mkMaxRawTx = maxFrameSize - 2;
 
 /// Meshkeep's channel data type.
 const int mkChannelDataType = 0xFF6B;
