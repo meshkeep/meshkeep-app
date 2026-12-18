@@ -40,11 +40,22 @@ for f in .github/workflows/*.yml .github/workflows/*.yaml; do
       fi ;;
   esac
 done
-for f in meshkeep-ci meshkeep-web meshkeep-ios meshkeep-android-release meshkeep-testflight-external meshkeep-upstream; do
+for f in meshkeep-ci meshkeep-web meshkeep-ios meshkeep-android-release meshkeep-testflight-external meshkeep-upstream meshkeep-flake-audit; do
   test -f ".github/workflows/$f.yml" || bad "$f.yml is missing"
 done
-has .github/workflows/meshkeep-ci.yml '! -path test/screens/copy_messages_test.dart' "copy_messages_test.dart exclusion missing"
+test -f scripts/meshkeep/test-excludes.txt || bad "scripts/meshkeep/test-excludes.txt is missing"
+has scripts/meshkeep/test-excludes.txt 'test/screens/copy_messages_test.dart' "copy_messages_test.dart exclusion missing"
+if grep -Eq '^[[:space:]]*test/meshkeep/' scripts/meshkeep/test-excludes.txt 2>/dev/null; then
+  bad "test-excludes.txt excludes a Meshkeep test"
+fi
+has .github/workflows/meshkeep-ci.yml 'scripts/meshkeep/test-files.sh' "meshkeep-ci does not use test-files.sh"
+has scripts/meshkeep/test-files.sh 'scripts/meshkeep/test-excludes.txt' "test-files.sh does not read test-excludes.txt"
+has .github/workflows/meshkeep-flake-audit.yml 'scripts/meshkeep/test-files.sh' "flake audit does not use test-files.sh"
+has .github/workflows/meshkeep-flake-audit.yml 'scripts/meshkeep/flake_failures.py' "flake audit does not collect failing test names"
 has .github/workflows/meshkeep-ci.yml 'flutter build web' "web build missing"
+# The flake audit workflow is manual only.
+audit_on=$(on_block .github/workflows/meshkeep-flake-audit.yml | grep -E '^ {0,2}["'"'"']?[A-Za-z_]' | sed "s/[ \t:\"']//g" | sort -u)
+[ "$audit_on" = "workflow_dispatch" ] || bad "meshkeep-flake-audit.yml is not workflow_dispatch only"
 test -f docs/meshkeep/upstream.md || bad "docs/meshkeep/upstream.md is missing"
 
 # App name on every platform.

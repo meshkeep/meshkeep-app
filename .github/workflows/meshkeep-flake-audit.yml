@@ -1,0 +1,149 @@
+name: meshkeep-flake-audit
+
+# Manual only. Runs the meshkeep-ci app test selection repeatedly under two
+# extreme timezones and with randomized test order to find unstable upstream
+# tests. Test cases are selected by scripts/meshkeep/test-excludes.txt.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: kiritimati-1, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-2, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-3, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-4, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-5, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-6, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-7, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-8, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-9, tz: Pacific/Kiritimati, seed: "" }
+          - { label: kiritimati-10, tz: Pacific/Kiritimati, seed: "" }
+          - { label: pago-pago-1, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-2, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-3, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-4, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-5, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-6, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-7, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-8, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-9, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: pago-pago-10, tz: Pacific/Pago_Pago, seed: "" }
+          - { label: order-seed-1, tz: UTC, seed: "1" }
+          - { label: order-seed-2, tz: UTC, seed: "2" }
+          - { label: order-seed-3, tz: UTC, seed: "3" }
+          - { label: order-seed-4, tz: UTC, seed: "4" }
+          - { label: order-seed-5, tz: UTC, seed: "5" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain (rust/rust-toolchain.toml)
+        working-directory: rust
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - name: Cache Rust built by the build hook
+        uses: actions/cache@v4
+        with:
+          path: .dart_tool/hooks_runner
+          key: hooks-${{ runner.os }}-${{ github.job }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'hook/build.dart', 'pubspec.yaml') }}
+          restore-keys: |
+            hooks-${{ runner.os }}-${{ github.job }}-
+      - name: Rust release library for bridge_test.dart
+        working-directory: rust
+        run: cargo build --locked --release
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      - name: Run app tests
+        env:
+          TZ: ${{ matrix.tz }}
+          ORDER_SEED: ${{ matrix.seed }}
+        run: |
+          scripts/meshkeep/test-files.sh > /tmp/test-files.txt
+          set +e
+          if [ -n "$ORDER_SEED" ]; then
+            xargs -r flutter test -r json --test-randomize-ordering-seed "$ORDER_SEED" < /tmp/test-files.txt > flake-report.jsonl
+          else
+            xargs -r flutter test -r json < /tmp/test-files.txt > flake-report.jsonl
+          fi
+          status=$?
+          set -e
+          python3 scripts/meshkeep/flake_failures.py flake-report.jsonl > failures.txt
+          echo "flutter test exited $status; $(wc -l < failures.txt) failing test(s)"
+          cat failures.txt
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flake-${{ matrix.label }}-failures
+          path: failures.txt
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: flake-${{ matrix.label }}-report
+          path: flake-report.jsonl
+          if-no-files-found: ignore
+
+  collect:
+    needs: audit
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: flake-*-failures
+          path: results
+      - name: Collect failing test names
+        run: |
+          : > failures.txt
+          if [ -d results ]; then
+            while IFS= read -r f; do
+              leg=$(basename "$(dirname "$f")")
+              leg=${leg#flake-}
+              leg=${leg%-failures}
+              while IFS= read -r line; do
+                [ -n "$line" ] && printf '%s\t%s\n' "$leg" "$line" >> failures.txt
+              done < "$f"
+            done < <(find results -name failures.txt | sort)
+          fi
+          if [ -s failures.txt ]; then
+            echo "Failing tests:"
+            cat failures.txt
+            echo "Unique failing tests:"
+            cut -f2- failures.txt | sort | uniq -c | sort -k2
+          else
+            echo "No failing tests in any audit run."
+          fi
+          {
+            echo "## Flake audit"
+            echo ""
+            if [ -s failures.txt ]; then
+              echo "Unique failing tests by job:"
+              echo '```'
+              sort -u failures.txt
+              echo '```'
+            else
+              echo "No failing tests in any audit run."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flake-audit-failures
+          path: failures.txt
+          if-no-files-found: warn
