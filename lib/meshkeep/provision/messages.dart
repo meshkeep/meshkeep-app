@@ -24,7 +24,7 @@ abstract final class ProvText {
       'The connected radio is on USB or TCP. Use the USB option.';
   static const String iosNoUsb =
       'iOS has no USB. A depot built on the repeater has no Bluetooth: use Android or a computer.';
-  static const String webNo = 'Not available in the browser.';
+  static const String webNo = 'Web Serial needs Chrome or Edge.';
   static const String claimTitle = 'New depot: set a password';
   static const String unlockTitle = 'Depot is locked';
   static const String password = 'Password';
