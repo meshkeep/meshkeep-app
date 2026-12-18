@@ -28,7 +28,7 @@ abstract final class OrgText {
   static const String firmwareTitle = 'Repeater with Meshkeep firmware';
   static const String firmwareBody =
       'Keeps repeating while it stores messages. Plan it below, then provision it.';
-  static const String firmwareNotYet = 'Firmware not released yet.';
+  static const String firmwareBoards = 'Heltec V3 and V4, LilyGo T3-S3.';
   static const String firmwareReleases = 'Firmware releases';
   static const String planTitle = 'Plan a repeater depot';
   static const String plannedNote = 'Planned until you provision it.';

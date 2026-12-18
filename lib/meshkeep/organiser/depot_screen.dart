@@ -160,7 +160,7 @@ class _DepotScreenState extends State<DepotScreen> {
                   icon: Icons.cell_tower,
                   title: OrgText.firmwareTitle,
                   body: OrgText.firmwareBody,
-                  status: OrgText.firmwareNotYet,
+                  status: OrgText.firmwareBoards,
                   actions: [
                     _LinkButton(
                       key: const Key('depot-firmware'),
