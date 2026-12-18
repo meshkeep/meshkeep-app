@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../engine/clock.dart';
+import '../../ui/session.dart';
+import '../../ui/strings.dart';
 import '../plan.dart';
 import 'health_model.dart';
 import 'health_text.dart';
@@ -17,6 +19,7 @@ class HealthView extends StatefulWidget {
     required this.plan,
     required this.source,
     required this.clock,
+    this.session,
   });
 
   final EventPlan plan;
@@ -24,6 +27,10 @@ class HealthView extends StatefulWidget {
   /// Asked on each refresh; null means no radio is joined to the channel.
   final HealthSource? Function() source;
   final EngineClock clock;
+
+  /// The app's one session. When set, the tab offers joining this plan's
+  /// channel while another channel (or none) is joined.
+  final MeshkeepSession? session;
 
   @override
   State<HealthView> createState() => _HealthViewState();
@@ -50,11 +57,28 @@ class _NoRadio implements HealthSource {
 
 class _HealthViewState extends State<HealthView> {
   EngineTimer? _timer;
+  bool _joining = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
+    widget.session?.addListener(_onSession);
     _arm();
+  }
+
+  @override
+  void didUpdateWidget(HealthView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      oldWidget.session?.removeListener(_onSession);
+      widget.session?.addListener(_onSession);
+    }
+    if (oldWidget.plan.invite != widget.plan.invite) _error = null;
+  }
+
+  void _onSession() {
+    if (mounted) setState(() {});
   }
 
   void _arm() {
@@ -71,7 +95,60 @@ class _HealthViewState extends State<HealthView> {
   @override
   void dispose() {
     _timer?.cancel();
+    widget.session?.removeListener(_onSession);
     super.dispose();
+  }
+
+  bool _planJoined(MeshkeepSession s) =>
+      s.isJoinedTo(widget.plan.parsed.secret);
+
+  Future<void> _join() async {
+    final s = widget.session;
+    if (s == null || _joining) return;
+    if (s.invite != null && !_planJoined(s)) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text(HealthText.joinConfirmTitle),
+          content: const Text(HealthText.joinConfirmBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text(HealthText.cancel),
+            ),
+            TextButton(
+              key: const Key('health-join-confirm'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(HealthText.join),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    if (_joining) return;
+    setState(() {
+      _joining = true;
+      _error = null;
+    });
+    String? error;
+    try {
+      if (s.invite != null && !_planJoined(s)) {
+        if (!await s.leave()) error = s.notice ?? MkText.joinFailed;
+      }
+      if (error == null && !_planJoined(s)) {
+        if (!await s.join(widget.plan.invite)) {
+          error = s.notice ?? MkText.joinFailed;
+        }
+      }
+    } catch (_) {
+      error = MkText.joinFailed;
+    }
+    if (!mounted) return;
+    setState(() {
+      _joining = false;
+      _error = error;
+    });
   }
 
   @override
@@ -111,16 +188,41 @@ class _HealthViewState extends State<HealthView> {
       for (final d in r.depots)
         if (d.flags.isNotEmpty) d,
     ];
+    final session = widget.session;
+    final canJoin =
+        session != null && !session.isJoinedTo(widget.plan.parsed.secret);
     return ListView(
       key: const Key('health-view'),
       padding: const EdgeInsets.all(16),
       children: [
-        if (!r.hasRadio)
+        if (!r.hasRadio || canJoin || _error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: Text(
-              HealthText.noRadioNote,
-              key: const Key('health-no-radio'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!r.hasRadio)
+                  Text(
+                    HealthText.noRadioNote,
+                    key: const Key('health-no-radio'),
+                  ),
+                if (canJoin) ...[
+                  if (!r.hasRadio) const SizedBox(height: 8),
+                  FilledButton(
+                    key: const Key('health-join'),
+                    onPressed: _joining ? null : _join,
+                    child: const Text(HealthText.joinAction),
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _error!,
+                    key: const Key('health-join-error'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ],
+              ],
             ),
           ),
         section(

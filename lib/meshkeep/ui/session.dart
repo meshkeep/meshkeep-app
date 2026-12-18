@@ -122,6 +122,12 @@ class MeshkeepSession extends ChangeNotifier {
 
   bool get running => _runner != null;
 
+  /// Whether the channel joined is the one with [secret].
+  bool isJoinedTo(Uint8List secret) {
+    final inv = _invite;
+    return inv != null && listEquals(inv.secret, secret);
+  }
+
   /// The running channel runner and when it started (on [clock]), if the
   /// channel joined has [secret] and the radio is connected. For the
   /// organiser's Health tab, which reads it and never opens a second engine.

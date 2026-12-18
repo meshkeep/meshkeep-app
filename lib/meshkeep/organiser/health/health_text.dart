@@ -8,6 +8,12 @@ abstract final class HealthText {
   static const String noRadio = 'No radio';
   static const String noRadioNote =
       'No radio joined to this channel. On-air facts need one.';
+  static const String joinAction = 'Join this channel';
+  static const String joinConfirmTitle = 'Join this channel?';
+  static const String joinConfirmBody =
+      'Leaves the current channel and joins this one.';
+  static const String join = 'Join';
+  static const String cancel = 'Cancel';
   static const String onAirTitle = 'On air, through this radio';
   static const String visitTitle = 'Last visit';
   static const String membersTitle = 'Senders heard';
