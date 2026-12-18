@@ -4,6 +4,7 @@
 
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -132,6 +133,7 @@ class _FakeSession extends MeshkeepSession {
   Invite? _joined;
   String? _notice;
   final List<String> calls = [];
+  Completer<void>? joinGate;
 
   void joinedTo(Invite invite) => _joined = invite;
 
@@ -163,6 +165,8 @@ class _FakeSession extends MeshkeepSession {
       notifyListeners();
       return false;
     }
+    final gate = joinGate;
+    if (gate != null) await gate.future;
     _joined = p.invite;
     _notice = null;
     notifyListeners();
@@ -515,6 +519,37 @@ void main() {
       expect(find.byKey(const Key('health-join')), findsNothing);
       expect(find.byKey(const Key('health-no-radio')), findsNothing);
       expect(find.text('2 min ago'), findsOneWidget);
+    });
+
+    testWidgets('two taps in one frame run one join', (t) async {
+      final r = Rig();
+      r.clock.wall = from + 3600;
+      final other = makeOtherPlan();
+      final plan = makePlan();
+      final session = _FakeSession(r)
+        ..joinedTo(other.parsed)
+        ..joinGate = Completer<void>();
+      await pump(t, r, plan, session: session, source: () => null);
+
+      final join = find.byKey(const Key('health-join'));
+      final button = t.widget<FilledButton>(join);
+      button.onPressed!();
+      button.onPressed!();
+      await t.pumpAndSettle();
+      expect(find.text(HealthText.joinConfirmTitle), findsNWidgets(2));
+
+      await t.tap(find.byKey(const Key('health-join-confirm')).last);
+      await t.pumpAndSettle();
+      expect(session.calls, ['leave', 'join ${plan.invite}']);
+
+      await t.tap(find.byKey(const Key('health-join-confirm')));
+      await t.pumpAndSettle();
+      expect(session.calls, ['leave', 'join ${plan.invite}']);
+
+      session.joinGate!.complete();
+      await t.pumpAndSettle();
+      expect(session.isJoinedTo(plan.parsed.secret), isTrue);
+      expect(session.calls, ['leave', 'join ${plan.invite}']);
     });
 
     testWidgets('a refused join shows its reason and keeps the action', (

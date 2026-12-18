@@ -126,6 +126,7 @@ class _HealthViewState extends State<HealthView> {
       );
       if (ok != true || !mounted) return;
     }
+    if (_joining) return;
     setState(() {
       _joining = true;
       _error = null;
