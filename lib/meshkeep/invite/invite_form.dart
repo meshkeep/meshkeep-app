@@ -53,9 +53,14 @@ class InviteForm extends StatefulWidget {
     required this.rng,
     required this.onIssued,
     this.existing,
+    this.header,
     this.offsetAt = systemOffsetAt,
     this.pickTime = pickLocalDateTime,
   });
+
+  /// Content shown above the form, such as the updated-invite paste and scan
+  /// actions on Update invite.
+  final Widget? header;
 
   /// The time zone the window is shown and entered in. Stored times are UTC.
   final Duration Function(int unixS) offsetAt;
@@ -223,6 +228,10 @@ class _InviteFormState extends State<InviteForm> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
+            if (widget.header != null) ...[
+              widget.header!,
+              const SizedBox(height: 16),
+            ],
             if (reissuing) ...[
               Text(InviteText.reissueIntro, style: muted),
               const SizedBox(height: 16),

@@ -118,6 +118,27 @@ EventPlan applyReissued(EventPlan plan, Invite next, int nowUnix) {
   );
 }
 
+/// Whether [next] differs from [old] only by an added depot: the same channel
+/// secret, event name, region, validity window and ESP-NOW channel, with every
+/// depot [old] pins still pinned and exactly one new one. [next] must be a
+/// later version of [old].
+bool addsOnlyDepot(Invite old, Invite next) {
+  if (!inviteReplaces(newer: next, older: old)) return false;
+  if (next.eventName != old.eventName || next.region != old.region) {
+    return false;
+  }
+  if (next.validFrom != old.validFrom || next.validUntil != old.validUntil) {
+    return false;
+  }
+  if ((next.espnowChannel ?? 1) != (old.espnowChannel ?? 1)) return false;
+  if (next.depots.length != old.depots.length + 1) return false;
+  final oldIds = {for (final d in old.depots) _depotKey(d)};
+  final nextIds = {for (final d in next.depots) _depotKey(d)};
+  return nextIds.length == next.depots.length &&
+      oldIds.length == old.depots.length &&
+      oldIds.every(nextIds.contains);
+}
+
 /// Retire a Provisioned depot: reissue without it; it moves to Retired and
 /// its ID to `retired`.
 EventPlan retireDepot(EventPlan plan, int index, int nowUnix) {

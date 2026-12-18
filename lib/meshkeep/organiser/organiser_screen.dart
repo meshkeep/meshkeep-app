@@ -2,10 +2,9 @@
 // event, its plan: invite, depots and actions. Two panes from 900 dp wide;
 // one pane at a time below that.
 
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../bridge/api/invite.dart';
 import '../bridge/api/rng.dart';
@@ -14,6 +13,7 @@ import '../invite/invite_form.dart';
 import '../invite/invite_preview.dart';
 import '../invite/invite_share.dart';
 import '../invite/invite_text.dart';
+import '../ui/scan_screen.dart';
 import '../ui/session.dart';
 import '../ui/strings.dart';
 import '../vault/vault_screen.dart' show VaultScreenText;
@@ -27,7 +27,7 @@ import 'plan.dart';
 import 'plan_file.dart' show PlanFileText;
 import 'plan_file_io.dart';
 import 'plan_file_ui.dart';
-import 'plan_ops.dart' show pinnedInvite;
+import 'plan_ops.dart' show addsOnlyDepot, pinnedInvite;
 import 'visit/area_path_editor.dart' show RepeaterChoice;
 import 'visit/visit_panel.dart';
 import 'visit/visit_text.dart';
@@ -67,6 +67,7 @@ class OrganiserEnv {
     this.repeaters,
     this.onLock,
     this.openLink = openExternalLink,
+    this.scanner = scanInvite,
   });
 
   final EngineClock clock;
@@ -93,6 +94,9 @@ class OrganiserEnv {
 
   /// Opens the depot guide and the firmware releases.
   final OpenLink openLink;
+
+  /// Opens the scanner for an updated invite. Null hides Scan.
+  final Future<String?> Function(BuildContext)? scanner;
 }
 
 class OrganiserScreen extends StatefulWidget {
@@ -871,7 +875,7 @@ class _CreateScreen extends StatelessWidget {
   }
 }
 
-class _ReissueScreen extends StatelessWidget {
+class _ReissueScreen extends StatefulWidget {
   const _ReissueScreen({
     required this.controller,
     required this.env,
@@ -883,18 +887,117 @@ class _ReissueScreen extends StatelessWidget {
   final EventPlan plan;
 
   @override
+  State<_ReissueScreen> createState() => _ReissueScreenState();
+}
+
+class _ReissueScreenState extends State<_ReissueScreen> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _paste() async {
+    if (_busy) return;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = data?.text;
+    if (text == null || text.trim().isEmpty) return;
+    await _take(text);
+  }
+
+  Future<void> _scan() async {
+    if (_busy) return;
+    final text = await widget.env.scanner?.call(context);
+    if (text == null || !mounted) return;
+    await _take(text);
+  }
+
+  Future<void> _take(String text) async {
+    if (_busy) return;
+    final p = previewInvite(text);
+    if (p == null) {
+      setState(() => _error = MkText.notAnInvite);
+      return;
+    }
+    final plan = widget.controller.byId(widget.plan.planId) ?? widget.plan;
+    if (!addsOnlyDepot(plan.parsed, p.invite)) {
+      setState(() => _error = InviteText.onlyAddedDepot);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final id = await widget.controller.issued(plan, p.invite);
+      if (mounted) Navigator.of(context).pop(id);
+    } catch (_) {
+      if (mounted) setState(() => _error = InviteText.saveFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _header(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(InviteText.updatedInviteTitle, style: theme.textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text(
+          InviteText.updatedInviteHelp,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.tonalIcon(
+              key: const Key('org-update-paste'),
+              onPressed: _busy ? null : _paste,
+              icon: const Icon(Icons.content_paste),
+              label: const Text(MkText.paste),
+            ),
+            if (widget.env.scanner != null)
+              OutlinedButton.icon(
+                key: const Key('org-update-scan'),
+                onPressed: _busy ? null : _scan,
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text(MkText.scan),
+              ),
+          ],
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _error!,
+              key: const Key('org-update-error'),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        const SizedBox(height: 12),
+        const Divider(),
+      ],
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text(InviteText.reissueTitle)),
       body: InviteForm(
-        clock: env.clock,
-        rng: env.rng,
-        offsetAt: env.offsetAt,
-        pickTime: env.pickTime,
+        clock: widget.env.clock,
+        rng: widget.env.rng,
+        offsetAt: widget.env.offsetAt,
+        pickTime: widget.env.pickTime,
         // Only the Provisioned depots are pinned.
-        existing: pinnedInvite(plan),
+        existing: pinnedInvite(widget.plan),
+        header: _header(context),
         onIssued: (invite, _) async {
-          final id = await controller.issued(plan, invite);
+          final id = await widget.controller.issued(widget.plan, invite);
           if (context.mounted) Navigator.of(context).pop(id);
         },
       ),

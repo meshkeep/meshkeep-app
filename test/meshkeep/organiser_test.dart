@@ -7,9 +7,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
@@ -243,6 +243,39 @@ void main() {
       expect(() => removePlannedDepot(p, 0, from), throwsStateError);
     });
 
+    test('only an added depot passes addsOnlyDepot', () {
+      final old = makeInvite();
+      final added = inviteWithDepot(old, depot(7));
+      expect(addsOnlyDepot(old, added), isTrue);
+      expect(addsOnlyDepot(old, old), isFalse);
+      expect(
+        addsOnlyDepot(old, reissueInvite(old, InviteDraft.fromInvite(old))),
+        isFalse,
+      );
+      final moved = reissueInvite(
+        old,
+        InviteDraft(
+          validFrom: from,
+          validUntil: until + 1,
+          depots: [...old.depots, depot(7)],
+          espnowChannel: old.espnowChannel,
+        ),
+      );
+      expect(addsOnlyDepot(old, moved), isFalse);
+      final otherSecret = createInvite(
+        InviteDraft(
+          eventName: old.eventName,
+          validFrom: old.validFrom,
+          validUntil: old.validUntil,
+          depots: [...old.depots, depot(7)],
+          region: old.region,
+          espnowChannel: old.espnowChannel,
+        ),
+        MkRng.seeded(seed: seedOther),
+      );
+      expect(addsOnlyDepot(old, otherSecret), isFalse);
+    });
+
     test('a visit pins the new depot and stores the last visit', () {
       var p = withPlanned(makePlan(depots: []), 'Tower');
       final id = depot(7);
@@ -438,7 +471,10 @@ void main() {
     late List<String> calls;
     late ProvisionReport? lastReport;
 
-    OrganiserEnv env({int pick = from - 3600}) => OrganiserEnv(
+    OrganiserEnv env({
+      int pick = from - 3600,
+      Future<String?> Function(BuildContext)? scanner,
+    }) => OrganiserEnv(
       clock: FixedClock(from),
       rng: MkRng.seeded(seed: seedPlan),
       offsetAt: (_) => Duration.zero,
@@ -447,6 +483,7 @@ void main() {
         calls.add('${plan.planId}:$index');
         lastReport = report;
       },
+      scanner: scanner,
     );
 
     setUp(() {
@@ -697,6 +734,94 @@ void main() {
       expect(d.idHex, '07070707');
       expect(d.state, DepotState.provisioned);
       expect(controller.plans, hasLength(1));
+    });
+
+    testWidgets('Update invite scans an invite that only adds a depot', (
+      t,
+    ) async {
+      final id = await controller.adopt(makeInvite());
+      final plan = controller.byId(id)!;
+      final added = inviteWithDepot(plan.parsed, depot(7));
+      await pump(t, e: env(scanner: (_) async => buildInvite(invite: added)));
+      await t.tap(find.textContaining('Reading Half'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-reissue')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-update-scan')));
+      await t.pumpAndSettle();
+      final p = controller.byId(id)!;
+      expect(p.parsed.version, 2);
+      expect(
+        p.parsed.depots.map(depotHex),
+        ['01010101', '02020202', '07070707'],
+      );
+      expect(p.depots.last.state, DepotState.provisioned);
+      expect(p.depots.last.idHex, '07070707');
+      expect(find.byType(EventDetailView), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('Update invite pastes an invite that only adds a depot', (
+      t,
+    ) async {
+      final id = await controller.adopt(makeInvite());
+      final plan = controller.byId(id)!;
+      final added = buildInvite(
+        invite: inviteWithDepot(plan.parsed, depot(8)),
+      );
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.getData') {
+            return <String, dynamic>{'text': added};
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pump(t);
+      await t.tap(find.textContaining('Reading Half'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-reissue')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-update-paste')));
+      await t.pumpAndSettle();
+      final p = controller.byId(id)!;
+      expect(p.parsed.version, 2);
+      expect(p.parsed.depots.map(depotHex).last, '08080808');
+      expect(p.depots.last.state, DepotState.provisioned);
+      expect(find.byType(EventDetailView), findsOneWidget);
+    });
+
+    testWidgets('Update invite refuses an invite that changes more than a depot', (
+      t,
+    ) async {
+      final id = await controller.adopt(makeInvite());
+      final plan = controller.byId(id)!;
+      final changed = reissueInvite(
+        plan.parsed,
+        InviteDraft(
+          validFrom: plan.parsed.validFrom,
+          validUntil: plan.parsed.validUntil + 60,
+          depots: [...plan.parsed.depots, depot(7)],
+          espnowChannel: plan.parsed.espnowChannel,
+        ),
+      );
+      await pump(t, e: env(scanner: (_) async => buildInvite(invite: changed)));
+      await t.tap(find.textContaining('Reading Half'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-reissue')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('org-update-scan')));
+      await t.pumpAndSettle();
+      expect(find.text(InviteText.onlyAddedDepot), findsOneWidget);
+      expect(controller.byId(id)!.parsed.version, 1);
+      expect(find.byKey(const Key('org-update-scan')), findsOneWidget);
     });
 
     testWidgets('new secret on then off keeps the depots', (t) async {
