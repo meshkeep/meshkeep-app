@@ -31,6 +31,23 @@ const minute = 60 * 1000;
 /// Whether a packet from [from] to [to] is lost. Null delivers everything.
 typedef Loss = bool Function(String from, String to, Uint8List raw);
 
+/// Seeds fixed in advance (meshkeep-spec#236), never to be changed.
+const lossSeeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+/// A splitmix64 stream: 20% of packets lost, the same for every link.
+Loss lossPattern(int seed) {
+  var state = seed;
+  return (from, to, raw) {
+    state += (0x9e3779b9 << 32) | 0x7f4a7c15;
+    var z = state;
+    z = (z ^ (z >>> 30)) * ((0xbf58476d << 32) | 0x1ce4e5b9);
+    z = (z ^ (z >>> 27)) * ((0x94d049bb << 32) | 0x133111eb);
+    z ^= z >>> 31;
+    // Unsigned z mod 100.
+    return ((z >>> 1) % 50 * 2 + (z & 1)) % 100 < 20;
+  };
+}
+
 class _Air {
   _Air(this.from, this.raw);
 
@@ -73,8 +90,9 @@ class MeshRadio extends FakeCompanion {
     if (ready) {
       hear(raw);
     } else if (queuesOffline && isFlood(raw)) {
-      final record = ChannelKeys.fromSecret(secret: secret)
-          .unseal(payload: testkitPayload(raw: raw));
+      final record = ChannelKeys.fromSecret(
+        secret: secret,
+      ).unseal(payload: testkitPayload(raw: raw));
       offlineQueue.add(
         Uint8List.fromList([
           mkRespChannelDataRecv, 24, 0, 0, queueSlot, 2, //
@@ -331,6 +349,24 @@ void main() {
     await mesh.run(25 * minute);
     expect(sender.state(id).kind, OutboxStateKind.held);
     expect(sender.radio.floods, hasLength(1));
+  });
+
+  test('a send is stored at 20% loss for every fixed seed', () async {
+    final failures = <String>[];
+    for (final seed in lossSeeds) {
+      final (mesh, sender, _) = await startMesh();
+      mesh.loss = lossPattern(seed);
+      final id = sender.engine.send('Checkpoint 4 clear')!;
+      await mesh.run(40 * minute);
+      final s = sender.state(id);
+      if (s.kind != OutboxStateKind.stored || s.storedDepots != 1) {
+        failures.add(
+          'seed $seed: ${s.kind} (${s.storedDepots} depots) at fake '
+          't=${mesh.clock.mono ~/ 1000}s',
+        );
+      }
+    }
+    expect(failures, isEmpty);
   });
 
   test('records queued on the companion while away reach the engine once, '
