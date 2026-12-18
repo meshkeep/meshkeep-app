@@ -21,6 +21,7 @@ import '../invite/invite_preview.dart';
 import 'core_version.dart';
 import 'hidden_channels.dart';
 import 'host.dart';
+import 'message_order.dart';
 import 'session_store.dart';
 import 'strings.dart';
 
@@ -486,7 +487,7 @@ class MeshkeepSession extends ChangeNotifier {
   void _refresh() {
     final r = _runner;
     if (r == null) return;
-    _items = r.viewItems();
+    _items = orderBySentTime(r.viewItems());
     final now = <String>{};
     for (final i in _items) {
       final s = i.stream;
