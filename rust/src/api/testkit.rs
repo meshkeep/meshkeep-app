@@ -104,18 +104,34 @@ pub fn testkit_sync_record(
     depot: Vec<u8>,
     epoch: u16,
 ) -> Result<Vec<u8>, MkError> {
-    let keys = keys(&secret)?;
-    let d = depot_id(&depot)?;
-    let mut rec = vec![1u8];
+    sync_record(&secret, &depot, epoch, false)
+}
+
+/// As [`testkit_sync_record`], with "earlier messages on the depot" set, as
+/// after a catch-up that left older history on the depot.
+#[frb(sync)]
+pub fn testkit_sync_record_earlier(
+    secret: Vec<u8>,
+    depot: Vec<u8>,
+    epoch: u16,
+) -> Result<Vec<u8>, MkError> {
+    sync_record(&secret, &depot, epoch, true)
+}
+
+fn sync_record(secret: &[u8], depot: &[u8], epoch: u16, earlier: bool) -> Result<Vec<u8>, MkError> {
+    let keys = keys(secret)?;
+    let d = depot_id(depot)?;
+    let mut rec = vec![2u8];
     rec.extend_from_slice(&d.0);
     rec.push(1);
     rec.extend_from_slice(&epoch.to_le_bytes());
     rec.extend_from_slice(&0u32.to_le_bytes());
     rec.push(0);
     rec.extend_from_slice(&0u32.to_le_bytes());
+    rec.push(u8::from(earlier));
     // Checked against the core, so a format change shows here.
     let s = MemberSync::restore(keys, d, SyncTimers::default(), &rec)?;
-    if s.epochs() != [StoreEpoch(epoch)] || s.record() != rec {
+    if s.epochs() != [StoreEpoch(epoch)] || s.earlier_on_depot() != earlier || s.record() != rec {
         return Err(MkError::argument("sync record format changed"));
     }
     Ok(rec)

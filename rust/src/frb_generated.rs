@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -675580242;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 114685817;
 
 // Section: executor
 
@@ -5288,6 +5288,40 @@ fn wire__crate__api__testkit__testkit_sync_record_impl(
         },
     )
 }
+fn wire__crate__api__testkit__testkit_sync_record_earlier_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "testkit_sync_record_earlier",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_secret = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_depot = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_epoch = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::error::MkError>((move || {
+                let output_ok = crate::api::testkit::testkit_sync_record_earlier(
+                    api_secret, api_depot, api_epoch,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__invite__validate_region_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -5784,6 +5818,7 @@ impl SseDecode for crate::api::member::MemberEvent {
         let mut var_source = <Option<crate::api::member::ReceiveSource>>::sse_decode(deserializer);
         let mut var_snrX4 = <Option<i8>>::sse_decode(deserializer);
         let mut var_rssi = <Option<i8>>::sse_decode(deserializer);
+        let mut var_earlier = <Option<bool>>::sse_decode(deserializer);
         return crate::api::member::MemberEvent {
             kind: var_kind,
             message: var_message,
@@ -5803,6 +5838,7 @@ impl SseDecode for crate::api::member::MemberEvent {
             source: var_source,
             snr_x4: var_snrX4,
             rssi: var_rssi,
+            earlier: var_earlier,
         };
     }
 }
@@ -5824,6 +5860,7 @@ impl SseDecode for crate::api::member::MemberEventKind {
             9 => crate::api::member::MemberEventKind::CheckedAt,
             10 => crate::api::member::MemberEventKind::StorageFault,
             11 => crate::api::member::MemberEventKind::StorageRecovered,
+            12 => crate::api::member::MemberEventKind::EarlierOnDepot,
             _ => unreachable!("Invalid variant for MemberEventKind: {}", inner),
         };
     }
@@ -6945,7 +6982,10 @@ fn pde_ffi_dispatcher_sync_impl(
         118 => wire__crate__api__testkit__testkit_payload_impl(ptr, rust_vec_len, data_len),
         119 => wire__crate__api__testkit__testkit_seal_plan_impl(ptr, rust_vec_len, data_len),
         120 => wire__crate__api__testkit__testkit_sync_record_impl(ptr, rust_vec_len, data_len),
-        121 => wire__crate__api__invite__validate_region_impl(ptr, rust_vec_len, data_len),
+        121 => {
+            wire__crate__api__testkit__testkit_sync_record_earlier_impl(ptr, rust_vec_len, data_len)
+        }
+        122 => wire__crate__api__invite__validate_region_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -7266,6 +7306,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::member::MemberEvent {
             self.source.into_into_dart().into_dart(),
             self.snr_x4.into_into_dart().into_dart(),
             self.rssi.into_into_dart().into_dart(),
+            self.earlier.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -7297,6 +7338,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::member::MemberEventKind {
             Self::CheckedAt => 9.into_dart(),
             Self::StorageFault => 10.into_dart(),
             Self::StorageRecovered => 11.into_dart(),
+            Self::EarlierOnDepot => 12.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -8423,6 +8465,7 @@ impl SseEncode for crate::api::member::MemberEvent {
         <Option<crate::api::member::ReceiveSource>>::sse_encode(self.source, serializer);
         <Option<i8>>::sse_encode(self.snr_x4, serializer);
         <Option<i8>>::sse_encode(self.rssi, serializer);
+        <Option<bool>>::sse_encode(self.earlier, serializer);
     }
 }
 
@@ -8443,6 +8486,7 @@ impl SseEncode for crate::api::member::MemberEventKind {
                 crate::api::member::MemberEventKind::CheckedAt => 9,
                 crate::api::member::MemberEventKind::StorageFault => 10,
                 crate::api::member::MemberEventKind::StorageRecovered => 11,
+                crate::api::member::MemberEventKind::EarlierOnDepot => 12,
                 _ => {
                     unimplemented!("");
                 }

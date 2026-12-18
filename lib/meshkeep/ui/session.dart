@@ -475,6 +475,8 @@ class MeshkeepSession extends ChangeNotifier {
         _notice = MkText.storageFault;
       case MemberEventKind.storageRecovered:
         _notice = null;
+      case MemberEventKind.earlierOnDepot:
+      // The line comes with the view items, refreshed below.
       case MemberEventKind.heard:
       case MemberEventKind.inviteUpdate:
         break;

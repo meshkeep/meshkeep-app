@@ -10,7 +10,9 @@ use meshkeep_bridge::api::member::{
 };
 use meshkeep_bridge::api::record::{ContentKind, RecordContent, RecordHeaderFields};
 use meshkeep_bridge::api::rng::MkRng;
-use meshkeep_bridge::api::testkit::{testkit_announcement, testkit_echo, testkit_sync_record};
+use meshkeep_bridge::api::testkit::{
+    testkit_announcement, testkit_echo, testkit_sync_record, testkit_sync_record_earlier,
+};
 use meshkeep_bridge::api::types::OutboxStateKind;
 use meshkeep_bridge::api::view::{ChannelView, ViewItemKind};
 
@@ -253,6 +255,41 @@ fn member_floods_once_then_echo_and_announcement_store_it() {
         m2.outbox_state(id).unwrap().unwrap().kind,
         OutboxStateKind::Stored
     );
+}
+
+#[test]
+fn earlier_on_depot_comes_back_after_a_restart() {
+    let depot = vec![0xd0, 0xd1, 0xd2, 0xd3];
+    let mut id = depot.clone();
+    id.resize(16, 0);
+    let mut m = Member::new(
+        SECRET.to_vec(),
+        vec![0xa1, 0xb2, 0xc3, 0xd4],
+        invite_terms(invite()).unwrap(),
+        MkRng::seeded(0x5eed_0002),
+    )
+    .unwrap();
+    let rec = testkit_sync_record_earlier(SECRET.to_vec(), depot.clone(), 0x0101).unwrap();
+    m.restore(RecordKey { class: 3, id }, rec).unwrap();
+    m.start(1_000, Some(1_767_300_000)).unwrap();
+    let mut store = BTreeMap::new();
+    let events = drain(
+        &mut m,
+        &mut store,
+        1_000,
+        Some(1_767_300_000),
+        &mut Vec::new(),
+    );
+    let ev = events
+        .iter()
+        .find(|e| e.kind == MemberEventKind::EarlierOnDepot)
+        .expect("told again at start");
+    assert_eq!(ev.depot.as_deref(), Some(&depot[..]));
+    assert_eq!(ev.earlier, Some(true));
+    assert!(m
+        .view_items()
+        .iter()
+        .any(|i| i.kind == ViewItemKind::EarlierOnDepot));
 }
 
 #[test]
