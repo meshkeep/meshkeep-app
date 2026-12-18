@@ -312,6 +312,35 @@ void main() {
       );
     });
 
+    testWidgets('the earlier-on-depot line follows its event', (tester) async {
+      final r = await joined();
+      await tester.pumpWidget(screen(r));
+      await tester.pump();
+      expect(find.text(MkText.earlierOnDepot), findsNothing);
+
+      r.runner.items.add(const ViewItem(kind: ViewItemKind.earlierOnDepot));
+      r.runner.emit(
+        MemberEvent(
+          kind: MemberEventKind.earlierOnDepot,
+          depot: Uint8List(4),
+          earlier: true,
+        ),
+      );
+      await tester.pump();
+      expect(find.text(MkText.earlierOnDepot), findsOneWidget);
+
+      r.runner.items.clear();
+      r.runner.emit(
+        MemberEvent(
+          kind: MemberEventKind.earlierOnDepot,
+          depot: Uint8List(4),
+          earlier: false,
+        ),
+      );
+      await tester.pump();
+      expect(find.text(MkText.earlierOnDepot), findsNothing);
+    });
+
     testWidgets('text over 101 bytes is refused', (tester) async {
       final r = await joined();
       await tester.pumpWidget(screen(r));

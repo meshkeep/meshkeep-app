@@ -8,7 +8,7 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'rng.dart';
 
-// These functions are ignored because they are not marked as `pub`: `decode`, `keys`, `settle`
+// These functions are ignored because they are not marked as `pub`: `decode`, `keys`, `settle`, `sync_record`
 
 /// The payload of the raw packet `raw`: what the companion decrypts and
 /// queues as channel data when it holds the channel in a slot.
@@ -46,6 +46,18 @@ Uint8List testkitSyncRecord({
   required List<int> depot,
   required int epoch,
 }) => MeshkeepCore.instance.api.crateApiTestkitTestkitSyncRecord(
+  secret: secret,
+  depot: depot,
+  epoch: epoch,
+);
+
+/// As [`testkit_sync_record`], with "earlier messages on the depot" set, as
+/// after a catch-up that left older history on the depot.
+Uint8List testkitSyncRecordEarlier({
+  required List<int> secret,
+  required List<int> depot,
+  required int epoch,
+}) => MeshkeepCore.instance.api.crateApiTestkitTestkitSyncRecordEarlier(
   secret: secret,
   depot: depot,
   epoch: epoch,

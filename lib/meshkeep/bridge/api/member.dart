@@ -232,6 +232,9 @@ class MemberEvent {
   /// dBm, of the exact packet.
   final int? rssi;
 
+  /// For `EarlierOnDepot`: shown (true) or withdrawn.
+  final bool? earlier;
+
   const MemberEvent({
     required this.kind,
     this.message,
@@ -251,6 +254,7 @@ class MemberEvent {
     this.source,
     this.snrX4,
     this.rssi,
+    this.earlier,
   });
 
   @override
@@ -272,7 +276,8 @@ class MemberEvent {
       unix.hashCode ^
       source.hashCode ^
       snrX4.hashCode ^
-      rssi.hashCode;
+      rssi.hashCode ^
+      earlier.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -296,7 +301,8 @@ class MemberEvent {
           unix == other.unix &&
           source == other.source &&
           snrX4 == other.snrX4 &&
-          rssi == other.rssi;
+          rssi == other.rssi &&
+          earlier == other.earlier;
 }
 
 enum MemberEventKind {
@@ -338,6 +344,10 @@ enum MemberEventKind {
 
   /// Every record write that faulted has since succeeded.
   storageRecovered,
+
+  /// "Earlier messages on the depot" shown or withdrawn for `depot`:
+  /// `earlier`. Sent again at start for a depot that still has them.
+  earlierOnDepot,
 }
 
 /// What the host is asked to do, in order. Only the fields of `kind` are

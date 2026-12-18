@@ -78,7 +78,7 @@ class MeshkeepCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -675580242;
+  int get rustContentHash => 114685817;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -607,6 +607,12 @@ abstract class MeshkeepCoreApi extends BaseApi {
   });
 
   Uint8List crateApiTestkitTestkitSyncRecord({
+    required List<int> secret,
+    required List<int> depot,
+    required int epoch,
+  });
+
+  Uint8List crateApiTestkitTestkitSyncRecordEarlier({
     required List<int> secret,
     required List<int> depot,
     required int epoch,
@@ -4495,6 +4501,42 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  Uint8List crateApiTestkitTestkitSyncRecordEarlier({
+    required List<int> secret,
+    required List<int> depot,
+    required int epoch,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(secret, serializer);
+          sse_encode_list_prim_u_8_loose(depot, serializer);
+          sse_encode_u_16(epoch, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 121,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiTestkitTestkitSyncRecordEarlierConstMeta,
+        argValues: [secret, depot, epoch],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTestkitTestkitSyncRecordEarlierConstMeta =>
+      const TaskConstMeta(
+        debugName: "testkit_sync_record_earlier",
+        argNames: ["secret", "depot", "epoch"],
+      );
+
+  @override
   void crateApiInviteValidateRegion({required String name}) {
     return handler.executeSync(
       SyncTask(
@@ -4504,7 +4546,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 122,
           )!;
         },
         codec: SseCodec(
@@ -5247,8 +5289,8 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   MemberEvent dco_decode_member_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return MemberEvent(
       kind: dco_decode_member_event_kind(arr[0]),
       message: dco_decode_opt_box_autoadd_message_id(arr[1]),
@@ -5268,6 +5310,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       source: dco_decode_opt_box_autoadd_receive_source(arr[15]),
       snrX4: dco_decode_opt_box_autoadd_i_8(arr[16]),
       rssi: dco_decode_opt_box_autoadd_i_8(arr[17]),
+      earlier: dco_decode_opt_box_autoadd_bool(arr[18]),
     );
   }
 
@@ -6720,6 +6763,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     var var_source = sse_decode_opt_box_autoadd_receive_source(deserializer);
     var var_snrX4 = sse_decode_opt_box_autoadd_i_8(deserializer);
     var var_rssi = sse_decode_opt_box_autoadd_i_8(deserializer);
+    var var_earlier = sse_decode_opt_box_autoadd_bool(deserializer);
     return MemberEvent(
       kind: var_kind,
       message: var_message,
@@ -6739,6 +6783,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       source: var_source,
       snrX4: var_snrX4,
       rssi: var_rssi,
+      earlier: var_earlier,
     );
   }
 
@@ -8441,6 +8486,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     sse_encode_opt_box_autoadd_receive_source(self.source, serializer);
     sse_encode_opt_box_autoadd_i_8(self.snrX4, serializer);
     sse_encode_opt_box_autoadd_i_8(self.rssi, serializer);
+    sse_encode_opt_box_autoadd_bool(self.earlier, serializer);
   }
 
   @protected

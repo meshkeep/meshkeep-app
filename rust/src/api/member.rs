@@ -127,6 +127,9 @@ pub enum MemberEventKind {
     StorageFault,
     /// Every record write that faulted has since succeeded.
     StorageRecovered,
+    /// "Earlier messages on the depot" shown or withdrawn for `depot`:
+    /// `earlier`. Sent again at start for a depot that still has them.
+    EarlierOnDepot,
 }
 
 /// What the user interface is told. Only the fields of `kind` are set.
@@ -154,6 +157,8 @@ pub struct MemberEvent {
     pub snr_x4: Option<i8>,
     /// dBm, of the exact packet.
     pub rssi: Option<i8>,
+    /// For `EarlierOnDepot`: shown (true) or withdrawn.
+    pub earlier: Option<bool>,
 }
 
 impl MemberEvent {
@@ -177,6 +182,7 @@ impl MemberEvent {
             source: None,
             snr_x4: None,
             rssi: None,
+            earlier: None,
         }
     }
 }
@@ -249,8 +255,11 @@ fn event_to(e: CoreEvent) -> Option<MemberEvent> {
         },
         CoreEvent::StorageFault => MemberEvent::empty(K::StorageFault),
         CoreEvent::StorageRecovered => MemberEvent::empty(K::StorageRecovered),
-        // The app has no kind for it; meshkeep-spec#275 tracks it.
-        CoreEvent::EarlierOnDepot { .. } => return None,
+        CoreEvent::EarlierOnDepot { depot, earlier } => MemberEvent {
+            depot: Some(depot.0.to_vec()),
+            earlier: Some(earlier),
+            ..MemberEvent::empty(K::EarlierOnDepot)
+        },
     })
 }
 
@@ -564,7 +573,6 @@ impl Member {
     /// `persist_done`.
     #[frb(sync)]
     pub fn poll_output(&mut self) -> Option<MemberOutput> {
-        // Events with no app kind (EarlierOnDepot) are skipped.
         while let Some(o) = self.inner.poll_output() {
             if let Some(out) = output_to(o) {
                 return Some(out);
