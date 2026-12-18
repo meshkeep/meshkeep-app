@@ -10,3 +10,5 @@ pub mod api;
 mod convert;
 mod durable;
 mod frb_generated;
+#[cfg(target_family = "wasm")]
+mod plan_worker;

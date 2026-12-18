@@ -18,6 +18,8 @@ import '../bridge/api/member.dart';
 import '../bridge/api/record.dart';
 import '../bridge/api/rng.dart';
 import '../bridge_init.dart';
+import '../organiser/plan_file.dart';
+import '../organiser/plan_ops.dart';
 import '../util/hex.dart';
 
 const _invite =
@@ -98,6 +100,17 @@ Future<void> main() async {
           persists >= 2 &&
           tx != null &&
           member.status().outboxMessages == 1,
+    );
+
+    // Sealed plan files: seal and open run in a same-origin web worker under
+    // the console CSP, off the main thread.
+    final plan = planFromInvite(invite, '00000000000000a1', 1767312000);
+    final planFile = await sealPlanFile(plan, 'correct horse battery');
+    final openedPlan = await openPlanFile(planFile, 'correct horse battery');
+    _check(
+      out,
+      'planFile',
+      jsonEncode(openedPlan.toJson()) == jsonEncode(plan.toJson()),
     );
   } catch (e, s) {
     out['error'] = '$e\n$s';

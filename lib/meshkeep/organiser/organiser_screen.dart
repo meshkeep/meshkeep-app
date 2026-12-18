@@ -461,7 +461,7 @@ class EventDetailView extends StatelessWidget {
               OutlinedButton(
                 key: const Key('org-export-file'),
                 onPressed: () =>
-                    exportPlanFile(context, plan, env.rng, env.planFiles),
+                    exportPlanFile(context, plan, env.planFiles),
                 child: const Text(PlanFileText.exportFile),
               ),
             ],

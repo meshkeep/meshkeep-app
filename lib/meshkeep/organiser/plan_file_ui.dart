@@ -6,7 +6,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../bridge/api/rng.dart';
 import 'organiser_controller.dart';
 import 'organiser_text.dart';
 import 'plan.dart';
@@ -113,7 +112,6 @@ void _say(BuildContext context, String text) {
 Future<void> exportPlanFile(
   BuildContext context,
   EventPlan plan,
-  MkRng rng,
   PlanFileIo io,
 ) async {
   final pass = await askPassphrase(
@@ -124,9 +122,9 @@ Future<void> exportPlanFile(
   if (pass == null || !context.mounted) return;
   Uint8List bytes;
   try {
-    bytes = sealPlanFile(plan, pass, rng, sealer: io.sealer);
+    bytes = await sealPlanFile(plan, pass, sealer: io.sealer);
   } on PlanFileException catch (e) {
-    _say(context, e.message);
+    if (context.mounted) _say(context, e.message);
     return;
   }
   try {
@@ -158,7 +156,7 @@ Future<String?> importPlanFile(
   );
   if (pass == null || !context.mounted) return null;
   try {
-    final plan = openPlanFile(file, pass, sealer: io.sealer);
+    final plan = await openPlanFile(file, pass, sealer: io.sealer);
     return await controller.importPlan(
       plan,
       (existing) => _confirm(
