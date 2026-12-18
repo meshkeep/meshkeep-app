@@ -95,6 +95,7 @@ Widget meshkeepOrganiserScreen(BuildContext context) {
       openProvision: openProvisionForPlan,
       repeaters: () => repeaterChoices(connector.allContactsUnfiltered),
       onLock: kIsWeb ? () => unawaited(meshkeepVault().lock()) : null,
+      session: session,
       healthSource: (plan) {
         final r = session.runnerFor(plan.parsed.secret);
         return r == null

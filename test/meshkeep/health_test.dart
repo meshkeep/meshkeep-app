@@ -6,22 +6,29 @@
 
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/rng.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/invite/invite_builder.dart';
+import 'package:meshcore_open/meshkeep/invite/invite_preview.dart';
 import 'package:meshcore_open/meshkeep/organiser/health/health_model.dart';
 import 'package:meshcore_open/meshkeep/organiser/health/health_text.dart';
 import 'package:meshcore_open/meshkeep/organiser/health/health_view.dart';
+import 'package:meshcore_open/meshkeep/organiser/health/runner_health_source.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan.dart';
 import 'package:meshcore_open/meshkeep/organiser/plan_ops.dart';
+import 'package:meshcore_open/meshkeep/ui/session.dart';
+import 'package:meshcore_open/meshkeep/ui/strings.dart';
 
 import 'support/fake_clock.dart';
+import 'support/ui_rig.dart';
 
 // Fixed before the tests were written.
 const seedPlan = 0x5eed0217;
+const seedOther = 0x5eed0218;
 
 // 2026-01-02 00:00 and 2026-01-03 00:00 UTC.
 const from = 1767312000;
@@ -87,6 +94,80 @@ EventPlan makePlan({Map<String, Object?>? visit1, bool due2 = false}) {
     ],
   );
   return p;
+}
+
+EventPlan makeOtherPlan() => planFromInvite(
+  createInvite(
+    InviteDraft(
+      eventName: 'Other Event',
+      validFrom: from,
+      validUntil: until,
+      depots: [depot(3)],
+    ),
+    MkRng.seeded(seed: seedOther),
+  ),
+  '00000000000000a2',
+  from,
+);
+
+/// The session stand-in for the switch flow. Leaving a real session cancels a
+/// live stream subscription, which waits on a real event-loop turn in a
+/// widget test.
+class _FakeSession extends MeshkeepSession {
+  _FakeSession(Rig r)
+    : super(
+        host: r.host,
+        clock: r.clock,
+        store: r.store,
+        makeRunner: ({
+          required host,
+          required records,
+          required invite,
+          required terms,
+          required senderPrefix,
+          required slotName,
+        }) => r.runner,
+      );
+
+  Invite? _joined;
+  String? _notice;
+  final List<String> calls = [];
+
+  void joinedTo(Invite invite) => _joined = invite;
+
+  @override
+  Invite? get invite => _joined;
+
+  @override
+  String? get notice => _notice;
+
+  @override
+  bool isJoinedTo(Uint8List secret) =>
+      _joined != null && listEquals(_joined!.secret, secret);
+
+  @override
+  Future<bool> leave() async {
+    calls.add('leave');
+    _joined = null;
+    _notice = null;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> join(String text) async {
+    calls.add('join $text');
+    final p = previewInvite(text);
+    if (p == null) {
+      _notice = MkText.notAnInvite;
+      notifyListeners();
+      return false;
+    }
+    _joined = p.invite;
+    _notice = null;
+    notifyListeners();
+    return true;
+  }
 }
 
 void main() {
@@ -332,6 +413,123 @@ void main() {
       clock.advance(10000);
       await t.pump();
       expect(find.text('10 s ago'), findsOneWidget);
+    });
+  });
+
+  group('join action', () {
+    Widget view(
+      Rig r,
+      EventPlan plan, {
+      MeshkeepSession? session,
+      HealthSource? Function()? source,
+    }) => MaterialApp(
+      home: Scaffold(
+        body: HealthView(
+          plan: plan,
+          source:
+              source ??
+              () {
+                final f = r.session.runnerFor(plan.parsed.secret);
+                return f == null
+                    ? null
+                    : RunnerHealthSource(f.runner, f.sinceMonoMs);
+              },
+          clock: r.clock,
+          session: session ?? r.session,
+        ),
+      ),
+    );
+
+    Future<void> pump(
+      WidgetTester t,
+      Rig r,
+      EventPlan plan, {
+      MeshkeepSession? session,
+      HealthSource? Function()? source,
+    }) async {
+      t.view.physicalSize = const Size(1400, 2400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(view(r, plan, session: session, source: source));
+    }
+
+    testWidgets('joins the plan invite and shows on-air facts', (t) async {
+      final r = Rig();
+      await r.up();
+      r.clock.wall = from + 3600;
+      final plan = makePlan(visit1: {'at': from + 600});
+      await pump(t, r, plan);
+
+      expect(find.byKey(const Key('health-no-radio')), findsOneWidget);
+      expect(find.byKey(const Key('health-join')), findsOneWidget);
+      expect(find.text(HealthText.joinAction), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('health-join')));
+      await t.pumpAndSettle();
+
+      expect(r.session.isJoinedTo(plan.parsed.secret), isTrue);
+      expect(r.store.invite, plan.invite);
+      expect(find.byKey(const Key('health-join')), findsNothing);
+      expect(find.byKey(const Key('health-no-radio')), findsNothing);
+      expect(find.text(HealthText.noMembers), findsOneWidget);
+      expect(find.text(HealthText.noMessages), findsOneWidget);
+      expect(find.text('50 min ago'), findsOneWidget);
+    });
+
+    testWidgets('another channel joined needs confirmation', (t) async {
+      final r = Rig();
+      r.clock.wall = from + 3600;
+      final other = makeOtherPlan();
+      final plan = makePlan();
+      final session = _FakeSession(r)..joinedTo(other.parsed);
+      final heard = FakeSource(
+        listeningSince: r.clock.mono - 60000,
+        byDepot: {1: DepotHeard(announceMonoMs: r.clock.mono - 120000)},
+      );
+      await pump(
+        t,
+        r,
+        plan,
+        session: session,
+        source: () => session.isJoinedTo(plan.parsed.secret) ? heard : null,
+      );
+
+      expect(find.byKey(const Key('health-join')), findsOneWidget);
+      await t.tap(find.byKey(const Key('health-join')));
+      await t.pumpAndSettle();
+      expect(find.text(HealthText.joinConfirmTitle), findsOneWidget);
+      await t.tap(find.text(HealthText.cancel));
+      await t.pumpAndSettle();
+      expect(session.calls, isEmpty);
+      expect(session.isJoinedTo(other.parsed.secret), isTrue);
+      expect(session.isJoinedTo(plan.parsed.secret), isFalse);
+      expect(find.byKey(const Key('health-join')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('health-join')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('health-join-confirm')));
+      await t.pumpAndSettle();
+      expect(session.calls, ['leave', 'join ${plan.invite}']);
+      expect(session.isJoinedTo(plan.parsed.secret), isTrue);
+      expect(session.isJoinedTo(other.parsed.secret), isFalse);
+      expect(find.byKey(const Key('health-join')), findsNothing);
+      expect(find.byKey(const Key('health-no-radio')), findsNothing);
+      expect(find.text('2 min ago'), findsOneWidget);
+    });
+
+    testWidgets('a refused join shows its reason and keeps the action', (
+      t,
+    ) async {
+      final r = Rig();
+      await r.up();
+      r.link.disconnect();
+      await pump(t, r, makePlan());
+
+      await t.tap(find.byKey(const Key('health-join')));
+      await t.pumpAndSettle();
+      expect(r.session.joined, isFalse);
+      expect(find.text(MkText.connectFirst), findsOneWidget);
+      expect(find.byKey(const Key('health-join')), findsOneWidget);
     });
   });
 }

@@ -13,6 +13,7 @@ import '../invite/invite_form.dart';
 import '../invite/invite_preview.dart';
 import '../invite/invite_share.dart';
 import '../invite/invite_text.dart';
+import '../ui/session.dart';
 import '../ui/strings.dart';
 import '../vault/vault_screen.dart' show VaultScreenText;
 import 'depot_screen.dart';
@@ -60,6 +61,7 @@ class OrganiserEnv {
     this.offsetAt = systemOffsetAt,
     this.pickTime = pickLocalDateTime,
     this.healthSource,
+    this.session,
     this.planFiles = const PlanFileIo(),
     this.repeaters,
     this.onLock,
@@ -76,6 +78,9 @@ class OrganiserEnv {
   /// The member core's view of a plan's channel for the Health tab. Null, or
   /// a null result, means no radio is joined to the channel.
   final HealthSource? Function(EventPlan plan)? healthSource;
+
+  /// The app's one session, for the Health tab's Join this channel action.
+  final MeshkeepSession? session;
   final PlanFileIo planFiles;
 
   /// Repeaters the connected radio knows a path to, for the area path
@@ -383,6 +388,7 @@ class EventDetailView extends StatelessWidget {
                       plan: plan,
                       source: () => env.healthSource?.call(plan),
                       clock: env.clock,
+                      session: env.session,
                     ),
                   ],
                 ),
