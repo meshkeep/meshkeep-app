@@ -699,7 +699,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text(OrgText.hostTitle), findsOneWidget);
       expect(find.text(OrgText.firmwareTitle), findsOneWidget);
-      expect(find.text(OrgText.firmwareNotYet), findsOneWidget);
+      expect(find.text(OrgText.firmwareBoards), findsOneWidget);
       await t.tap(find.byKey(const Key('depot-guide')));
       await t.tap(find.byKey(const Key('depot-firmware')));
       await t.pump();
