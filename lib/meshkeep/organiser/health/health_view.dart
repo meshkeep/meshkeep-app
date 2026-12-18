@@ -7,9 +7,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../engine/clock.dart';
+import '../../provision/announcements.dart';
 import '../../ui/session.dart';
 import '../../ui/strings.dart';
 import '../plan.dart';
+import '../visit/visit_text.dart';
 import 'health_model.dart';
 import 'health_text.dart';
 
@@ -299,8 +301,12 @@ class _HealthViewState extends State<HealthView> {
                     HealthText.depot,
                     HealthText.visited,
                     HealthText.storeUsed,
+                    HealthText.firmware,
                     HealthText.held,
+                    HealthText.oldest,
+                    HealthText.epoch,
                     HealthText.faults,
+                    HealthText.announcements,
                   ],
                   [
                     for (final d in r.depots)
@@ -316,8 +322,19 @@ class _HealthViewState extends State<HealthView> {
                                 d.visit.storeBytes!,
                               )
                             : HealthText.unknown,
+                        dash(d.visit.firmware),
                         dash(d.visit.held),
+                        d.visit.oldestHeldS == null
+                            ? HealthText.unknown
+                            : HealthText.span(d.visit.oldestHeldS!),
+                        dash(d.visit.epoch),
                         dash(d.visit.faults),
+                        d.visit.announcements.isEmpty
+                            ? HealthText.unknown
+                            : d.visit.announcements
+                                  .take(maxAnnouncements)
+                                  .map(VisitText.announcement)
+                                  .join('\n'),
                       ],
                   ],
                 ),
