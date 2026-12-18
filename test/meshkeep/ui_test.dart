@@ -159,6 +159,7 @@ void main() {
       expect(r.runner.sentTexts, ['Water at 12']);
       expect(find.text('Water at 12'), findsOneWidget);
       expect(find.text('Queued'), findsOneWidget);
+      expect(find.text(MkText.noDepotInInvite), findsNothing);
 
       r.runner.setState(0, OutboxStateKind.sent);
       await tester.pump();
@@ -168,6 +169,31 @@ void main() {
       await tester.pump();
       expect(find.text('Stored (1)'), findsOneWidget);
       expect(find.text('Queued'), findsNothing);
+    });
+
+    testWidgets('an invite that pins no depot shows a hint by the state', (
+      tester,
+    ) async {
+      final r = Rig();
+      await r.up();
+      final inv = parseInvite(text: cases.inviteText);
+      final noDepot = Invite(
+        version: inv.version,
+        secret: inv.secret,
+        validFrom: inv.validFrom,
+        validUntil: inv.validUntil,
+        depots: const [],
+        region: inv.region,
+        eventName: inv.eventName,
+        espnowChannel: inv.espnowChannel,
+      );
+      await r.session.join(buildInvite(invite: noDepot));
+      await tester.pumpWidget(screen(r));
+      await tester.enterText(find.byType(TextField), 'Water at 12');
+      await tester.tap(find.byIcon(Icons.send));
+      await tester.pump();
+      expect(find.text('Queued'), findsOneWidget);
+      expect(find.text(MkText.noDepotInInvite), findsOneWidget);
     });
 
     testWidgets('No depot in reach offers Try again', (tester) async {

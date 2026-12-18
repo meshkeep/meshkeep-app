@@ -49,6 +49,8 @@ abstract final class MkText {
   static const String you = 'You';
   static const String empty = 'No messages yet.';
   static const String storageFault = 'Cannot save to the phone. Free space.';
+  static const String noDepotInInvite =
+      'No depot in this invite. Ask the organiser for the updated invite.';
 
   static String checkedAt(String hhmm) => 'Checked with depot at $hhmm';
   static String valid(String window) => 'Valid $window';

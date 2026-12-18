@@ -248,6 +248,14 @@ class _ItemView extends StatelessWidget {
     final state = item.state;
     final stateText = state == null ? null : MkText.state(state);
     final held = state?.kind == OutboxStateKind.held && state?.expired != true;
+    final noDepot =
+        own &&
+        state != null &&
+        !state.expired &&
+        state.kind != OutboxStateKind.stored &&
+        state.kind != OutboxStateKind.retired &&
+        state.kind != OutboxStateKind.discarded &&
+        (session.invite?.depots.isEmpty ?? false);
     final discardable =
         own &&
         state != null &&
@@ -308,7 +316,7 @@ class _ItemView extends StatelessWidget {
                 height: 26 / 18,
               ),
             ),
-            if (state != null && stateText != null)
+            if (state != null && stateText != null) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(
@@ -343,6 +351,19 @@ class _ItemView extends StatelessWidget {
                   ],
                 ),
               ),
+              if (noDepot)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    MkText.noDepotInInvite,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: ink,
+                      fontSize: 14,
+                      height: 20 / 14,
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

@@ -5,6 +5,11 @@ abstract final class InviteText {
   static const String reissueTitle = 'Update invite';
   static const String reissueIntro =
       'Change the dates, remove depots or start a new secret. Provisioning a depot updates the invite by itself.';
+  static const String updatedInviteTitle = 'Updated invite';
+  static const String updatedInviteHelp =
+      'Paste or scan the invite from the depot page. It adds that depot.';
+  static const String onlyAddedDepot =
+      'Only a newer invite that adds a depot can be used here.';
   static const String shareTitle = 'Invite';
   static const String eventName = 'Event name';
   static const String validFrom = 'Starts';
