@@ -4,9 +4,13 @@ Audit for meshkeep/meshkeep-spec#172, run on 2026-12-17 from main at 2811a4e9. W
 
 The audit ran the meshkeep-ci app test selection 25 times: 20 timezone runs (10 with `TZ=Pacific/Kiritimati`, UTC+14, and 10 with `TZ=Pacific/Pago_Pago`, UTC-11) and 5 runs with `--test-randomize-ordering-seed` seeds 1 to 5. All 20 timezone runs passed. All 5 order-seed runs failed, on the 9 upstream files below. No wall-clock or date failures were seen in these runs. No test under `test/meshkeep/` failed, and Meshkeep tests are never excluded.
 
-The unstable files are excluded in `scripts/meshkeep/test-excludes.txt`, which `meshkeep-ci.yml` reads through `scripts/meshkeep/test-files.sh`. `test/screens/copy_messages_test.dart` was excluded before this audit (upstream test failing on upstream CI since 2026-12-07, added in commit ea165b41) and was not part of the audit selection.
+`meshkeep-ci` runs the tests in a fixed order and never shuffles them, so these 9 files all pass there. They are recorded here but left out of `scripts/meshkeep/test-excludes.txt` so CI keeps their 98 passing tests. The only file excluded in `scripts/meshkeep/test-excludes.txt` is `test/screens/copy_messages_test.dart`, which was excluded before this audit (upstream test failing on upstream CI since 2026-12-07, added in commit ea165b41) and was not part of the audit selection.
+
+Evidence for the `copy_messages_test.dart` exclusion: upstream run [47721795730](https://github.com/zjs81/meshcore-open/actions/runs/47721795730) on 2026-12-07, job [146310895052](https://github.com/zjs81/meshcore-open/actions/runs/47721795730/job/146310895052), shows `test/screens/copy_messages_test.dart: ChannelChatScreen & ChatScreen copy copies regular, @[username], and special DM messages (sent and received)` failing.
 
 ## Unstable files
+
+These files failed under randomized order or had pending timers. They are not excluded in `scripts/meshkeep/test-excludes.txt`; `meshkeep-ci` runs them in fixed order.
 
 | File | Failing test(s) | Cause | Evidence |
 | --- | --- | --- | --- |
