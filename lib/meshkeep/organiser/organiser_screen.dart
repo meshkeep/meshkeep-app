@@ -4,6 +4,7 @@
 
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../bridge/api/invite.dart';
@@ -107,6 +108,7 @@ class OrganiserScreen extends StatefulWidget {
 class _OrganiserScreenState extends State<OrganiserScreen> {
   String? _selected;
   bool _loadFailed = false;
+  final ValueNotifier<bool> _planFileBusy = ValueNotifier<bool>(false);
 
   OrganiserController get c => widget.controller;
 
@@ -120,12 +122,20 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _planFileBusy.dispose();
+    super.dispose();
+  }
+
   Route<void> _detailRoute(String id) => MaterialPageRoute<void>(
     builder: (_) => _DetailScreen(
       controller: c,
       env: widget.env,
       planId: id,
       onSwitch: _switchTo,
+      busy: _planFileBusy,
+      onExportFile: _exportFile,
     ),
   );
 
@@ -153,9 +163,29 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
     if (id != null && mounted) _open(id);
   }
 
+  void _setPlanFileBusy(bool busy) {
+    if (mounted) _planFileBusy.value = busy;
+  }
+
   Future<void> _importFile() async {
-    final id = await importPlanFile(context, c, widget.env.planFiles);
+    if (_planFileBusy.value) return;
+    final id = await importPlanFile(
+      context,
+      c,
+      widget.env.planFiles,
+      onBusy: _setPlanFileBusy,
+    );
     if (id != null && mounted) _open(id);
+  }
+
+  Future<void> _exportFile(BuildContext context, EventPlan plan) async {
+    if (_planFileBusy.value) return;
+    await exportPlanFile(
+      context,
+      plan,
+      widget.env.planFiles,
+      onBusy: _setPlanFileBusy,
+    );
   }
 
   void _open(String id) {
@@ -196,11 +226,21 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
                 icon: const Icon(Icons.input),
                 onPressed: _paste,
               ),
-              IconButton(
-                key: const Key('org-import-file'),
-                tooltip: PlanFileText.importFile,
-                icon: const Icon(Icons.file_open),
-                onPressed: _importFile,
+              ValueListenableBuilder<bool>(
+                valueListenable: _planFileBusy,
+                builder: (context, busy, _) => IconButton(
+                  key: const Key('org-import-file'),
+                  tooltip: PlanFileText.importFile,
+                  icon: busy
+                      ? const SizedBox(
+                          key: Key('org-import-busy'),
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.file_open),
+                  onPressed: busy ? null : _importFile,
+                ),
               ),
               if (widget.env.onLock != null)
                 IconButton(
@@ -231,6 +271,8 @@ class _OrganiserScreenState extends State<OrganiserScreen> {
                               env: widget.env,
                               planId: sel.planId,
                               onSwitch: _switchTo,
+                              busy: _planFileBusy,
+                              onExportFile: _exportFile,
                             ),
                     ),
                   ],
@@ -317,12 +359,16 @@ class _DetailScreen extends StatelessWidget {
     required this.env,
     required this.planId,
     required this.onSwitch,
+    required this.busy,
+    required this.onExportFile,
   });
 
   final OrganiserController controller;
   final OrganiserEnv env;
   final String planId;
   final void Function(BuildContext, String) onSwitch;
+  final ValueListenable<bool> busy;
+  final Future<void> Function(BuildContext, EventPlan) onExportFile;
 
   @override
   Widget build(BuildContext context) {
@@ -339,6 +385,8 @@ class _DetailScreen extends StatelessWidget {
                   env: env,
                   planId: planId,
                   onSwitch: onSwitch,
+                  busy: busy,
+                  onExportFile: onExportFile,
                 ),
         );
       },
@@ -354,6 +402,8 @@ class EventDetailView extends StatelessWidget {
     required this.env,
     required this.planId,
     required this.onSwitch,
+    required this.busy,
+    required this.onExportFile,
   });
 
   final OrganiserController controller;
@@ -362,6 +412,8 @@ class EventDetailView extends StatelessWidget {
 
   /// Shows another plan in place of this one (after a new secret).
   final void Function(BuildContext context, String planId) onSwitch;
+  final ValueListenable<bool> busy;
+  final Future<void> Function(BuildContext, EventPlan) onExportFile;
 
   @override
   Widget build(BuildContext context) {
@@ -464,11 +516,29 @@ class EventDetailView extends StatelessWidget {
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text(OrgText.reissue),
               ),
-              OutlinedButton(
-                key: const Key('org-export-file'),
-                onPressed: () =>
-                    exportPlanFile(context, plan, env.planFiles),
-                child: const Text(PlanFileText.exportFile),
+              ValueListenableBuilder<bool>(
+                valueListenable: busy,
+                builder: (context, working, _) => OutlinedButton(
+                  key: const Key('org-export-file'),
+                  onPressed: working
+                      ? null
+                      : () => onExportFile(context, plan),
+                  child: working
+                      ? const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              key: Key('org-export-busy'),
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 8),
+                            Text(PlanFileText.exportFile),
+                          ],
+                        )
+                      : const Text(PlanFileText.exportFile),
+                ),
               ),
             ],
           ),

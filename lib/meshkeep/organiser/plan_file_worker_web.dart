@@ -40,9 +40,14 @@ Future<Uint8List> _run(
     );
   }
   final completer = Completer<Uint8List>();
-  final base = Uri.parse(web.document.baseURI);
-  final script = base.resolve('meshkeep_plan_worker.js').toString();
-  final worker = web.Worker(script.toJS);
+  late final web.Worker worker;
+  try {
+    final base = Uri.parse(web.document.baseURI);
+    final script = base.resolve('meshkeep_plan_worker.js').toString();
+    worker = web.Worker(script.toJS);
+  } on Object {
+    return Future.error(const PlanFailure('Worker'));
+  }
 
   void stop() {
     worker.terminate();
@@ -78,6 +83,13 @@ Future<Uint8List> _run(
     ..['op'] = op.toJS
     ..['passphrase'] = passphrase.toJS
     ..[field] = bytes.toJS;
-  worker.postMessage(message);
+  try {
+    worker.postMessage(message);
+  } on Object {
+    stop();
+    if (!completer.isCompleted) {
+      completer.completeError(const PlanFailure('Worker'));
+    }
+  }
   return completer.future;
 }
