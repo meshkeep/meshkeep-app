@@ -28,6 +28,8 @@ jobs:
       - run: scripts/meshkeep/check-fork.sh
       - run: scripts/meshkeep/test-check-fork.sh
       - run: scripts/meshkeep/test-console-sw-manifest.sh
+      - run: pip install 'PyJWT[crypto]==2.10.1'
+      - run: python3 scripts/meshkeep/test_testflight_external.py
       - name: Rust toolchain (rust/rust-toolchain.toml)
         working-directory: rust
         run: rustup toolchain install && rustup show active-toolchain
