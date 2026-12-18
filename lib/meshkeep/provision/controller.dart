@@ -100,8 +100,12 @@ class ProvisionController extends ChangeNotifier {
   /// The link is the depot's access point, where `DEPOT_RESET` is refused.
   bool get overWifi => _link is WsProvisionLink;
 
-  bool get usbAllowed => links.platform == ProvisionPlatform.usbAndBle;
-  bool get bleAllowed => links.platform != ProvisionPlatform.none;
+  bool get usbAllowed =>
+      links.platform == ProvisionPlatform.usbAndBle ||
+      links.platform == ProvisionPlatform.usbOnly;
+  bool get bleAllowed =>
+      links.platform == ProvisionPlatform.usbAndBle ||
+      links.platform == ProvisionPlatform.bleOnly;
   bool get repeaterBuild => _prov?.repeater ?? false;
 
   /// The line to show when this platform cannot do something.
@@ -112,6 +116,7 @@ class ProvisionController extends ChangeNotifier {
       case ProvisionPlatform.bleOnly:
         return ProvText.iosNoUsb;
       case ProvisionPlatform.usbAndBle:
+      case ProvisionPlatform.usbOnly:
         return null;
     }
   }

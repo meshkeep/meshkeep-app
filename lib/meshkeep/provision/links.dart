@@ -12,6 +12,8 @@ import '../../utils/platform_info.dart';
 import '../bridge/api/provision.dart';
 import 'client.dart';
 import 'depot_wifi.dart';
+import 'serial_link.dart';
+import 'web_serial.dart';
 import 'ws_connect.dart';
 import 'ws_transport.dart';
 
@@ -24,12 +26,19 @@ enum ProvisionPlatform {
   /// Bluetooth only: iOS.
   bleOnly,
 
-  /// Neither: the web build.
+  /// USB serial only: the web build in a browser with Web Serial.
+  usbOnly,
+
+  /// Neither: the web build in any other browser.
   none,
 }
 
 ProvisionPlatform currentProvisionPlatform() {
-  if (PlatformInfo.isWeb) return ProvisionPlatform.none;
+  if (PlatformInfo.isWeb) {
+    return webSerialPorts().supported
+        ? ProvisionPlatform.usbOnly
+        : ProvisionPlatform.none;
+  }
   if (PlatformInfo.isIOS) return ProvisionPlatform.bleOnly;
   return ProvisionPlatform.usbAndBle;
 }
@@ -85,11 +94,18 @@ class AppProvisionLinks implements ProvisionLinks, WifiProvisionLinks {
   @override
   ProvisionPlatform get platform => currentProvisionPlatform();
 
+  /// Web Serial in the browser; the app's own serial service elsewhere.
+  final RawSerialPorts _web = webSerialPorts();
+
   @override
-  Future<List<String>> ports() => UsbSerialService().listPorts();
+  Future<List<String>> ports() =>
+      PlatformInfo.isWeb ? _web.list() : UsbSerialService().listPorts();
 
   @override
   Future<ProvisionLink> openUsb(String port) async {
+    if (PlatformInfo.isWeb) {
+      return SerialProvisionLink(await _web.open(port));
+    }
     final service = UsbSerialService();
     await service.connect(portName: port);
     return UsbProvisionLink(service);
