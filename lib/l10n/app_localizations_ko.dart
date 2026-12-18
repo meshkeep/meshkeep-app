@@ -9,7 +9,7 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
-  String get appTitle => 'Meshkeep';
+  String get appTitle => 'MeshCore Open';
 
   @override
   String get nav_contacts => '연락처';

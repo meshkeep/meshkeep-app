@@ -9,7 +9,7 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
-  String get appTitle => 'Meshkeep';
+  String get appTitle => 'MeshCore Open';
 
   @override
   String get nav_contacts => 'Kontakte';

@@ -9,7 +9,7 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
-  String get appTitle => 'Meshkeep';
+  String get appTitle => 'MeshCore Open';
 
   @override
   String get nav_contacts => 'Contacts';

@@ -9,7 +9,7 @@ class AppLocalizationsHu extends AppLocalizations {
   AppLocalizationsHu([String locale = 'hu']) : super(locale);
 
   @override
-  String get appTitle => 'Meshkeep';
+  String get appTitle => 'MeshCore Open';
 
   @override
   String get nav_contacts => 'Kapcsolatok';
