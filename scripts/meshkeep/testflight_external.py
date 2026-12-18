@@ -34,6 +34,8 @@ WHAT_TO_TEST = (
     "Pair a MeshCore radio, send and receive messages, and check the map and contact list. "
     "Report problems by email to " + FEEDBACK_EMAIL + "."
 )
+PROCESSING_TIMEOUT_SECONDS = 30 * 60
+PROCESSING_POLL_SECONDS = 60
 
 
 def token():
@@ -47,12 +49,15 @@ def token():
 
 
 _tok = None
+_tok_issued = None
 
 
 def call(method, path, body=None, query=None, ok_404=False):
-    global _tok
-    if _tok is None:
+    global _tok, _tok_issued
+    now = time.time()
+    if _tok is None or now - _tok_issued >= 600:
         _tok = token()
+        _tok_issued = now
     url = API + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
@@ -137,16 +142,37 @@ def ensure_review_detail(app, first, last, phone):
         log("Beta app review details are current.")
 
 
+def wait_for_processed_build(app, version, fetch=None, clock=time.monotonic, sleep=time.sleep,
+                            timeout=PROCESSING_TIMEOUT_SECONDS, interval=PROCESSING_POLL_SECONDS):
+    if fetch is None:
+        fetch = call
+    deadline = clock() + timeout
+    log("Waiting for App Store processing of version %s." % version)
+    while True:
+        r = fetch("GET", "/v1/builds", query={
+            "filter[app]": app, "filter[preReleaseVersion.version]": version,
+            "filter[expired]": "false", "filter[preReleaseVersion.platform]": "IOS",
+            "sort": "-uploadedDate", "limit": 1})
+        data = r.get("data") or []
+        state = None
+        if data:
+            b = data[0]
+            state = b["attributes"].get("processingState")
+            if state == "VALID":
+                log("Using build %s of version %s." % (b["attributes"]["version"], version))
+                return b["id"]
+            if state in ("FAILED", "INVALID"):
+                sys.exit("::error::Build %s of version %s failed App Store processing (%s)."
+                         % (b["id"], version, state))
+        if clock() >= deadline:
+            detail = " (processing state: %s)" % state if state else " (no build found)"
+            sys.exit("::error::Timed out after %d minutes waiting for version %s to finish App Store processing%s."
+                     % (timeout // 60, version, detail))
+        sleep(interval)
+
+
 def find_build(app, version):
-    r = call("GET", "/v1/builds", query={
-        "filter[app]": app, "filter[preReleaseVersion.version]": version,
-        "filter[processingState]": "VALID", "filter[expired]": "false",
-        "filter[preReleaseVersion.platform]": "IOS", "sort": "-uploadedDate", "limit": 1})
-    if not r["data"]:
-        sys.exit("::error::No processed build for version %s yet. Builds show as Processing for 10 to 30 minutes after upload; rerun later." % version)
-    b = r["data"][0]
-    log("Using build %s of version %s." % (b["attributes"]["version"], version))
-    return b["id"]
+    return wait_for_processed_build(app, version)
 
 
 def ensure_whats_new(build):

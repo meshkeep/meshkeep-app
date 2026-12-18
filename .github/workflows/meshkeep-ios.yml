@@ -19,6 +19,8 @@ jobs:
     # installed Xcode (26.x) is selected below, as App Store uploads need it.
     runs-on: macos-15
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.name }}
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -82,3 +84,24 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}"
+
+  external:
+    name: Send to external testers
+    needs: testflight
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_REVIEW_FIRST_NAME: ${{ secrets.ASC_REVIEW_FIRST_NAME }}
+      ASC_REVIEW_LAST_NAME: ${{ secrets.ASC_REVIEW_LAST_NAME }}
+      ASC_REVIEW_PHONE: ${{ secrets.ASC_REVIEW_PHONE }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install 'PyJWT[crypto]==2.10.1'
+      - name: Wait for processing and submit
+        env:
+          VERSION: ${{ needs.testflight.outputs.version }}
+        run: python3 scripts/meshkeep/testflight_external.py --version "$VERSION"
