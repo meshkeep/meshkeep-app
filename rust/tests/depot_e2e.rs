@@ -313,3 +313,38 @@ fn a_flood_unseals_to_the_record_a_companion_would_queue() {
         )]
     );
 }
+
+/// Seeds fixed in advance (meshkeep-spec#236), never to be changed.
+const LOSS_SEEDS: [u64; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+/// A splitmix64 stream: the loss pattern for one seed.
+fn loss_pattern(seed: u64) -> Drop {
+    let state = std::cell::Cell::new(seed);
+    Box::new(move |_, _, _| {
+        let mut z = state.get().wrapping_add(0x9e37_79b9_7f4a_7c15);
+        state.set(z);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        z % 100 < 20
+    })
+}
+
+#[test]
+fn a_send_is_stored_at_twenty_percent_loss_for_every_fixed_seed() {
+    let mut failures = vec![];
+    for seed in LOSS_SEEDS {
+        let mut w = World::new();
+        w.drop = loss_pattern(seed);
+        let id = w.send("Checkpoint 4 clear");
+        w.run(40 * MIN);
+        let (k, depots) = kind(&w, &id);
+        if (k, depots) != (OutboxStateKind::Stored, 1) {
+            failures.push(format!(
+                "seed {seed}: {k:?} ({depots} depots) at fake t={}s",
+                (w.now - 1000) / 1000
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
