@@ -5,6 +5,7 @@
 // ignore_for_file: implementation_imports, depend_on_referenced_packages
 
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -42,20 +43,50 @@ const vectorFile =
     '4d4b504c01a0860100000102030405060708090a0b0c0d0e0f101112131415161718191a1b64a248e1ebd8bec58b23db4de649af271e5614389789dc069109b339681e4eb8e648c73ee3c78d48dc3cfcfbd65dd334272bd4';
 
 class TestSealer extends PlanSealer {
-  const TestSealer();
+  const TestSealer({this.expectOffMain, this.inline = false})
+    : super(seed: seedSeal);
+
+  final int? expectOffMain;
+  final bool inline;
+
+  void _checkIsolate() {
+    if (expectOffMain != null && Isolate.current.hashCode == expectOffMain) {
+      throw StateError('plan work ran on the calling isolate');
+    }
+  }
 
   @override
-  Uint8List seal(Uint8List plaintext, String passphrase, MkRng rng) =>
-      testkitSealPlan(
-        plaintext: plaintext,
-        passphrase: passphrase,
-        iterations: 100000,
-        rng: rng,
-      );
+  Future<Uint8List> seal(Uint8List plaintext, String passphrase) => inline
+      ? Future.sync(() => sealNow(plaintext, passphrase))
+      : super.seal(plaintext, passphrase);
+
+  @override
+  Future<Uint8List> open(Uint8List file, String passphrase) => inline
+      ? Future.sync(() => openNow(file, passphrase))
+      : super.open(file, passphrase);
+
+  @override
+  Uint8List sealNow(Uint8List plaintext, String passphrase) {
+    _checkIsolate();
+    return testkitSealPlan(
+      plaintext: plaintext,
+      passphrase: passphrase,
+      iterations: 100000,
+      rng: makeRng(),
+    );
+  }
+
+  @override
+  Uint8List openNow(Uint8List file, String passphrase) {
+    _checkIsolate();
+    return super.openNow(file, passphrase);
+  }
 }
 
+const inlineSealer = TestSealer(inline: true);
+
 class FakeIo extends PlanFileIo {
-  FakeIo() : super(sealer: const TestSealer());
+  FakeIo() : super(sealer: inlineSealer);
 
   final saved = <String, Uint8List>{};
   Uint8List? picked;
@@ -74,14 +105,14 @@ Invite makeInvite({String name = 'Reading Half', int seed = seedPlan}) =>
     );
 
 EventPlan makePlan({String name = 'Reading Half', int seed = seedPlan}) =>
-    planFromInvite(makeInvite(name: name, seed: seed), '00000000000000a1', from);
+    planFromInvite(
+      makeInvite(name: name, seed: seed),
+      '00000000000000a1',
+      from,
+    );
 
-Uint8List seal(EventPlan p, [String passphrase = pass]) => sealPlanFile(
-  p,
-  passphrase,
-  MkRng.seeded(seed: seedSeal),
-  sealer: const TestSealer(),
-);
+Future<Uint8List> seal(EventPlan p, [String passphrase = pass]) =>
+    sealPlanFile(p, passphrase, sealer: inlineSealer);
 
 void main() {
   setUpAll(() async => MeshkeepCore.init());
@@ -93,27 +124,40 @@ void main() {
       expect(planFileName('!!'), 'event.mkplan');
     });
 
-    test('round trip through the bridge keeps the plan', () {
+    test('round trip through the bridge keeps the plan', () async {
       final p = addPlannedDepot(makePlan(), 'Tower', [], from, notes: 'n');
-      final file = seal(p);
+      final file = await seal(p);
       expect(utf8.decode(file.sublist(0, 4)), 'MKPL');
-      final back = openPlanFile(file, pass, sealer: const TestSealer());
+      final back = await openPlanFile(file, pass, sealer: inlineSealer);
       expect(back.toJson(), p.toJson());
     });
 
-    test('the same seed seals the same bytes', () {
-      expect(seal(makePlan()), seal(makePlan()));
+    test('the same seed seals the same bytes', () async {
+      expect(await seal(makePlan()), await seal(makePlan()));
     });
 
-    test('opens the core vector', () {
+    test('seal and open run off the calling isolate on native', () async {
+      final main = Isolate.current.hashCode;
+      final sealer = TestSealer(expectOffMain: main);
+      final p = makePlan();
+      final file = await sealPlanFile(p, pass, sealer: sealer);
+      final back = await openPlanFile(file, pass, sealer: sealer);
+      expect(back.toJson(), p.toJson());
+    });
+
+    test('opens the core vector', () async {
       final plain = core.openPlan(
         file: unhex(vectorFile)!,
         passphrase: 'caf\u00e9 au lait',
       );
       expect(utf8.decode(plain), '{"format":1,"event":"Reading Half"}');
       // That plaintext is JSON but not a plan.
-      expect(
-        () => openPlanFile(unhex(vectorFile)!, 'caf\u00e9 au lait'),
+      await expectLater(
+        openPlanFile(
+          unhex(vectorFile)!,
+          'caf\u00e9 au lait',
+          sealer: inlineSealer,
+        ),
         throwsA(
           isA<PlanFileException>().having(
             (e) => e.message,
@@ -132,31 +176,36 @@ void main() {
       expect(utf8.decode(plain), '{"format":1,"event":"Reading Half"}');
     });
 
-    test('wrong passphrase, damage and foreign files give one-line errors', () {
-      final file = seal(makePlan());
-      Matcher say(String m) => throwsA(
-        isA<PlanFileException>().having((e) => e.message, 'message', m),
-      );
-      expect(
-        () => openPlanFile(file, 'another one!'),
-        say(PlanFileText.wrongOrDamaged),
-      );
-      final bad = Uint8List.fromList(file)..[file.length - 1] ^= 1;
-      expect(() => openPlanFile(bad, pass), say(PlanFileText.wrongOrDamaged));
-      expect(
-        () => openPlanFile(Uint8List.fromList(List.filled(80, 7)), pass),
-        say(PlanFileText.notPlan),
-      );
-      expect(
-        () => sealPlanFile(
-          makePlan(),
-          'short',
-          MkRng.seeded(seed: seedSeal),
-          sealer: const TestSealer(),
-        ),
-        say(PlanFileText.badLength),
-      );
-    });
+    test(
+      'wrong passphrase, damage and foreign files give one-line errors',
+      () async {
+        final file = await seal(makePlan());
+        Matcher say(String m) => throwsA(
+          isA<PlanFileException>().having((e) => e.message, 'message', m),
+        );
+        await expectLater(
+          openPlanFile(file, 'another one!', sealer: inlineSealer),
+          say(PlanFileText.wrongOrDamaged),
+        );
+        final bad = Uint8List.fromList(file)..[file.length - 1] ^= 1;
+        await expectLater(
+          openPlanFile(bad, pass, sealer: inlineSealer),
+          say(PlanFileText.wrongOrDamaged),
+        );
+        await expectLater(
+          openPlanFile(
+            Uint8List.fromList(List.filled(80, 7)),
+            pass,
+            sealer: inlineSealer,
+          ),
+          say(PlanFileText.notPlan),
+        );
+        await expectLater(
+          sealPlanFile(makePlan(), 'short', sealer: inlineSealer),
+          say(PlanFileText.badLength),
+        );
+      },
+    );
   });
 
   group('screens', () {
@@ -186,7 +235,9 @@ void main() {
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       await t.pumpWidget(
-        MaterialApp(home: OrganiserScreen(controller: controller, env: env())),
+        MaterialApp(
+          home: OrganiserScreen(controller: controller, env: env()),
+        ),
       );
       await t.pumpAndSettle();
     }
@@ -198,7 +249,9 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    testWidgets('export: passphrases must match, then a file is saved', (t) async {
+    testWidgets('export: passphrases must match, then a file is saved', (
+      t,
+    ) async {
       await controller.create(makeInvite());
       await pump(t);
       await t.tap(find.text('Reading Half'));
@@ -212,10 +265,10 @@ void main() {
 
       await enter(t, pass, pass);
       expect(io.saved.keys, ['reading-half.mkplan']);
-      final back = openPlanFile(
+      final back = await openPlanFile(
         io.saved.values.single,
         pass,
-        sealer: const TestSealer(),
+        sealer: inlineSealer,
       );
       expect(back.eventName, 'Reading Half');
     });
@@ -233,7 +286,7 @@ void main() {
     });
 
     testWidgets('import: a new event is added and opened', (t) async {
-      io.picked = seal(makePlan(seed: seedSeal, name: 'Other Event'));
+      io.picked = await seal(makePlan(seed: seedSeal, name: 'Other Event'));
       await pump(t);
       await t.tap(find.byKey(const Key('org-import-file')));
       await t.pumpAndSettle();
@@ -242,7 +295,7 @@ void main() {
     });
 
     testWidgets('import: a wrong passphrase adds nothing', (t) async {
-      io.picked = seal(makePlan());
+      io.picked = await seal(makePlan());
       await pump(t);
       await t.tap(find.byKey(const Key('org-import-file')));
       await t.pumpAndSettle();
@@ -253,7 +306,7 @@ void main() {
 
     testWidgets('import: an older file is refused', (t) async {
       final id = await controller.create(makeInvite());
-      final v1 = seal(controller.byId(id)!);
+      final v1 = await seal(controller.byId(id)!);
       await controller.issued(
         controller.byId(id)!,
         reissueInvite(
@@ -272,12 +325,14 @@ void main() {
       expect(controller.byId(id)!.parsed.version, 2);
     });
 
-    testWidgets('import: a replaced secret asks before adding a live plan', (t) async {
+    testWidgets('import: a replaced secret asks before adding a live plan', (
+      t,
+    ) async {
       final id = await controller.create(makeInvite());
       final old = controller.byId(id)!;
       await controller.issued(old, makeInvite(seed: seedSeal));
       expect(controller.byId(id)!.replaced, isTrue);
-      io.picked = seal(old);
+      io.picked = await seal(old);
       await pump(t);
 
       await t.tap(find.byKey(const Key('org-import-file')));
@@ -296,11 +351,13 @@ void main() {
       expect(controller.plans, hasLength(3));
     });
 
-    testWidgets('import: the same event replaces the plan after asking', (t) async {
+    testWidgets('import: the same event replaces the plan after asking', (
+      t,
+    ) async {
       final id = await controller.create(makeInvite());
       var edited = controller.byId(id)!;
       edited = addPlannedDepot(edited, 'From file', [], from);
-      io.picked = seal(edited);
+      io.picked = await seal(edited);
       expect(controller.byId(id)!.depots, isEmpty);
       await pump(t);
 
@@ -323,4 +380,3 @@ void main() {
     });
   });
 }
-

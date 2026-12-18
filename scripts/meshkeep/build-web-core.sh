@@ -32,10 +32,11 @@ rm -rf "$out"
 wasm-bindgen --target no-modules --no-typescript --out-dir "$out" --out-name meshkeep_bridge \
   "$target_dir/wasm32-unknown-unknown/release/meshkeep_bridge.wasm"
 
-# A classic script's top-level `let` is not a property of window, and
-# flutter_rust_bridge looks the glue up on window. Set it here so the app does
-# not need `new Function`, which a CSP without 'unsafe-eval' blocks.
-printf '\nwindow.wasm_bindgen = wasm_bindgen;\n' >> "$out/meshkeep_bridge.js"
+# A classic script's top-level `let` is not a property of the global object,
+# and flutter_rust_bridge and the plan worker look the glue up there. Set it
+# here so neither needs `new Function`, which a CSP without 'unsafe-eval'
+# blocks. globalThis works in the page and in a worker.
+printf '\nglobalThis.wasm_bindgen = wasm_bindgen;\n' >> "$out/meshkeep_bridge.js"
 
 if command -v wasm-opt >/dev/null 2>&1; then
   wasm-opt -Os --all-features \

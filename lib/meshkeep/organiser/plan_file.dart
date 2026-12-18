@@ -7,9 +7,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../bridge/api/error.dart';
-import '../bridge/api/rng.dart';
-import '../bridge/api/seal.dart' as core;
 import 'plan.dart';
+import 'plan_sealer.dart';
+
+export 'plan_sealer.dart' show PlanSealer;
 
 const String planFileExtension = 'mkplan';
 
@@ -59,19 +60,8 @@ String planFileName(String eventName) {
   return '${s.isEmpty ? 'event' : s}.$planFileExtension';
 }
 
-/// Seals and opens plan bytes. Tests replace it to lower the iteration count.
-class PlanSealer {
-  const PlanSealer();
-
-  Uint8List seal(Uint8List plaintext, String passphrase, MkRng rng) =>
-      core.sealPlan(plaintext: plaintext, passphrase: passphrase, rng: rng);
-
-  Uint8List open(Uint8List file, String passphrase) =>
-      core.openPlan(file: file, passphrase: passphrase);
-}
-
-PlanFileException _mapped(MkError e) {
-  switch (e.code) {
+PlanFileException _mapped(String code) {
+  switch (code) {
     case 'BadPassphraseLength':
       return const PlanFileException(PlanFileText.badLength);
     case 'NotASealedFile':
@@ -81,35 +71,40 @@ PlanFileException _mapped(MkError e) {
   }
 }
 
-/// The sealed file for [plan]. Replaced plans are not exported.
-Uint8List sealPlanFile(
+/// The sealed file for [plan]. Replaced plans are not exported. Runs off the
+/// calling isolate on native and in a web worker on web.
+Future<Uint8List> sealPlanFile(
   EventPlan plan,
-  String passphrase,
-  MkRng rng, {
+  String passphrase, {
   PlanSealer sealer = const PlanSealer(),
-}) {
+}) async {
   final plain = Uint8List.fromList(utf8.encode(jsonEncode(plan.toJson())));
   try {
-    return sealer.seal(plain, passphrase, rng);
+    return await sealer.seal(plain, passphrase);
+  } on PlanFailure catch (e) {
+    throw _mapped(e.code);
   } on MkError catch (e) {
-    throw _mapped(e);
+    throw _mapped(e.code);
   } finally {
     plain.fillRange(0, plain.length, 0);
   }
 }
 
 /// The plan in [file]. Throws [PlanFileException] for a wrong passphrase, a
-/// damaged file, or a sealed file that is not a plan.
-EventPlan openPlanFile(
+/// damaged file, or a sealed file that is not a plan. Runs off the calling
+/// isolate on native and in a web worker on web.
+Future<EventPlan> openPlanFile(
   Uint8List file,
   String passphrase, {
   PlanSealer sealer = const PlanSealer(),
-}) {
+}) async {
   Uint8List plain;
   try {
-    plain = sealer.open(file, passphrase);
+    plain = await sealer.open(file, passphrase);
+  } on PlanFailure catch (e) {
+    throw _mapped(e.code);
   } on MkError catch (e) {
-    throw _mapped(e);
+    throw _mapped(e.code);
   }
   try {
     final j = jsonDecode(utf8.decode(plain));
