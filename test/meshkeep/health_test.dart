@@ -39,11 +39,8 @@ const min30 = Duration(minutes: 30);
 
 /// The health tests' clock: monotonic time starts at 10000000 ms, one hour
 /// after [from].
-FakeClock healthClock() => FakeClock(
-  mono: 10000000,
-  monoOrigin: 10000000,
-  unixAtOrigin: from + 3600,
-);
+FakeClock healthClock() =>
+    FakeClock(mono: 10000000, monoOrigin: 10000000, unixAtOrigin: from + 3600);
 
 class FakeSource implements HealthSource {
   FakeSource({
@@ -120,14 +117,15 @@ class _FakeSession extends MeshkeepSession {
         host: r.host,
         clock: r.clock,
         store: r.store,
-        makeRunner: ({
-          required host,
-          required records,
-          required invite,
-          required terms,
-          required senderPrefix,
-          required slotName,
-        }) => r.runner,
+        makeRunner:
+            ({
+              required host,
+              required records,
+              required invite,
+              required terms,
+              required senderPrefix,
+              required slotName,
+            }) => r.runner,
       );
 
   Invite? _joined;
@@ -277,6 +275,21 @@ void main() {
       expect(v.held, 9);
       expect(VisitFacts.fromJson(null).usedPercent, isNull);
     });
+
+    test('firmware and announcements are read; bad entries dropped', () {
+      final v = VisitFacts.fromJson({
+        'firmware': '0.3.1',
+        'announcements': [
+          {'t': 600, 'kind': 1, 'where': 0, 'prefixes': 2},
+          {'t': 'x'},
+          {'t': 300, 'kind': 0, 'where': 255, 'prefixes': 0},
+        ],
+      });
+      expect(v.firmware, '0.3.1');
+      expect(v.announcements.map((a) => a.timeS), [600, 300]);
+      expect(VisitFacts.fromJson({'firmware': 3}).firmware, isNull);
+      expect(VisitFacts.fromJson(const {}).announcements, isEmpty);
+    });
   });
 
   group('report', () {
@@ -380,6 +393,39 @@ void main() {
       expect(find.text('50 min ago'), findsOneWidget);
       expect(find.textContaining('Not heard for'), findsNothing);
     });
+
+    testWidgets(
+      'last-visit table shows firmware, oldest, epoch, announcements',
+      (t) async {
+        final clock = healthClock();
+        await pump(
+          t,
+          makePlan(
+            visit1: {
+              'at': from + 600,
+              'firmware': '0.3.1',
+              'epoch': 7,
+              'held': 4,
+              'oldestHeldS': 5400,
+              'announcements': [
+                for (var i = 0; i < 8; i++)
+                  {'t': 3600 - i * 60, 'kind': 0, 'where': 0, 'prefixes': 0},
+              ],
+            },
+          ),
+          null,
+          clock,
+        );
+        expect(find.text('0.3.1'), findsOneWidget);
+        expect(find.text('1 h 30 min'), findsOneWidget);
+        expect(find.text('7'), findsOneWidget);
+        expect(find.textContaining('1 h up: idle, zero-hop'), findsOneWidget);
+        expect(
+          find.textContaining('53 min up: idle, zero-hop'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('a depot never heard and a depot with a new epoch', (t) async {
       final clock = healthClock();

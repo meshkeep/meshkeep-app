@@ -39,6 +39,8 @@ abstract final class HealthText {
   static const String storeUsed = 'Store used';
   static const String held = 'Held';
   static const String faults = 'Faults';
+  static const String firmware = 'Firmware';
+  static const String announcements = 'Last announcements';
   static const String sender = 'Sender';
   static const String lastMessage = 'Last message';
   static const String pathKnown = 'Known';

@@ -5,6 +5,7 @@
 
 import 'dart:typed_data';
 
+import '../../provision/announcements.dart';
 import '../../util/hex.dart';
 import '../plan.dart';
 
@@ -79,6 +80,8 @@ class VisitFacts {
     this.oldestHeldS,
     this.epoch,
     this.faults,
+    this.firmware,
+    this.announcements = const [],
     this.pathsDiffer = false,
   });
 
@@ -97,6 +100,14 @@ class VisitFacts {
       oldestHeldS: n(pick('oldestHeldS')),
       epoch: n(pick('epoch')),
       faults: f is int ? f : (f is List ? f.length : null),
+      firmware: visit['firmware'] is String
+          ? visit['firmware'] as String
+          : null,
+      announcements: [
+        if (visit['announcements'] is List)
+          for (final a in visit['announcements'] as List)
+            ?Announcement.fromJson(a),
+      ],
       pathsDiffer: visit['pathsMatch'] == false,
     );
   }
@@ -107,6 +118,10 @@ class VisitFacts {
   final int? held;
   final int? oldestHeldS;
   final int? epoch;
+  final String? firmware;
+
+  /// The depot's last announcements at the visit, newest first, at most 8.
+  final List<Announcement> announcements;
 
   /// A fault count or bit set; non-zero is a fault.
   final int? faults;
