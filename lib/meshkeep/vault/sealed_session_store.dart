@@ -413,6 +413,7 @@ Map<String, Object?> _entryJson(HistoryEntry e) => {
       'digest': hexOf(e.message!.digest),
     },
   if (e.senderTs != null) 'senderTs': e.senderTs,
+  if (e.reference != null) 'reference': hexOf(e.reference!),
   if (e.text != null) 'text': e.text,
   if (e.state != null)
     'state': {
@@ -442,6 +443,7 @@ HistoryEntry? _entryFrom(Map j) {
             digest: _unhex(m['digest'] as String),
           ),
     senderTs: j['senderTs'] as int?,
+    reference: j['reference'] == null ? null : _unhex(j['reference'] as String),
     text: j['text'] as String?,
     state: s == null
         ? null

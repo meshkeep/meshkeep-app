@@ -83,9 +83,13 @@ pub struct HistoryEntry {
     pub sender_ts: Option<u32>,
     pub text: Option<String>,
     pub state: Option<OutboxState>,
+    /// For a radio `Queued` message: its 12-byte client reference, so own
+    /// sends stay recognisable after a restart.
+    pub reference: Option<Vec<u8>>,
 }
 
-const ENTRY_VERSION: u8 = 1;
+const ENTRY_VERSION: u8 = 2;
+const ENTRY_VERSION_OLD: u8 = 1;
 
 fn put_id(w: &mut Vec<u8>, id: &MessageId) -> Result<(), MkError> {
     let id = id_from(id)?;
@@ -140,6 +144,12 @@ fn encode(e: &HistoryEntry) -> Result<Vec<u8>, MkError> {
             w.push(2);
             put_id(&mut w, need(e.message.as_ref())?)?;
             w.extend_from_slice(&need(e.sender_ts)?.to_le_bytes());
+            let reference = e.reference.as_deref().unwrap_or(&[]);
+            if reference.len() > u8::MAX as usize {
+                return Err(MkError::argument("reference too long"));
+            }
+            w.push(reference.len() as u8);
+            w.extend_from_slice(reference);
             w.extend_from_slice(need(e.text.as_ref())?.as_bytes());
         }
         HistoryKind::State => {
@@ -180,13 +190,15 @@ fn empty(kind: HistoryKind) -> HistoryEntry {
         sender_ts: None,
         text: None,
         state: None,
+        reference: None,
     }
 }
 
-/// An entry this version wrote, or none (newer or damaged entries are
-/// skipped).
+/// An entry this version wrote (or version 1 wrote), or none when newer or
+/// damaged.
 fn decode(b: &[u8]) -> Option<HistoryEntry> {
-    if b.first() != Some(&ENTRY_VERSION) {
+    let version = *b.first()?;
+    if version != ENTRY_VERSION && version != ENTRY_VERSION_OLD {
         return None;
     }
     let kind = *b.get(1)?;
@@ -197,12 +209,27 @@ fn decode(b: &[u8]) -> Option<HistoryEntry> {
             payload: Some(body.get(4..)?.to_vec()),
             ..empty(HistoryKind::Heard)
         }),
-        2 => Some(HistoryEntry {
-            message: Some(read_id(body)?),
-            sender_ts: Some(u32::from_le_bytes(body.get(18..22)?.try_into().ok()?)),
-            text: Some(String::from_utf8(body.get(22..)?.to_vec()).ok()?),
-            ..empty(HistoryKind::Own)
-        }),
+        2 => {
+            let sender_ts = u32::from_le_bytes(body.get(18..22)?.try_into().ok()?);
+            if version == ENTRY_VERSION_OLD {
+                return Some(HistoryEntry {
+                    message: Some(read_id(body)?),
+                    sender_ts: Some(sender_ts),
+                    text: Some(String::from_utf8(body.get(22..)?.to_vec()).ok()?),
+                    ..empty(HistoryKind::Own)
+                });
+            }
+            let n = usize::from(*body.get(22)?);
+            let reference = body.get(23..23 + n)?.to_vec();
+            let text = body.get(23 + n..)?.to_vec();
+            Some(HistoryEntry {
+                message: Some(read_id(body)?),
+                sender_ts: Some(sender_ts),
+                reference: (!reference.is_empty()).then_some(reference),
+                text: Some(String::from_utf8(text).ok()?),
+                ..empty(HistoryKind::Own)
+            })
+        }
         3 => {
             let s = body.get(18..21)?;
             Some(HistoryEntry {
@@ -565,7 +592,24 @@ mod tests {
         for e in es {
             assert_eq!(decode(&encode(&e).unwrap()), Some(e));
         }
-        assert_eq!(decode(&[2, 1, 0, 0, 0, 0]), None, "newer version skipped");
+        let with_ref = HistoryEntry {
+            message: Some(id()),
+            sender_ts: Some(1_767_300_001),
+            reference: Some(vec![7; 12]),
+            text: Some("Water at 12".into()),
+            ..empty(HistoryKind::Own)
+        };
+        assert_eq!(decode(&encode(&with_ref).unwrap()), Some(with_ref));
+        let mut old = vec![1u8, 2];
+        old.extend_from_slice(&[
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+        ]);
+        old.extend_from_slice(&10u32.to_le_bytes());
+        old.extend_from_slice(b"old");
+        let decoded = decode(&old).unwrap();
+        assert_eq!(decoded.reference, None);
+        assert_eq!(decoded.text.as_deref(), Some("old"));
+        assert_eq!(decode(&[3, 1, 0, 0, 0, 0]), None, "newer version skipped");
     }
 
     #[test]

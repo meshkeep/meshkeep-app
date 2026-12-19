@@ -56,6 +56,7 @@ class RadioSession extends ChangeNotifier {
 
   final _applied = StreamController<AppliedRadioEvent>.broadcast(sync: true);
   final _gaps = StreamController<void>.broadcast(sync: true);
+  final _progress = StreamController<void>.broadcast(sync: true);
 
   /// Journal events whose effects and cursor were durably stored, in order.
   Stream<AppliedRadioEvent> get events => _applied.stream;
@@ -63,11 +64,27 @@ class RadioSession extends ChangeNotifier {
   /// A GAP was reported and ReportState sent for all channels.
   Stream<void> get gaps => _gaps.stream;
 
+  /// Connection, session and catch-up changes, for pending sends.
+  Stream<void> get progress => _progress.stream;
+
+  /// Changes each time a new HELLO/READ_EVENTS cycle starts.
+  int get sessionSerial => _sessionSerial;
+  int _sessionSerial = 0;
+
+  /// True once READ_EVENTS has applied every event up to the next sequence
+  /// the current session's HELLO gave.
+  bool get caughtUpToHello => _caughtUp;
+  bool _caughtUp = false;
+  int _helloNext = 0;
+
   RadioState _state = const RadioState();
   RadioState get state => _state;
 
   /// The connected radio's public key as hex, once known.
   String? get radioKey => _radioKey ?? link.radioKey;
+
+  /// The connected radio's name, when the link knows it.
+  String? get radioName => link.radioName;
 
   /// Steps that threw. Kept for tests and diagnostics; the session retries on
   /// the next handshake or radio change.
@@ -219,8 +236,20 @@ class RadioSession extends ChangeNotifier {
     _pokeOps();
     _applied.close();
     _gaps.close();
+    _progress.close();
     link.dispose();
     super.dispose();
+  }
+
+  void _notifyProgress() {
+    if (!_started || _progress.isClosed) return;
+    _progress.add(null);
+  }
+
+  void _updateCaughtUp() {
+    if (_cursorJournalId == _journalId && _cursor >= _helloNext) {
+      _caughtUp = true;
+    }
   }
 
   // ---- connection and handshake triggers ----
@@ -262,7 +291,11 @@ class RadioSession extends ChangeNotifier {
     _radioKey = null;
     _client = null;
     _handshakePending = false;
+    _helloNext = 0;
+    _caughtUp = false;
+    _sessionSerial++;
     _emit();
+    _notifyProgress();
     _pokeOps();
   }
 
@@ -430,7 +463,11 @@ class RadioSession extends ChangeNotifier {
     _hello = hello;
     _radioKey = key;
     _journalId = hello.journalId;
+    _helloNext = hello.nextSequence;
+    _caughtUp = false;
+    _sessionSerial++;
     _client = ProvClient(f: result.frameBudget, firstTag: 1);
+    _notifyProgress();
 
     if (!renewal) {
       final unix = clock.unixS;
@@ -548,7 +585,11 @@ class RadioSession extends ChangeNotifier {
       _held = Map.of(_held);
       _channelsKnown = sent.listKnown;
       _emit();
-      if (_channelsKnown) return;
+      if (_channelsKnown) {
+        _updateCaughtUp();
+        _notifyProgress();
+        return;
+      }
     } else {
       // GAP, or no stored cursor: the journal cannot be trusted to name
       // every channel, so ask for a full ReportState and collect up to
@@ -573,6 +614,8 @@ class RadioSession extends ChangeNotifier {
     }
     if (status != statusOk) _gaps.add(null);
     _emit();
+    _updateCaughtUp();
+    _notifyProgress();
   }
 
   void _onPush(Uint8List frame) {
@@ -606,6 +649,7 @@ class RadioSession extends ChangeNotifier {
             message: id,
             senderTs: ts,
             text: text,
+            reference: e.reference,
           ),
         ];
       case RadioEventKind.state:
@@ -751,6 +795,9 @@ class RadioSession extends ChangeNotifier {
     }
     _applied.add(AppliedRadioEvent(seq, event, journalId));
     _emit();
+    final wasCaughtUp = _caughtUp;
+    _updateCaughtUp();
+    if (_caughtUp != wasCaughtUp) _notifyProgress();
   }
 
   void _setStock() {
@@ -765,7 +812,9 @@ class RadioSession extends ChangeNotifier {
     _reporting = false;
     _reportDone = null;
     _commitBlocked = false;
+    _caughtUp = false;
     _emit();
+    _notifyProgress();
     _pokeOps();
   }
 
@@ -781,7 +830,9 @@ class RadioSession extends ChangeNotifier {
     _reporting = false;
     _reportDone = null;
     _commitBlocked = false;
+    _caughtUp = false;
     _emit();
+    _notifyProgress();
     _pokeOps();
   }
 

@@ -24,14 +24,16 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
     int? mtu = 176,
     bool isBle = true,
     this.key,
+    this.name,
     TestRadio? radio,
   }) : _mtu = mtu,
        _isBle = isBle,
        radio = radio ?? TestRadio(seed: seed);
 
   final int seed;
-  final TestRadio radio;
+  TestRadio radio;
   String? key;
+  String? name;
   int? _mtu;
   bool _isBle;
 
@@ -60,6 +62,10 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
 
   /// Rewrites every frame from the radio before delivery.
   Uint8List Function(Uint8List frame)? transformOut;
+
+  /// Drops the next Meshkeep command frame before the radio sees it, as a
+  /// send lost on the link before dispatch.
+  bool dropNextMeshkeep = false;
 
   final _frames = StreamController<Uint8List>.broadcast(sync: true);
   final _handshakes = StreamController<void>.broadcast(sync: true);
@@ -105,6 +111,9 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
 
   @override
   String? get radioKey => key;
+
+  @override
+  String? get radioName => name;
 
   @override
   Listenable get changes => this;
@@ -178,6 +187,10 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
     if (silent) return;
     if (frame.isEmpty) return;
     if (frame[0] != cmdMeshkeep) return;
+    if (dropNextMeshkeep) {
+      dropNextMeshkeep = false;
+      return;
+    }
     if (stockMode) {
       if (frame.length > 1 && frame[1] == opHello) {
         _helloRejectedCount++;

@@ -350,6 +350,13 @@ class MeshkeepSession extends ChangeNotifier {
     if (utf8.encode(text).length > maxTextBytes) {
       return _setNotice(MkText.tooLong);
     }
+    final inv = _invite;
+    final now = clock.unixS;
+    if (inv != null &&
+        now != null &&
+        (now < inv.validFrom || now > inv.validUntil)) {
+      return _setNotice(MkText.outsideWindow);
+    }
     _notice = null;
     // A refusal sets the notice through its event before this returns.
     if (r.send(text) == null) return _setNotice(_notice ?? MkText.notSent);
@@ -359,6 +366,37 @@ class MeshkeepSession extends ChangeNotifier {
   void retry(MessageId id) => _runner?.retry(id);
 
   void discard(MessageId id) => _runner?.discard(id);
+
+  /// The state line for [item], with the radio engine's wording for an
+  /// absent radio or an unconfirmed send.
+  String? stateTextFor(ViewItem item) {
+    final r = _runner;
+    if (r is RadioChannelEngine) {
+      final override = r.stateTextFor(item);
+      if (override != null) return override;
+    }
+    final state = item.state;
+    return state == null ? null : MkText.state(state);
+  }
+
+  /// True when [item] is on a Meshkeep radio that is not the connected one,
+  /// and may be sent again on the current radio.
+  bool canSendAgain(ViewItem item) {
+    final r = _runner;
+    return r is RadioChannelEngine && r.canSendAgain(item);
+  }
+
+  String? sendAgainWarning(ViewItem item) {
+    final r = _runner;
+    return r is RadioChannelEngine ? r.sendAgainWarning(item) : null;
+  }
+
+  void sendAgain(ViewItem item) {
+    final r = _runner;
+    if (r is RadioChannelEngine) {
+      if (!r.sendAgain(item)) _setNotice(MkText.notSent);
+    }
+  }
 
   /// Asks every depot for older messages.
   void catchUp() {
@@ -890,4 +928,6 @@ RadioRunnerFactory radioRunnerFactory(EngineClock clock) =>
       secret: invite.secret,
       channelHash: channelHash,
       depots: invite.depots,
+      validFrom: invite.validFrom,
+      validUntil: invite.validUntil,
     );

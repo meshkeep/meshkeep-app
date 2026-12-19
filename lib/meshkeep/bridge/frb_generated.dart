@@ -6984,8 +6984,8 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   HistoryEntry dco_decode_history_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return HistoryEntry(
       kind: dco_decode_history_kind(arr[0]),
       payload: dco_decode_opt_list_prim_u_8_strict(arr[1]),
@@ -6994,6 +6994,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       senderTs: dco_decode_opt_box_autoadd_u_32(arr[4]),
       text: dco_decode_opt_String(arr[5]),
       state: dco_decode_opt_box_autoadd_outbox_state(arr[6]),
+      reference: dco_decode_opt_list_prim_u_8_strict(arr[7]),
     );
   }
 
@@ -8852,6 +8853,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     var var_senderTs = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_text = sse_decode_opt_String(deserializer);
     var var_state = sse_decode_opt_box_autoadd_outbox_state(deserializer);
+    var var_reference = sse_decode_opt_list_prim_u_8_strict(deserializer);
     return HistoryEntry(
       kind: var_kind,
       payload: var_payload,
@@ -8860,6 +8862,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       senderTs: var_senderTs,
       text: var_text,
       state: var_state,
+      reference: var_reference,
     );
   }
 
@@ -11158,6 +11161,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     sse_encode_opt_box_autoadd_u_32(self.senderTs, serializer);
     sse_encode_opt_String(self.text, serializer);
     sse_encode_opt_box_autoadd_outbox_state(self.state, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.reference, serializer);
   }
 
   @protected

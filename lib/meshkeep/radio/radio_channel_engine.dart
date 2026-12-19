@@ -1,6 +1,6 @@
 // Meshkeep: the channel engine for a channel the Meshkeep radio runs
-// (meshkeep-spec#330). It is the second engine behind [ChannelRunner]: the
-// radio owns the outbox and member sync, its journal supplies the events,
+// (meshkeep-spec#330, #331). It is the second engine behind [ChannelRunner]:
+// the radio owns the outbox and member sync, its journal supplies the events,
 // and this engine applies them to the same history and view the stock engine
 // uses, emits the same [MemberEvent]s for the channel screen, and sends the
 // few commands the user asks for.
@@ -19,9 +19,44 @@ import '../bridge/api/view.dart';
 import '../engine/channel_engine.dart' show ChannelEngineState;
 import '../engine/channel_runner.dart';
 import '../engine/clock.dart';
+import '../ui/strings.dart';
 import '../util/hex.dart';
+import 'install_id.dart';
 import 'radio_cursor_store.dart';
 import 'radio_session.dart';
+import 'radio_state.dart' show RadioKind;
+
+class _Origin {
+  const _Origin(this.key, this.name);
+
+  final String key;
+  final String name;
+}
+
+class _PendingSend {
+  _PendingSend({
+    required this.reference,
+    required this.text,
+    required this.radioKey,
+    required this.radioName,
+    required this.senderTs,
+    required this.syntheticId,
+    required this.sentSession,
+  });
+
+  final Uint8List reference;
+  final String text;
+  final String radioKey;
+  final String radioName;
+  final int senderTs;
+  final MessageId syntheticId;
+  final int sentSession;
+  bool failed = false;
+  bool inflight = false;
+  bool queuedSeen = false;
+  bool removed = false;
+  String? lastAttemptToken;
+}
 
 /// One Meshkeep channel run by the radio in front of the app.
 class RadioChannelEngine implements ChannelRunner {
@@ -33,7 +68,10 @@ class RadioChannelEngine implements ChannelRunner {
     required this.secret,
     required this.channelHash,
     this.installId,
+    this.install,
     this.depots = const [],
+    this.validFrom = 0,
+    this.validUntil = 0xffffffff,
   }) : _keys = ChannelKeys.fromSecret(secret: secret);
 
   final RadioSession radio;
@@ -44,11 +82,30 @@ class RadioChannelEngine implements ChannelRunner {
   final int channelHash;
 
   /// This install's 8-byte ID, for telling its own sends from another phone's
-  /// on the same radio. Null until sending exists.
+  /// on the same radio. Null until the app's stored ID is loaded.
   final Uint8List? installId;
+
+  /// The install ID and counter; tests pass one fixed, the app loads or
+  /// creates the stored one.
+  final InstallId? install;
 
   /// The depots pinned in the invite, for an earlier-on-depot report on GAP.
   final List<Uint8List> depots;
+
+  /// The invite's validity window, judged by the phone's clock, both ends
+  /// included.
+  final int validFrom;
+  final int validUntil;
+
+  InstallId? _install;
+  String _currentKey = '';
+  final Map<String, String> _radioNames = {};
+  final List<_PendingSend> _pending = [];
+  final Map<MessageId, _PendingSend> _pendingBySynthetic = {};
+  final Map<MessageId, _Origin> _originById = {};
+  int _radioEpoch = 0;
+  bool _ready = false;
+  Future<void> _work = Future<void>.value();
 
   final ChannelKeys _keys;
   final _view = ChannelView();
@@ -96,13 +153,20 @@ class RadioChannelEngine implements ChannelRunner {
         }
       }),
     );
+    _subs.add(radio.progress.listen((_) => _onRadioChanged()));
+    radio.addListener(_onRadioChanged);
+    _currentKey = radioKey;
+    final name = radio.radioName;
+    if (name != null && name.isNotEmpty) _radioNames[_currentKey] = name;
     RadioHistorySnapshot snapshot;
     try {
       snapshot = await store.loadSnapshot(
-        radioKey: radioKey,
+        radioKey: _currentKey,
         channel: channelHash,
       );
+      await _ensureInstall();
     } catch (_) {
+      radio.removeListener(_onRadioChanged);
       for (final s in _subs) {
         await s.cancel();
       }
@@ -112,10 +176,11 @@ class RadioChannelEngine implements ChannelRunner {
     }
     if (_disposed) return;
     for (final h in snapshot.history) {
-      _replay(h);
+      _replay(h, originKey: _currentKey);
     }
     final covered = snapshot.cursor;
     loaded = true;
+    _ready = true;
     for (final rec in bufferedEvents) {
       if (covered != null &&
           rec.journalId == covered.journalId &&
@@ -126,9 +191,25 @@ class RadioChannelEngine implements ChannelRunner {
     }
     if (bufferedGap) _onGap();
     _state = ChannelEngineState.running;
+    _onRadioChanged();
   }
 
-  void _replay(HistoryEntry h) {
+  Future<void> _ensureInstall() async {
+    final given = install;
+    if (given != null) {
+      _install = given;
+      return;
+    }
+    final raw = installId;
+    if (raw != null) {
+      _install = InstallId.memory(raw);
+      return;
+    }
+    _install = await InstallId.loadOrCreate();
+  }
+
+  void _replay(HistoryEntry h, {String? originKey}) {
+    final key = originKey ?? _currentKey;
     switch (h.kind) {
       case HistoryKind.heard:
         final payload = h.payload;
@@ -137,12 +218,12 @@ class RadioChannelEngine implements ChannelRunner {
           _applyHeard(payload, received, live: false);
         }
       case HistoryKind.own:
-        // The client reference is not stored with the effect yet; S24 adds
-        // the install ID and keeps own-send marking across a restart.
         final id = h.message;
         final ts = h.senderTs;
         final text = h.text;
         if (id != null && ts != null && text != null) {
+          _originById[id] = _origin(key);
+          if (_ownRef(h.reference)) _ownIds.add(id);
           try {
             _view.insertOwn(
               id: id,
@@ -158,6 +239,7 @@ class RadioChannelEngine implements ChannelRunner {
         final id = h.message;
         final state = h.state;
         if (id != null && state != null) {
+          _originById.putIfAbsent(id, () => _origin(key));
           try {
             _view.setState(id: id, state: state);
           } on MkError {
@@ -256,7 +338,7 @@ class RadioChannelEngine implements ChannelRunner {
   }
 
   bool _ownRef(Uint8List? ref) {
-    final id = installId;
+    final id = _install?.id ?? installId;
     if (id == null || ref == null || id.length < 8 || ref.length < 8) {
       return false;
     }
@@ -264,6 +346,60 @@ class RadioChannelEngine implements ChannelRunner {
       if (ref[i] != id[i]) return false;
     }
     return true;
+  }
+
+  String _shortKey(String key) => key.length > 8 ? key.substring(0, 8) : key;
+
+  _Origin _origin(String key) => _Origin(key, _nameFor(key));
+
+  String _nameFor(String key) {
+    final cached = _radioNames[key];
+    if (cached != null && cached.isNotEmpty) return cached;
+    final live = radio.radioName;
+    if (key == _connectedKey() && live != null && live.isNotEmpty) {
+      return live;
+    }
+    return _shortKey(key);
+  }
+
+  String? _connectedKey() {
+    if (radio.state.kind != RadioKind.meshkeep) return null;
+    final key = radio.radioKey;
+    if (key == null || key.isEmpty) return null;
+    return key;
+  }
+
+  void _onRadioChanged() {
+    if (_disposed || !_ready) return;
+    final key = _connectedKey();
+    if (key != null) {
+      final name = radio.radioName;
+      if (name != null && name.isNotEmpty) _radioNames[key] = name;
+      if (key != _currentKey) {
+        _currentKey = key;
+        _loadRadioSnapshot(key);
+        _emitRefresh();
+      }
+    }
+    _maybeResendPending();
+  }
+
+  void _loadRadioSnapshot(String key) {
+    final epoch = ++_radioEpoch;
+    unawaited(
+      store
+          .loadSnapshot(radioKey: key, channel: channelHash)
+          .then((snap) {
+            if (_disposed || epoch != _radioEpoch || key != _currentKey) {
+              return;
+            }
+            for (final h in snap.history) {
+              _replay(h, originKey: key);
+            }
+            _emitRefresh();
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   void _onRadioEvent(AppliedRadioEvent record) {
@@ -287,8 +423,15 @@ class RadioChannelEngine implements ChannelRunner {
         final ts = event.senderTs;
         final text = event.text;
         if (id == null || ts == null || text == null) return;
-        final own = _ownRef(event.reference);
+        final ref = event.reference;
+        final pending = _pendingForRef(ref);
+        if (pending != null) {
+          pending.queuedSeen = true;
+          _removePending(pending);
+        }
+        final own = _ownRef(ref);
         if (own) _ownIds.add(id);
+        _originById[id] = _origin(_currentKey);
         try {
           _view.insertOwn(
             id: id,
@@ -322,6 +465,7 @@ class RadioChannelEngine implements ChannelRunner {
         final id = event.id;
         final state = event.state;
         if (id == null || state == null) return;
+        _originById.putIfAbsent(id, () => _origin(_currentKey));
         try {
           _view.setState(id: id, state: state);
         } on MkError {
@@ -352,6 +496,15 @@ class RadioChannelEngine implements ChannelRunner {
             rssi: event.rssi,
           ),
         );
+      case RadioEventKind.refused:
+        final pending = _pendingForRef(event.reference);
+        if (pending != null) _removePending(pending);
+        if (pending != null || _ownRef(event.reference)) {
+          _emit(
+            MemberEvent(kind: MemberEventKind.refused, refusal: event.reason),
+          );
+        }
+        _emitRefresh();
       case RadioEventKind.heard:
         final payload = event.payload;
         final received = event.received;
@@ -410,12 +563,20 @@ class RadioChannelEngine implements ChannelRunner {
         _emit(
           MemberEvent(kind: MemberEventKind.depotStoring, depot: event.depot),
         );
+      case RadioEventKind.references:
+        final refs = event.references;
+        if (refs != null) {
+          for (final r in refs) {
+            if (_ownRef(r.reference)) {
+              _ownIds.add(r.id);
+              _originById.putIfAbsent(r.id, () => _origin(_currentKey));
+            }
+          }
+        }
       case RadioEventKind.channel:
       case RadioEventKind.channelRemoved:
-      case RadioEventKind.refused:
       case RadioEventKind.inviteUpdate:
       case RadioEventKind.depotState:
-      case RadioEventKind.references:
       case RadioEventKind.reportDone:
       case RadioEventKind.storageFault:
       case RadioEventKind.storageRecovered:
@@ -450,14 +611,281 @@ class RadioChannelEngine implements ChannelRunner {
     );
   }
 
-  @override
-  List<ViewItem> viewItems() => _view.items();
+  // ---- sending and client references ----
+
+  _PendingSend? _pendingForRef(List<int>? ref) {
+    if (ref == null || ref.length < 12) return null;
+    for (final p in _pending) {
+      if (p.removed) continue;
+      var same = true;
+      for (var i = 0; i < 12; i++) {
+        if (p.reference[i] != ref[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return p;
+    }
+    return null;
+  }
+
+  MessageId _syntheticId(Uint8List ref) {
+    final digest = Uint8List(8);
+    for (var i = 0; i < 8; i++) {
+      digest[i] = ref[i];
+    }
+    return MessageId(
+      senderPrefix: Uint8List.fromList([0xfe, 0xed, 0xfe, 0xed]),
+      senderEpoch: 0xf00d,
+      sequence: ref[8] | (ref[9] << 8) | (ref[10] << 16) | (ref[11] << 24),
+      digest: digest,
+    );
+  }
+
+  MessageId? _startSend(String text) {
+    if (_disposed || _state != ChannelEngineState.running) return null;
+    final now = clock.unixS;
+    if (now != null && (now < validFrom || now > validUntil)) return null;
+    final key = _connectedKey();
+    if (key == null) return null;
+    final id = _install;
+    if (id == null) return null;
+    final reference = id.nextReference();
+    final pending = _PendingSend(
+      reference: reference,
+      text: text,
+      radioKey: key,
+      radioName: _nameFor(key),
+      senderTs: clock.unixS ?? 0,
+      syntheticId: _syntheticId(reference),
+      sentSession: radio.sessionSerial,
+    );
+    _pending.add(pending);
+    _pendingBySynthetic[pending.syntheticId] = pending;
+    _trackSend(pending);
+    return pending.syntheticId;
+  }
+
+  void _trackSend(_PendingSend pending) {
+    _enqueueWork(() => _sendPending(pending));
+  }
+
+  Future<void> _sendPending(_PendingSend pending) async {
+    if (_disposed || pending.removed) return;
+    pending.inflight = true;
+    final id = _install;
+    if (id != null) {
+      try {
+        await id.flush();
+      } catch (_) {
+        // The reference is still fresh for this run.
+      }
+    }
+    if (_disposed || pending.removed) {
+      pending.inflight = false;
+      return;
+    }
+    final ok = await radio
+        .command(
+          RadioCommand(
+            kind: RadioCommandKind.send,
+            channel: channelHash,
+            reference: pending.reference,
+            text: pending.text,
+          ),
+        )
+        .catchError((Object _) => false);
+    pending.inflight = false;
+    if (_disposed || pending.removed) return;
+    if (ok) {
+      _removePending(pending);
+      _emitRefresh();
+    } else {
+      pending.failed = true;
+      _maybeResendPending();
+      _emitRefresh();
+    }
+  }
+
+  void _removePending(_PendingSend pending) {
+    if (pending.removed) return;
+    pending.removed = true;
+    _pending.remove(pending);
+    _pendingBySynthetic.remove(pending.syntheticId);
+  }
+
+  List<int> _keyBytes(String hexKey) {
+    if (hexKey.length != 64) return const [];
+    final out = <int>[];
+    for (var i = 0; i < 64; i += 2) {
+      final n = int.tryParse(hexKey.substring(i, i + 2), radix: 16);
+      if (n == null) return const [];
+      out.add(n);
+    }
+    return out;
+  }
+
+  void _maybeResendPending() {
+    if (_disposed || !_ready) return;
+    final connected = _connectedKey();
+    if (connected == null) return;
+    final sentToBytes = _keyBytes(connected);
+    if (sentToBytes.length != 32) return;
+    final caughtUp = radio.caughtUpToHello;
+    final hello = radio.state.hello;
+    final token =
+        '${radio.sessionSerial}:${hello?.journalId}:${hello?.nextSequence}';
+    for (final pending in List.of(_pending)) {
+      if (pending.removed || pending.inflight || pending.queuedSeen) continue;
+      if (pending.sentSession == radio.sessionSerial) continue;
+      if (pending.lastAttemptToken == token) continue;
+      final sentTo = _keyBytes(pending.radioKey);
+      if (sentTo.length != 32) continue;
+      bool may;
+      try {
+        may = radioMayResend(
+          sentTo: sentTo,
+          connected: sentToBytes,
+          caughtUp: caughtUp,
+          queuedSeen: pending.queuedSeen,
+        );
+      } catch (_) {
+        may = false;
+      }
+      if (!may) continue;
+      pending.lastAttemptToken = token;
+      _enqueueWork(() => _resendPending(pending));
+    }
+  }
+
+  Future<void> _resendPending(_PendingSend pending) async {
+    if (_disposed || pending.removed || pending.inflight) return;
+    pending.inflight = true;
+    final ok = await radio
+        .command(
+          RadioCommand(
+            kind: RadioCommandKind.send,
+            channel: channelHash,
+            reference: pending.reference,
+            text: pending.text,
+          ),
+        )
+        .catchError((Object _) => false);
+    pending.inflight = false;
+    if (_disposed || pending.removed) return;
+    if (ok) {
+      _removePending(pending);
+      _emitRefresh();
+    } else {
+      pending.failed = true;
+      _emitRefresh();
+    }
+  }
+
+  bool _showPending(_PendingSend p) {
+    if (p.removed || p.queuedSeen) return false;
+    if (p.failed) return true;
+    return _connectedKey() != p.radioKey;
+  }
+
+  ViewItem _pendingItem(_PendingSend p) => ViewItem(
+    kind: ViewItemKind.message,
+    id: p.syntheticId,
+    text: p.text,
+    senderTs: p.senderTs,
+    received: p.senderTs,
+    state: const OutboxState(
+      kind: OutboxStateKind.queued,
+      storedDepots: 0,
+      expired: false,
+    ),
+  );
+
+  /// The state line an item should show instead of the chip's default, for
+  /// a send not confirmed by its radio or a message on an absent radio.
+  String? stateTextFor(ViewItem item) {
+    final id = item.id;
+    if (id == null) return null;
+    final pending = _pendingBySynthetic[id];
+    if (pending != null && _showPending(pending)) {
+      return MkText.notConfirmedByRadio(pending.radioName);
+    }
+    final state = item.state;
+    final origin = _originById[id];
+    if (state == null || origin == null) return null;
+    if (state.expired ||
+        state.kind == OutboxStateKind.stored ||
+        state.kind == OutboxStateKind.retired ||
+        state.kind == OutboxStateKind.discarded) {
+      return null;
+    }
+    final current = _connectedKey();
+    if (current != null && current == origin.key) return null;
+    return MkText.heldOnRadio(origin.name);
+  }
+
+  /// The radio name for a manual send-again warning, or null when [item]
+  /// cannot be sent again on the current radio.
+  String? sendAgainRadio(ViewItem item) {
+    final id = item.id;
+    if (id == null || !isOwn(item)) return null;
+    final pending = _pendingBySynthetic[id];
+    if (pending != null && _showPending(pending)) {
+      final current = _connectedKey();
+      if (current == null || current == pending.radioKey) return null;
+      return pending.radioName;
+    }
+    final state = item.state;
+    final origin = _originById[id];
+    if (origin == null || state == null || state.expired) return null;
+    if (state.kind == OutboxStateKind.stored ||
+        state.kind == OutboxStateKind.retired ||
+        state.kind == OutboxStateKind.discarded) {
+      return null;
+    }
+    final current = _connectedKey();
+    if (current == null || current != origin.key) {
+      return _connectedKey() == null ? null : origin.name;
+    }
+    return null;
+  }
+
+  bool canSendAgain(ViewItem item) => sendAgainRadio(item) != null;
+
+  String? sendAgainWarning(ViewItem item) {
+    final radioName = sendAgainRadio(item);
+    if (radioName == null) return null;
+    return MkText.sendAgainWarning(radioName);
+  }
+
+  /// Sends [item]'s text as a new message on the current radio.
+  bool sendAgain(ViewItem item) {
+    final text = item.text;
+    if (text == null || sendAgainRadio(item) == null) return false;
+    final id = item.id;
+    final pending = id == null ? null : _pendingBySynthetic[id];
+    final sent = _startSend(text);
+    if (sent == null) return false;
+    if (pending != null) _removePending(pending);
+    return true;
+  }
 
   @override
-  MessageId? send(String text) => null;
+  List<ViewItem> viewItems() {
+    final base = _view.items();
+    final extras = <ViewItem>[
+      for (final p in _pending)
+        if (_showPending(p)) _pendingItem(p),
+    ];
+    if (extras.isEmpty) return base;
+    return [...base, ...extras];
+  }
 
   @override
-  bool get outboxEmpty => true;
+  MessageId? send(String text) => _startSend(text);
+
+  @override
+  bool get outboxEmpty => _pending.isEmpty;
 
   @override
   void drainOnly() {}
@@ -466,10 +894,55 @@ class RadioChannelEngine implements ChannelRunner {
   bool get isDraining => false;
 
   @override
-  void retry(MessageId message) {}
+  void retry(MessageId message) {
+    final pending = _pendingBySynthetic[message];
+    if (pending != null) {
+      if (_showPending(pending) && _connectedKey() != null) {
+        sendAgain(_pendingItem(pending));
+      }
+      return;
+    }
+    final origin = _originById[message];
+    final current = _connectedKey();
+    if (origin != null && (current == null || current != origin.key)) {
+      return;
+    }
+    _enqueueWork(
+      () => radio
+          .command(
+            RadioCommand(
+              kind: RadioCommandKind.tryAgain,
+              channel: channelHash,
+              id: message,
+            ),
+          )
+          .then((_) {}),
+    );
+  }
 
   @override
-  void discard(MessageId message) {}
+  void discard(MessageId message) {
+    final pending = _pendingBySynthetic[message];
+    if (pending != null) {
+      _removePending(pending);
+      _emitRefresh();
+      return;
+    }
+    final origin = _originById[message];
+    final current = _connectedKey();
+    if (origin != null && (current == null || current != origin.key)) return;
+    _enqueueWork(
+      () => radio
+          .command(
+            RadioCommand(
+              kind: RadioCommandKind.discard,
+              channel: channelHash,
+              id: message,
+            ),
+          )
+          .then((_) {}),
+    );
+  }
 
   @override
   void fetchOlder(Uint8List depot) {
@@ -493,13 +966,23 @@ class RadioChannelEngine implements ChannelRunner {
   @override
   bool isOwn(ViewItem item) {
     final id = item.id;
-    return id != null && _ownIds.contains(id);
+    return id != null &&
+        (_ownIds.contains(id) || _pendingBySynthetic.containsKey(id));
+  }
+
+  void _enqueueWork(Future<void> Function() step) {
+    _work = _work.then((_) => step()).catchError((Object _) {});
   }
 
   @override
   Future<void> settled() async {
-    for (var i = 0; i < 8; i++) {
-      await Future<void>.value();
+    for (var round = 0; round < 64; round++) {
+      final work = _work;
+      await work;
+      for (var i = 0; i < 8; i++) {
+        await Future<void>.value();
+      }
+      if (identical(work, _work)) return;
     }
   }
 
@@ -507,10 +990,16 @@ class RadioChannelEngine implements ChannelRunner {
     if (!_disposed) _events.add(e);
   }
 
+  /// Asks the session to refresh its view without logging a row.
+  void _emitRefresh() {
+    _emit(const MemberEvent(kind: MemberEventKind.inviteUpdate));
+  }
+
   @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    radio.removeListener(_onRadioChanged);
     for (final s in _subs) {
       await s.cancel();
     }

@@ -67,6 +67,10 @@ class HistoryEntry {
   final String? text;
   final OutboxState? state;
 
+  /// For a radio `Queued` message: its 12-byte client reference, so own
+  /// sends stay recognisable after a restart.
+  final Uint8List? reference;
+
   const HistoryEntry({
     required this.kind,
     this.payload,
@@ -75,6 +79,7 @@ class HistoryEntry {
     this.senderTs,
     this.text,
     this.state,
+    this.reference,
   });
 
   @override
@@ -85,7 +90,8 @@ class HistoryEntry {
       message.hashCode ^
       senderTs.hashCode ^
       text.hashCode ^
-      state.hashCode;
+      state.hashCode ^
+      const DeepCollectionEquality().hash(reference);
 
   @override
   bool operator ==(Object other) =>
@@ -98,7 +104,8 @@ class HistoryEntry {
           message == other.message &&
           senderTs == other.senderTs &&
           text == other.text &&
-          state == other.state;
+          state == other.state &&
+          const DeepCollectionEquality().equals(reference, other.reference);
 }
 
 enum HistoryKind {
