@@ -11,6 +11,7 @@ pub mod rng;
 pub mod seal;
 pub mod store;
 pub mod test_depot;
+pub mod test_radio;
 pub mod testkit;
 pub mod types;
 pub mod view;

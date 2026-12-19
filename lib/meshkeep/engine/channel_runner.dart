@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../bridge/api/member.dart';
 import '../bridge/api/types.dart';
 import '../bridge/api/view.dart';
+import '../radio/radio_state.dart';
 import 'channel_engine.dart';
 
 abstract class ChannelRunner {
@@ -42,6 +43,42 @@ abstract class ChannelRunner {
   Future<void> settled();
 
   Future<void> dispose();
+}
+
+/// Which side runs a Meshkeep channel on the current radio.
+enum EngineChoice {
+  /// The radio is not probed yet, or its channel list is not known. Start
+  /// nothing yet.
+  wait,
+
+  /// The app runs its own engine over the stock companion path.
+  app,
+
+  /// The radio runs the channel itself (outbox and member sync): start no
+  /// app engine, so the channel never runs twice.
+  radio,
+
+  /// The radio's event encoding is newer than the app's: show the update
+  /// message and run no Meshkeep channel.
+  blocked,
+}
+
+/// The engine choice for channel [channelHash] given the radio's state.
+EngineChoice engineChoiceFor(RadioState? radio, int channelHash) {
+  if (radio == null) return EngineChoice.app;
+  switch (radio.kind) {
+    case RadioKind.unknown:
+      return EngineChoice.wait;
+    case RadioKind.stock:
+      return EngineChoice.app;
+    case RadioKind.meshkeep:
+      if (radio.needsAppUpdate) return EngineChoice.blocked;
+      if (!radio.channelsKnown) return EngineChoice.wait;
+      if (radio.advertisesOutboxAndSync && radio.holds(channelHash)) {
+        return EngineChoice.radio;
+      }
+      return EngineChoice.app;
+  }
 }
 
 class EngineRunner implements ChannelRunner {
