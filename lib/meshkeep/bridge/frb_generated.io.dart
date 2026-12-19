@@ -8,6 +8,7 @@ import 'api/invite.dart';
 import 'api/keys.dart';
 import 'api/member.dart';
 import 'api/provision.dart';
+import 'api/radio.dart';
 import 'api/record.dart';
 import 'api/rng.dart';
 import 'api/seal.dart';
@@ -61,6 +62,10 @@ abstract class MeshkeepCoreApiImplPlatform
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_ProvExchangePtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchangePtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_RadioEventReaderPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReaderPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_TestDepotPtr => wire
@@ -119,6 +124,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RadioEventReader
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    dynamic raw,
+  );
+
+  @protected
   TestDepot
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
@@ -173,6 +184,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RadioEventReader
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    dynamic raw,
+  );
+
+  @protected
   TestDepot
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
@@ -205,6 +222,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   Member
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+    dynamic raw,
+  );
+
+  @protected
+  RadioEventReader
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
     dynamic raw,
   );
 
@@ -272,6 +295,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RadioEventReader
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    dynamic raw,
+  );
+
+  @protected
   TestDepot
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
@@ -294,6 +323,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   DepotObservation dco_decode_box_autoadd_depot_observation(dynamic raw);
+
+  @protected
+  DepotState dco_decode_box_autoadd_depot_state(dynamic raw);
 
   @protected
   HistoryEntry dco_decode_box_autoadd_history_entry(dynamic raw);
@@ -344,7 +376,24 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvMode dco_decode_box_autoadd_prov_mode(dynamic raw);
 
   @protected
+  ProvReadEventsReply dco_decode_box_autoadd_prov_read_events_reply(
+    dynamic raw,
+  );
+
+  @protected
   ProvResponse dco_decode_box_autoadd_prov_response(dynamic raw);
+
+  @protected
+  ProvStatusReply dco_decode_box_autoadd_prov_status_reply(dynamic raw);
+
+  @protected
+  RadioCommand dco_decode_box_autoadd_radio_command(dynamic raw);
+
+  @protected
+  RadioEvent dco_decode_box_autoadd_radio_event(dynamic raw);
+
+  @protected
+  RadioEventRecord dco_decode_box_autoadd_radio_event_record(dynamic raw);
 
   @protected
   ReceiveSource dco_decode_box_autoadd_receive_source(dynamic raw);
@@ -383,6 +432,9 @@ abstract class MeshkeepCoreApiImplPlatform
   DepotObservation dco_decode_depot_observation(dynamic raw);
 
   @protected
+  DepotState dco_decode_depot_state(dynamic raw);
+
+  @protected
   HistoryEntry dco_decode_history_entry(dynamic raw);
 
   @protected
@@ -414,6 +466,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RadioReference> dco_decode_list_radio_reference(dynamic raw);
 
   @protected
   List<StoredRecord> dco_decode_list_stored_record(dynamic raw);
@@ -461,6 +516,9 @@ abstract class MeshkeepCoreApiImplPlatform
   DepotObservation? dco_decode_opt_box_autoadd_depot_observation(dynamic raw);
 
   @protected
+  DepotState? dco_decode_opt_box_autoadd_depot_state(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_i_8(dynamic raw);
 
   @protected
@@ -497,7 +555,21 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvMode? dco_decode_opt_box_autoadd_prov_mode(dynamic raw);
 
   @protected
+  ProvReadEventsReply? dco_decode_opt_box_autoadd_prov_read_events_reply(
+    dynamic raw,
+  );
+
+  @protected
   ProvResponse? dco_decode_opt_box_autoadd_prov_response(dynamic raw);
+
+  @protected
+  ProvStatusReply? dco_decode_opt_box_autoadd_prov_status_reply(dynamic raw);
+
+  @protected
+  RadioEvent? dco_decode_opt_box_autoadd_radio_event(dynamic raw);
+
+  @protected
+  RadioEventRecord? dco_decode_opt_box_autoadd_radio_event_record(dynamic raw);
 
   @protected
   ReceiveSource? dco_decode_opt_box_autoadd_receive_source(dynamic raw);
@@ -533,6 +605,9 @@ abstract class MeshkeepCoreApiImplPlatform
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<RadioReference>? dco_decode_opt_list_radio_reference(dynamic raw);
+
+  @protected
   OutboxState dco_decode_outbox_state(dynamic raw);
 
   @protected
@@ -563,6 +638,9 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvMode dco_decode_prov_mode(dynamic raw);
 
   @protected
+  ProvReadEventsReply dco_decode_prov_read_events_reply(dynamic raw);
+
+  @protected
   ProvResetKind dco_decode_prov_reset_kind(dynamic raw);
 
   @protected
@@ -572,10 +650,31 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvResponse dco_decode_prov_response(dynamic raw);
 
   @protected
+  ProvStatusReply dco_decode_prov_status_reply(dynamic raw);
+
+  @protected
   ProvStep dco_decode_prov_step(dynamic raw);
 
   @protected
   ProvStepKind dco_decode_prov_step_kind(dynamic raw);
+
+  @protected
+  RadioCommand dco_decode_radio_command(dynamic raw);
+
+  @protected
+  RadioCommandKind dco_decode_radio_command_kind(dynamic raw);
+
+  @protected
+  RadioEvent dco_decode_radio_event(dynamic raw);
+
+  @protected
+  RadioEventKind dco_decode_radio_event_kind(dynamic raw);
+
+  @protected
+  RadioEventRecord dco_decode_radio_event_record(dynamic raw);
+
+  @protected
+  RadioReference dco_decode_radio_reference(dynamic raw);
 
   @protected
   ReceiveSource dco_decode_receive_source(dynamic raw);
@@ -674,6 +773,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RadioEventReader
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TestDepot
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
@@ -728,6 +833,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RadioEventReader
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TestDepot
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
@@ -760,6 +871,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   Member
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RadioEventReader
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
     SseDeserializer deserializer,
   );
 
@@ -827,6 +944,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RadioEventReader
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TestDepot
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
@@ -851,6 +974,9 @@ abstract class MeshkeepCoreApiImplPlatform
   DepotObservation sse_decode_box_autoadd_depot_observation(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DepotState sse_decode_box_autoadd_depot_state(SseDeserializer deserializer);
 
   @protected
   HistoryEntry sse_decode_box_autoadd_history_entry(
@@ -915,7 +1041,30 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvMode sse_decode_box_autoadd_prov_mode(SseDeserializer deserializer);
 
   @protected
+  ProvReadEventsReply sse_decode_box_autoadd_prov_read_events_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProvResponse sse_decode_box_autoadd_prov_response(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvStatusReply sse_decode_box_autoadd_prov_status_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RadioCommand sse_decode_box_autoadd_radio_command(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RadioEvent sse_decode_box_autoadd_radio_event(SseDeserializer deserializer);
+
+  @protected
+  RadioEventRecord sse_decode_box_autoadd_radio_event_record(
     SseDeserializer deserializer,
   );
 
@@ -962,6 +1111,9 @@ abstract class MeshkeepCoreApiImplPlatform
   DepotObservation sse_decode_depot_observation(SseDeserializer deserializer);
 
   @protected
+  DepotState sse_decode_depot_state(SseDeserializer deserializer);
+
+  @protected
   HistoryEntry sse_decode_history_entry(SseDeserializer deserializer);
 
   @protected
@@ -997,6 +1149,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<RadioReference> sse_decode_list_radio_reference(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<StoredRecord> sse_decode_list_stored_record(
@@ -1044,6 +1201,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   DepotObservation? sse_decode_opt_box_autoadd_depot_observation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DepotState? sse_decode_opt_box_autoadd_depot_state(
     SseDeserializer deserializer,
   );
 
@@ -1102,7 +1264,27 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvMode? sse_decode_opt_box_autoadd_prov_mode(SseDeserializer deserializer);
 
   @protected
+  ProvReadEventsReply? sse_decode_opt_box_autoadd_prov_read_events_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProvResponse? sse_decode_opt_box_autoadd_prov_response(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProvStatusReply? sse_decode_opt_box_autoadd_prov_status_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RadioEvent? sse_decode_opt_box_autoadd_radio_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RadioEventRecord? sse_decode_opt_box_autoadd_radio_event_record(
     SseDeserializer deserializer,
   );
 
@@ -1152,6 +1334,11 @@ abstract class MeshkeepCoreApiImplPlatform
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<RadioReference>? sse_decode_opt_list_radio_reference(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   OutboxState sse_decode_outbox_state(SseDeserializer deserializer);
 
   @protected
@@ -1182,6 +1369,11 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvMode sse_decode_prov_mode(SseDeserializer deserializer);
 
   @protected
+  ProvReadEventsReply sse_decode_prov_read_events_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProvResetKind sse_decode_prov_reset_kind(SseDeserializer deserializer);
 
   @protected
@@ -1191,10 +1383,31 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvResponse sse_decode_prov_response(SseDeserializer deserializer);
 
   @protected
+  ProvStatusReply sse_decode_prov_status_reply(SseDeserializer deserializer);
+
+  @protected
   ProvStep sse_decode_prov_step(SseDeserializer deserializer);
 
   @protected
   ProvStepKind sse_decode_prov_step_kind(SseDeserializer deserializer);
+
+  @protected
+  RadioCommand sse_decode_radio_command(SseDeserializer deserializer);
+
+  @protected
+  RadioCommandKind sse_decode_radio_command_kind(SseDeserializer deserializer);
+
+  @protected
+  RadioEvent sse_decode_radio_event(SseDeserializer deserializer);
+
+  @protected
+  RadioEventKind sse_decode_radio_event_kind(SseDeserializer deserializer);
+
+  @protected
+  RadioEventRecord sse_decode_radio_event_record(SseDeserializer deserializer);
+
+  @protected
+  RadioReference sse_decode_radio_reference(SseDeserializer deserializer);
 
   @protected
   ReceiveSource sse_decode_receive_source(SseDeserializer deserializer);
@@ -1304,6 +1517,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
     SseSerializer serializer,
@@ -1367,6 +1587,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
     SseSerializer serializer,
@@ -1404,6 +1631,13 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
     Member self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
     SseSerializer serializer,
   );
 
@@ -1482,6 +1716,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
     SseSerializer serializer,
@@ -1506,6 +1747,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_box_autoadd_depot_observation(
     DepotObservation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_depot_state(
+    DepotState self,
     SseSerializer serializer,
   );
 
@@ -1600,8 +1847,38 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_prov_read_events_reply(
+    ProvReadEventsReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_prov_response(
     ProvResponse self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_prov_status_reply(
+    ProvStatusReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_radio_command(
+    RadioCommand self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_radio_event(
+    RadioEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_radio_event_record(
+    RadioEventRecord self,
     SseSerializer serializer,
   );
 
@@ -1663,6 +1940,9 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_depot_state(DepotState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_history_entry(HistoryEntry self, SseSerializer serializer);
 
   @protected
@@ -1704,6 +1984,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_radio_reference(
+    List<RadioReference> self,
     SseSerializer serializer,
   );
 
@@ -1761,6 +2047,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_opt_box_autoadd_depot_observation(
     DepotObservation? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_depot_state(
+    DepotState? self,
     SseSerializer serializer,
   );
 
@@ -1834,8 +2126,32 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_prov_read_events_reply(
+    ProvReadEventsReply? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_prov_response(
     ProvResponse? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_status_reply(
+    ProvStatusReply? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_radio_event(
+    RadioEvent? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_radio_event_record(
+    RadioEventRecord? self,
     SseSerializer serializer,
   );
 
@@ -1897,6 +2213,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_list_radio_reference(
+    List<RadioReference>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_outbox_state(OutboxState self, SseSerializer serializer);
 
   @protected
@@ -1942,6 +2264,12 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_prov_mode(ProvMode self, SseSerializer serializer);
 
   @protected
+  void sse_encode_prov_read_events_reply(
+    ProvReadEventsReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_prov_reset_kind(ProvResetKind self, SseSerializer serializer);
 
   @protected
@@ -1954,10 +2282,46 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_prov_response(ProvResponse self, SseSerializer serializer);
 
   @protected
+  void sse_encode_prov_status_reply(
+    ProvStatusReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_prov_step(ProvStep self, SseSerializer serializer);
 
   @protected
   void sse_encode_prov_step_kind(ProvStepKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_radio_command(RadioCommand self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_radio_command_kind(
+    RadioCommandKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_radio_event(RadioEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_radio_event_kind(
+    RadioEventKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_radio_event_record(
+    RadioEventRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_radio_reference(
+    RadioReference self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_receive_source(ReceiveSource self, SseSerializer serializer);
@@ -2295,6 +2659,40 @@ class MeshkeepCoreWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchangePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReaderPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_meshcore_open_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReaderPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReaderPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_meshcore_open_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReaderPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

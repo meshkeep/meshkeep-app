@@ -9,7 +9,7 @@ import 'invite.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `mode_to`, `response_of`, `step_to`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// The record for depot `depot_id` of the channel with this 16-byte secret.
 /// Each area path is `path_len || path`; at most 8, each path at most 32
@@ -47,6 +47,14 @@ ProvDepotInfo? parseDepotInfo({required List<int> body}) =>
 
 ProvChannelReply? parseChannelReply({required List<int> body}) =>
     MeshkeepCore.instance.api.crateApiProvisionParseChannelReply(body: body);
+
+/// `STATUS`'s reply body; null if short.
+ProvStatusReply? parseStatusReply({required List<int> body}) =>
+    MeshkeepCore.instance.api.crateApiProvisionParseStatusReply(body: body);
+
+/// `READ_EVENTS`'s reply body; null if short.
+ProvReadEventsReply? parseReadEventsReply({required List<int> body}) =>
+    MeshkeepCore.instance.api.crateApiProvisionParseReadEventsReply(body: body);
 
 /// What the stock handshake's answer showed: the build, as the deframer
 /// mode to use from then on. Null if it is not an answer to the handshake.
@@ -94,11 +102,24 @@ int resetWaitMs() => MeshkeepCore.instance.api.crateApiProvisionResetWaitMs();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ProvClient>>
 abstract class ProvClient implements RustOpaqueInterface {
+  /// `COMMAND`: one core command encoding, chunked. A `Send` with a
+  /// non-zero client reference is idempotent and its last frame is resent
+  /// after a lost reply; any other command is not resent.
+  ProvExchange command({required List<int> bytes});
+
   /// `CONFIGURE` kind 1: add or replace a depot channel from its record.
   ProvExchange configureDepotChannel({required List<int> record});
 
   /// `CONFIGURE` kind 4: remove a depot channel.
   ProvExchange configureDepotRemove({required List<int> depotId});
+
+  /// `CONFIGURE` kind 2: join from an invite or apply an invite update.
+  /// Not idempotent: the last frame is not resent after a lost reply.
+  ProvExchange configureInvite({required List<int> text});
+
+  /// `CONFIGURE` kind 3: leave the channel with hash `ch`. Not idempotent:
+  /// the last frame is not resent after a lost reply.
+  ProvExchange configureRemove({required int ch});
 
   /// `DEPOT_ANNOUNCEMENTS` for the channel at `index`.
   ProvExchange depotAnnouncements({required int index});
@@ -121,7 +142,17 @@ abstract class ProvClient implements RustOpaqueInterface {
       .api
       .crateApiProvisionProvClientNew(f: f, firstTag: firstTag);
 
+  /// `READ_EVENTS`: the journal ID and cursor the app holds, or 0 and 0 if
+  /// it holds none.
+  ProvExchange readEvents({required int journalId, required int cursor});
+
+  /// `SET_CLOCK`: Unix seconds, non-zero.
+  ProvExchange setClock({required int unix});
+
   ProvExchange setPassword({required List<int> password});
+
+  /// `STATUS`: counters and faults.
+  ProvExchange status();
 
   ProvExchange unlock({required List<int> password});
 }
@@ -289,6 +320,10 @@ enum ProvFailure {
   /// Sent the most it may and heard nothing.
   noReply,
 
+  /// The last frame of a non-idempotent op got no reply; the radio may
+  /// have taken it.
+  lostReply,
+
   /// The depot kept losing track of a chunked transfer.
   sequence,
 }
@@ -368,6 +403,13 @@ class ProvHelloReply {
     required this.depot,
   });
 
+  /// The radio writes events at a version above what the app reads.
+  bool needsAppUpdate({required int appEventVersion}) =>
+      MeshkeepCore.instance.api.crateApiProvisionProvHelloReplyNeedsAppUpdate(
+        that: this,
+        appEventVersion: appEventVersion,
+      );
+
   @override
   int get hashCode =>
       protocol.hashCode ^
@@ -419,6 +461,28 @@ enum ProvMode {
 
   /// A repeater build: only Meshkeep and error frames, 2 to 176 bytes.
   repeater,
+}
+
+/// `READ_EVENTS`'s reply body: the journal's first and next sequences.
+class ProvReadEventsReply {
+  final int firstSequence;
+  final int nextSequence;
+
+  const ProvReadEventsReply({
+    required this.firstSequence,
+    required this.nextSequence,
+  });
+
+  @override
+  int get hashCode => firstSequence.hashCode ^ nextSequence.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvReadEventsReply &&
+          runtimeType == other.runtimeType &&
+          firstSequence == other.firstSequence &&
+          nextSequence == other.nextSequence;
 }
 
 /// What a `DEPOT_RESET` exchange ended in.
@@ -483,6 +547,70 @@ class ProvResponse {
           tag == other.tag &&
           status == other.status &&
           const DeepCollectionEquality().equals(body, other.body);
+}
+
+/// `STATUS`'s reply body: the matching `mk_status` fields in wire order.
+class ProvStatusReply {
+  final int storeState;
+  final int storeEpoch;
+  final int heldPackets;
+  final int oldestHeldS;
+  final int outboxMessages;
+  final int rxTaken;
+  final int rxIgnored;
+  final int heapBudget;
+  final int heapUsed;
+  final int heapPeak;
+  final int lastError;
+  final int faults;
+
+  const ProvStatusReply({
+    required this.storeState,
+    required this.storeEpoch,
+    required this.heldPackets,
+    required this.oldestHeldS,
+    required this.outboxMessages,
+    required this.rxTaken,
+    required this.rxIgnored,
+    required this.heapBudget,
+    required this.heapUsed,
+    required this.heapPeak,
+    required this.lastError,
+    required this.faults,
+  });
+
+  @override
+  int get hashCode =>
+      storeState.hashCode ^
+      storeEpoch.hashCode ^
+      heldPackets.hashCode ^
+      oldestHeldS.hashCode ^
+      outboxMessages.hashCode ^
+      rxTaken.hashCode ^
+      rxIgnored.hashCode ^
+      heapBudget.hashCode ^
+      heapUsed.hashCode ^
+      heapPeak.hashCode ^
+      lastError.hashCode ^
+      faults.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvStatusReply &&
+          runtimeType == other.runtimeType &&
+          storeState == other.storeState &&
+          storeEpoch == other.storeEpoch &&
+          heldPackets == other.heldPackets &&
+          oldestHeldS == other.oldestHeldS &&
+          outboxMessages == other.outboxMessages &&
+          rxTaken == other.rxTaken &&
+          rxIgnored == other.rxIgnored &&
+          heapBudget == other.heapBudget &&
+          heapUsed == other.heapUsed &&
+          heapPeak == other.heapPeak &&
+          lastError == other.lastError &&
+          faults == other.faults;
 }
 
 class ProvStep {

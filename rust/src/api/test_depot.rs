@@ -5,7 +5,7 @@
 use flutter_rust_bridge::frb;
 use meshkeep_core::depot::DepotChannelRecord;
 use meshkeep_core::proto::{
-    Backend, ChannelRead, Config, DepotInfo, HelloInfo, Server, Transport, CAP_DEPOT,
+    Backend, ChannelRead, Config, DepotInfo, HelloInfo, Server, StatusInfo, Transport, CAP_DEPOT,
     CFG_DEPOT_CHANNEL, CFG_DEPOT_REMOVE,
 };
 use meshkeep_core::time::Now;
@@ -40,6 +40,10 @@ impl Backend for Node {
             first_sequence: 0,
             next_sequence: 0,
         }
+    }
+
+    fn status(&self) -> StatusInfo {
+        StatusInfo::default()
     }
 
     fn depot_info(&self) -> DepotInfo {
@@ -124,6 +128,12 @@ pub struct TestDepot {
     mono: u64,
 }
 
+// SAFETY: TestDepot is only reached through flutter_rust_bridge's lock,
+// which serializes every call. The core Server holds an Rc for its optional
+// journal, which TestDepot never attaches.
+unsafe impl Send for TestDepot {}
+unsafe impl Sync for TestDepot {}
+
 impl TestDepot {
     /// An empty depot with no password. `espnow` says whether it has ESP-NOW.
     #[frb(sync)]
@@ -131,6 +141,7 @@ impl TestDepot {
         let mut server = Server::new(Config {
             depot: true,
             espnow,
+            member: false,
         });
         server.start(Now::new(0, None));
         TestDepot {
@@ -192,6 +203,7 @@ impl TestDepot {
         self.server = Server::new(Config {
             depot: true,
             espnow,
+            member: false,
         });
         self.server.start(Now::new(self.mono, None));
         self.node.held.clear();
