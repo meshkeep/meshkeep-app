@@ -306,6 +306,11 @@ impl<F: Fs> ChannelDir<F> {
         Ok(unframe(&self.fs.read(&p)?).0)
     }
 
+    /// Every whole entry body in the log, oldest first, without trimming.
+    pub fn load_log(&self) -> io::Result<Vec<Vec<u8>>> {
+        self.history_raw()
+    }
+
     /// History entry bodies, oldest first, at most [`HISTORY_LIMIT`].
     pub fn load_history(&self) -> io::Result<Vec<Vec<u8>>> {
         let mut all = self.history_raw()?;

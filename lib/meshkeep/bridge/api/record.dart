@@ -9,11 +9,23 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
 // These functions are ignored because they are not marked as `pub`: `content_from`, `content_to`, `header_from`, `header_to`, `opened_from`, `opened_to`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Parses the fixed header of any record.
 RecordHeaderFields parseRecordHeader({required List<int> record}) =>
     MeshkeepCore.instance.api.crateApiRecordParseRecordHeader(record: record);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LongMessageDecoder>>
+abstract class LongMessageDecoder implements RustOpaqueInterface {
+  /// Adds one GRP_DATA payload carrying a coded piece. Returns the decoded
+  /// message when this piece completes one.
+  DecodedLongMessage? addPayload({required List<int> payload});
+
+  static LongMessageDecoder fromSecret({required List<int> secret}) =>
+      MeshkeepCore.instance.api.crateApiRecordLongMessageDecoderFromSecret(
+        secret: secret,
+      );
+}
 
 enum ContentKind {
   /// Kind 1: UTF-8 text.
@@ -24,6 +36,38 @@ enum ContentKind {
 
   /// Kind 3: a new invite version, without the secret.
   inviteUpdate,
+}
+
+/// A long message decoded from its coded pieces.
+class DecodedLongMessage {
+  final MessageId message;
+  final RecordHeaderFields header;
+  final Uint8List digest;
+  final String text;
+
+  const DecodedLongMessage({
+    required this.message,
+    required this.header,
+    required this.digest,
+    required this.text,
+  });
+
+  @override
+  int get hashCode =>
+      message.hashCode ^
+      header.hashCode ^
+      const DeepCollectionEquality().hash(digest) ^
+      text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DecodedLongMessage &&
+          runtimeType == other.runtimeType &&
+          message == other.message &&
+          header == other.header &&
+          const DeepCollectionEquality().equals(digest, other.digest) &&
+          text == other.text;
 }
 
 /// The result of opening a record.

@@ -9,8 +9,8 @@ import 'member.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `decode`, `empty`, `encode`, `io_err`, `need`, `put_id`, `read_id`, `state_code`, `state_kind`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `decode_radio_commit`, `decode`, `empty`, `encode_radio_commit`, `encode`, `io_err`, `need`, `put_id`, `read_id`, `state_code`, `state_kind`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// History entries kept per channel.
 int historyEntriesKept() =>
@@ -21,8 +21,22 @@ abstract class ChannelStore implements RustOpaqueInterface {
   /// Appends one history entry, durably, before returning.
   Future<void> appendHistory({required HistoryEntry entry});
 
+  /// Stores `cursor` and the channel's `effects` in one durable log entry:
+  /// a crash leaves both or neither.
+  Future<void> commitRadio({
+    required RadioCursorRecord cursor,
+    int? channel,
+    required List<HistoryEntry> effects,
+  });
+
   /// The history, oldest first, at most `HISTORY_ENTRIES_KEPT` entries.
   Future<List<HistoryEntry>> loadHistory();
+
+  /// The latest stored radio cursor, if any.
+  Future<RadioCursorRecord?> loadRadioCursor();
+
+  /// The channel's history from radio commits, oldest first.
+  Future<List<HistoryEntry>> loadRadioHistory({required int channel});
 
   /// Every stored record.
   Future<List<StoredRecord>> loadRecords();
@@ -91,6 +105,62 @@ enum HistoryKind {
 
   /// One of this member's messages changed: `message`, `state`.
   state,
+
+  /// A message received from the radio's journal: `message`, `sender_ts`,
+  /// `text`, `received`.
+  message,
+}
+
+/// One channel the radio holds, as the stored cursor records it.
+class RadioChannelRecord {
+  final int hash;
+  final String name;
+
+  const RadioChannelRecord({required this.hash, required this.name});
+
+  @override
+  int get hashCode => hash.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RadioChannelRecord &&
+          runtimeType == other.runtimeType &&
+          hash == other.hash &&
+          name == other.name;
+}
+
+/// One radio's durable journal cursor and cached channel list, stored beside
+/// the radio channel's history.
+class RadioCursorRecord {
+  final int journalId;
+  final int nextSequence;
+  final bool listKnown;
+  final List<RadioChannelRecord> channels;
+
+  const RadioCursorRecord({
+    required this.journalId,
+    required this.nextSequence,
+    required this.listKnown,
+    required this.channels,
+  });
+
+  @override
+  int get hashCode =>
+      journalId.hashCode ^
+      nextSequence.hashCode ^
+      listKnown.hashCode ^
+      const DeepCollectionEquality().hash(channels);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RadioCursorRecord &&
+          runtimeType == other.runtimeType &&
+          journalId == other.journalId &&
+          nextSequence == other.nextSequence &&
+          listKnown == other.listKnown &&
+          const DeepCollectionEquality().equals(channels, other.channels);
 }
 
 /// A stored record.

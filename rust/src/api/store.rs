@@ -43,6 +43,26 @@ pub enum HistoryKind {
     Own,
     /// One of this member's messages changed: `message`, `state`.
     State,
+    /// A message received from the radio's journal: `message`, `sender_ts`,
+    /// `text`, `received`.
+    Message,
+}
+
+/// One channel the radio holds, as the stored cursor records it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RadioChannelRecord {
+    pub hash: u8,
+    pub name: String,
+}
+
+/// One radio's durable journal cursor and cached channel list, stored beside
+/// the radio channel's history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RadioCursorRecord {
+    pub journal_id: u32,
+    pub next_sequence: u32,
+    pub list_known: bool,
+    pub channels: Vec<RadioChannelRecord>,
 }
 
 /// One message history entry. Only the fields of `kind` are set.
@@ -122,6 +142,13 @@ fn encode(e: &HistoryEntry) -> Result<Vec<u8>, MkError> {
             w.push(s.stored_depots);
             w.push(u8::from(s.expired));
         }
+        HistoryKind::Message => {
+            w.push(4);
+            put_id(&mut w, need(e.message.as_ref())?)?;
+            w.extend_from_slice(&need(e.sender_ts)?.to_le_bytes());
+            w.extend_from_slice(&need(e.received)?.to_le_bytes());
+            w.extend_from_slice(need(e.text.as_ref())?.as_bytes());
+        }
     }
     Ok(w)
 }
@@ -180,8 +207,105 @@ fn decode(b: &[u8]) -> Option<HistoryEntry> {
                 ..empty(HistoryKind::State)
             })
         }
+        4 => Some(HistoryEntry {
+            message: Some(read_id(body)?),
+            sender_ts: Some(u32::from_le_bytes(body.get(18..22)?.try_into().ok()?)),
+            received: Some(u32::from_le_bytes(body.get(22..26)?.try_into().ok()?)),
+            text: Some(String::from_utf8(body.get(26..)?.to_vec()).ok()?),
+            ..empty(HistoryKind::Message)
+        }),
         _ => None,
     }
+}
+
+const COMMIT_VERSION: u8 = 2;
+const COMMIT_KIND: u8 = 0x80;
+
+fn encode_radio_commit(
+    cursor: &RadioCursorRecord,
+    channel: Option<u8>,
+    effects: &[HistoryEntry],
+) -> Result<Vec<u8>, MkError> {
+    let mut w = vec![COMMIT_VERSION, COMMIT_KIND];
+    w.extend_from_slice(&cursor.journal_id.to_le_bytes());
+    w.extend_from_slice(&cursor.next_sequence.to_le_bytes());
+    w.push(u8::from(cursor.list_known));
+    let n = cursor.channels.len().min(u16::MAX as usize);
+    w.extend_from_slice(&(n as u16).to_le_bytes());
+    for c in &cursor.channels[..n] {
+        w.push(c.hash);
+        let name = c.name.as_bytes();
+        let name = &name[..name.len().min(u16::MAX as usize)];
+        w.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        w.extend_from_slice(name);
+    }
+    match channel {
+        Some(ch) => {
+            w.push(1);
+            w.push(ch);
+        }
+        None => w.push(0),
+    }
+    let ne = effects.len().min(u16::MAX as usize);
+    w.extend_from_slice(&(ne as u16).to_le_bytes());
+    for e in &effects[..ne] {
+        let b = encode(e)?;
+        let n = b.len().min(u16::MAX as usize);
+        w.extend_from_slice(&(n as u16).to_le_bytes());
+        w.extend_from_slice(&b[..n]);
+    }
+    Ok(w)
+}
+
+type DecodedCommit = (RadioCursorRecord, Option<u8>, Vec<HistoryEntry>);
+
+fn decode_radio_commit(b: &[u8]) -> Option<DecodedCommit> {
+    if b.first() != Some(&COMMIT_VERSION) || b.get(1) != Some(&COMMIT_KIND) {
+        return None;
+    }
+    let mut at = 2;
+    let take = |at: &mut usize, n: usize| -> Option<&[u8]> {
+        let s = b.get(*at..*at + n)?;
+        *at += n;
+        Some(s)
+    };
+    let journal_id = u32::from_le_bytes(take(&mut at, 4)?.try_into().ok()?);
+    let next_sequence = u32::from_le_bytes(take(&mut at, 4)?.try_into().ok()?);
+    let list_known = *take(&mut at, 1)?.first()? != 0;
+    let nc = usize::from(u16::from_le_bytes(take(&mut at, 2)?.try_into().ok()?));
+    let mut channels = Vec::with_capacity(nc);
+    for _ in 0..nc {
+        let hash = *take(&mut at, 1)?.first()?;
+        let len = usize::from(u16::from_le_bytes(take(&mut at, 2)?.try_into().ok()?));
+        let name = String::from_utf8(take(&mut at, len)?.to_vec()).ok()?;
+        channels.push(RadioChannelRecord { hash, name });
+    }
+    let has_channel = *take(&mut at, 1)?.first()? != 0;
+    let channel = if has_channel {
+        Some(*take(&mut at, 1)?.first()?)
+    } else {
+        None
+    };
+    let ne = usize::from(u16::from_le_bytes(take(&mut at, 2)?.try_into().ok()?));
+    let mut effects = Vec::with_capacity(ne);
+    for _ in 0..ne {
+        let len = usize::from(u16::from_le_bytes(take(&mut at, 2)?.try_into().ok()?));
+        let raw = take(&mut at, len)?;
+        effects.push(decode(raw)?);
+    }
+    if at != b.len() {
+        return None;
+    }
+    Some((
+        RadioCursorRecord {
+            journal_id,
+            next_sequence,
+            list_known,
+            channels,
+        },
+        channel,
+        effects,
+    ))
 }
 
 /// One channel's storage directory, for one radio identity.
@@ -237,6 +361,45 @@ impl ChannelStore {
             .filter_map(|b| decode(b))
             .collect())
     }
+
+    /// The latest stored radio cursor, if any.
+    pub fn load_radio_cursor(&self) -> Result<Option<RadioCursorRecord>, MkError> {
+        let log = self.dir.load_log().map_err(io_err)?;
+        for body in log.iter().rev() {
+            if let Some((cursor, _, _)) = decode_radio_commit(body) {
+                return Ok(Some(cursor));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The channel's history from radio commits, oldest first.
+    pub fn load_radio_history(&self, channel: u8) -> Result<Vec<HistoryEntry>, MkError> {
+        let log = self.dir.load_log().map_err(io_err)?;
+        let mut out = Vec::new();
+        for body in &log {
+            if let Some((_, Some(ch), effects)) = decode_radio_commit(body) {
+                if ch == channel {
+                    out.extend(effects);
+                }
+            }
+        }
+        let drop = out.len().saturating_sub(HISTORY_ENTRIES_KEPT as usize);
+        out.drain(..drop);
+        Ok(out)
+    }
+
+    /// Stores `cursor` and the channel's `effects` in one durable log entry:
+    /// a crash leaves both or neither.
+    pub fn commit_radio(
+        &mut self,
+        cursor: RadioCursorRecord,
+        channel: Option<u8>,
+        effects: Vec<HistoryEntry>,
+    ) -> Result<(), MkError> {
+        let body = encode_radio_commit(&cursor, channel, &effects)?;
+        self.dir.append_history(&body).map_err(io_err)
+    }
 }
 
 /// History entries kept per channel.
@@ -286,5 +449,64 @@ mod tests {
             assert_eq!(decode(&encode(&e).unwrap()), Some(e));
         }
         assert_eq!(decode(&[2, 1, 0, 0, 0, 0]), None, "newer version skipped");
+    }
+
+    #[test]
+    fn radio_commits_round_trip_and_are_skipped_by_history() {
+        let cursor = RadioCursorRecord {
+            journal_id: 0x1234_5678,
+            next_sequence: 9,
+            list_known: true,
+            channels: vec![RadioChannelRecord {
+                hash: 0xa3,
+                name: "Reading Half".into(),
+            }],
+        };
+        let effects = vec![HistoryEntry {
+            message: Some(id()),
+            sender_ts: Some(10),
+            received: Some(11),
+            text: Some("Water at 12".into()),
+            ..empty(HistoryKind::Message)
+        }];
+        let body = encode_radio_commit(&cursor, Some(0xa3), &effects).unwrap();
+        let (c, ch, es) = decode_radio_commit(&body).unwrap();
+        assert_eq!(c, cursor);
+        assert_eq!(ch, Some(0xa3));
+        assert_eq!(es, effects);
+        assert_eq!(decode(&body), None);
+    }
+
+    #[test]
+    fn radio_commit_round_trips_on_disk() {
+        let dir = std::env::temp_dir().join(format!("mk-radio-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.to_string_lossy().to_string();
+        let cursor = RadioCursorRecord {
+            journal_id: 0x0bad_f00du32,
+            next_sequence: 12,
+            list_known: true,
+            channels: vec![RadioChannelRecord {
+                hash: 0xa3,
+                name: "Reading Half".into(),
+            }],
+        };
+        let effect = HistoryEntry {
+            message: Some(id()),
+            sender_ts: Some(100),
+            received: Some(101),
+            text: Some("Water at 12".into()),
+            ..empty(HistoryKind::Message)
+        };
+        {
+            let mut s = ChannelStore::open(path.clone()).unwrap();
+            s.commit_radio(cursor.clone(), Some(0xa3), vec![effect.clone()])
+                .unwrap();
+        }
+        let s = ChannelStore::open(path).unwrap();
+        assert_eq!(s.load_radio_cursor().unwrap(), Some(cursor));
+        assert_eq!(s.load_radio_history(0xa3).unwrap(), vec![effect]);
+        assert!(s.load_history().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

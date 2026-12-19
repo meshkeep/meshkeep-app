@@ -6,6 +6,10 @@ use meshkeep_core::record::{
     self as core_record, Content, InviteUpdate as CoreUpdate, Opened as CoreOpened, RecordHeader,
 };
 
+use meshkeep_core::fec::coded::{LongAssembler, LONG_T};
+use meshkeep_core::keys::{ChannelSecret, MemberKeys};
+use meshkeep_core::message::MessageId as CoreMessageId;
+
 use crate::api::error::MkError;
 use crate::api::keys::ChannelKeys;
 use crate::api::types::MessageId;
@@ -270,4 +274,107 @@ impl ChannelKeys {
 #[frb(sync)]
 pub fn parse_record_header(record: Vec<u8>) -> Result<RecordHeaderFields, MkError> {
     Ok(header_to(&RecordHeader::parse(&record)?))
+}
+
+/// A long message decoded from its coded pieces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedLongMessage {
+    pub message: MessageId,
+    pub header: RecordHeaderFields,
+    pub digest: Vec<u8>,
+    pub text: String,
+}
+
+/// Collects the coded pieces of long messages and decodes them with the
+/// core, as raw packets do on the stock-companion path.
+#[frb(opaque)]
+pub struct LongMessageDecoder {
+    keys: MemberKeys,
+    pending: Vec<(CoreMessageId, LongAssembler)>,
+}
+
+impl LongMessageDecoder {
+    #[frb(sync)]
+    pub fn from_secret(secret: Vec<u8>) -> Result<LongMessageDecoder, MkError> {
+        let s = ChannelSecret(fixed(&secret, "secret must be 16 bytes")?);
+        Ok(LongMessageDecoder {
+            keys: MemberKeys::derive(&s),
+            pending: Vec::new(),
+        })
+    }
+
+    /// Adds one GRP_DATA payload carrying a coded piece. Returns the decoded
+    /// message when this piece completes one.
+    #[frb(sync)]
+    pub fn add_payload(&mut self, payload: Vec<u8>) -> Result<Option<DecodedLongMessage>, MkError> {
+        let rec = meshkeep_core::channel::open(&self.keys, &payload)?;
+        let (hdr, f, digest) = match core_record::open(&self.keys, &rec)? {
+            meshkeep_core::record::Opened::Known {
+                hdr,
+                content: Content::Coded { f, digest, .. },
+                ..
+            } => (hdr, f, digest),
+            _ => return Err(MkError::argument("payload is not a coded piece")),
+        };
+        let id = CoreMessageId::from_header(&hdr, digest);
+        let at = match self.pending.iter().position(|(m, _)| *m == id) {
+            Some(i) => i,
+            None => {
+                if self.pending.len() >= 2 {
+                    self.pending.remove(0);
+                }
+                let k = usize::from(f).div_ceil(LONG_T) as u8;
+                self.pending.push((id, LongAssembler::new(id, k, f)));
+                self.pending.len() - 1
+            }
+        };
+        match self.pending[at].1.add(&self.keys, &rec)? {
+            Some(text) => {
+                self.pending.remove(at);
+                Ok(Some(DecodedLongMessage {
+                    message: id_to(&id),
+                    header: header_to(&hdr),
+                    digest: digest.to_vec(),
+                    text,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use meshkeep_core::fec::coded::encode_long;
+
+    #[test]
+    fn long_message_decoder_collects_the_pieces() {
+        let secret = [0x10u8; 16];
+        let keys = MemberKeys::derive(&ChannelSecret(secret));
+        let hdr = RecordHeader {
+            version: 1,
+            kind: 2,
+            attempt: 0,
+            sender_prefix: [1, 2, 3, 4],
+            sender_epoch: 7,
+            sequence: 1,
+            timestamp: 100,
+        };
+        let text = "x".repeat(200);
+        let pieces = encode_long(&keys, &hdr, &text).unwrap();
+        let mut dec = LongMessageDecoder::from_secret(secret.to_vec()).unwrap();
+        for piece in pieces {
+            let payload = meshkeep_core::channel::seal(&keys, &piece)
+                .unwrap()
+                .to_vec();
+            if let Some(got) = dec.add_payload(payload).unwrap() {
+                assert_eq!(got.text, text);
+                assert_eq!(got.message.sequence, 1);
+                assert_eq!(got.header.timestamp, 100);
+                return;
+            }
+        }
+        panic!("message was not decoded");
+    }
 }

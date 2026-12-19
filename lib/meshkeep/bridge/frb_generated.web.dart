@@ -48,6 +48,10 @@ abstract class MeshkeepCoreApiImplPlatform
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_LongMessageDecoderPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_MemberPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember;
 
@@ -97,6 +101,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   ChannelView
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
+    dynamic raw,
+  );
+
+  @protected
+  LongMessageDecoder
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
     dynamic raw,
   );
 
@@ -163,6 +173,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   ChannelView
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
+    dynamic raw,
+  );
+
+  @protected
+  LongMessageDecoder
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
     dynamic raw,
   );
 
@@ -290,6 +306,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  LongMessageDecoder
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    dynamic raw,
+  );
+
+  @protected
   Member
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
     dynamic raw,
@@ -351,6 +373,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
+  DecodedLongMessage dco_decode_box_autoadd_decoded_long_message(dynamic raw);
 
   @protected
   DepotObservation dco_decode_box_autoadd_depot_observation(dynamic raw);
@@ -421,6 +446,9 @@ abstract class MeshkeepCoreApiImplPlatform
   RadioCommand dco_decode_box_autoadd_radio_command(dynamic raw);
 
   @protected
+  RadioCursorRecord dco_decode_box_autoadd_radio_cursor_record(dynamic raw);
+
+  @protected
   RadioEvent dco_decode_box_autoadd_radio_event(dynamic raw);
 
   @protected
@@ -460,6 +488,9 @@ abstract class MeshkeepCoreApiImplPlatform
   ContentKind dco_decode_content_kind(dynamic raw);
 
   @protected
+  DecodedLongMessage dco_decode_decoded_long_message(dynamic raw);
+
+  @protected
   DepotObservation dco_decode_depot_observation(dynamic raw);
 
   @protected
@@ -497,6 +528,9 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RadioChannelRecord> dco_decode_list_radio_channel_record(dynamic raw);
 
   @protected
   List<RadioReference> dco_decode_list_radio_reference(dynamic raw);
@@ -542,6 +576,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  DecodedLongMessage? dco_decode_opt_box_autoadd_decoded_long_message(
+    dynamic raw,
+  );
 
   @protected
   DepotObservation? dco_decode_opt_box_autoadd_depot_observation(dynamic raw);
@@ -595,6 +634,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   ProvStatusReply? dco_decode_opt_box_autoadd_prov_status_reply(dynamic raw);
+
+  @protected
+  RadioCursorRecord? dco_decode_opt_box_autoadd_radio_cursor_record(
+    dynamic raw,
+  );
 
   @protected
   RadioEvent? dco_decode_opt_box_autoadd_radio_event(dynamic raw);
@@ -690,10 +734,16 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvStepKind dco_decode_prov_step_kind(dynamic raw);
 
   @protected
+  RadioChannelRecord dco_decode_radio_channel_record(dynamic raw);
+
+  @protected
   RadioCommand dco_decode_radio_command(dynamic raw);
 
   @protected
   RadioCommandKind dco_decode_radio_command_kind(dynamic raw);
+
+  @protected
+  RadioCursorRecord dco_decode_radio_cursor_record(dynamic raw);
 
   @protected
   RadioEvent dco_decode_radio_event(dynamic raw);
@@ -774,6 +824,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  LongMessageDecoder
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Member
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
     SseDeserializer deserializer,
@@ -836,6 +892,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   ChannelView
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LongMessageDecoder
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
     SseDeserializer deserializer,
   );
 
@@ -963,6 +1025,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  LongMessageDecoder
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Member
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
     SseDeserializer deserializer,
@@ -1024,6 +1092,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  DecodedLongMessage sse_decode_box_autoadd_decoded_long_message(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DepotObservation sse_decode_box_autoadd_depot_observation(
@@ -1116,6 +1189,11 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  RadioCursorRecord sse_decode_box_autoadd_radio_cursor_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RadioEvent sse_decode_box_autoadd_radio_event(SseDeserializer deserializer);
 
   @protected
@@ -1163,6 +1241,11 @@ abstract class MeshkeepCoreApiImplPlatform
   ContentKind sse_decode_content_kind(SseDeserializer deserializer);
 
   @protected
+  DecodedLongMessage sse_decode_decoded_long_message(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DepotObservation sse_decode_depot_observation(SseDeserializer deserializer);
 
   @protected
@@ -1204,6 +1287,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<RadioChannelRecord> sse_decode_list_radio_channel_record(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<RadioReference> sse_decode_list_radio_reference(
@@ -1253,6 +1341,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  DecodedLongMessage? sse_decode_opt_box_autoadd_decoded_long_message(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DepotObservation? sse_decode_opt_box_autoadd_depot_observation(
@@ -1330,6 +1423,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   ProvStatusReply? sse_decode_opt_box_autoadd_prov_status_reply(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RadioCursorRecord? sse_decode_opt_box_autoadd_radio_cursor_record(
     SseDeserializer deserializer,
   );
 
@@ -1447,10 +1545,20 @@ abstract class MeshkeepCoreApiImplPlatform
   ProvStepKind sse_decode_prov_step_kind(SseDeserializer deserializer);
 
   @protected
+  RadioChannelRecord sse_decode_radio_channel_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RadioCommand sse_decode_radio_command(SseDeserializer deserializer);
 
   @protected
   RadioCommandKind sse_decode_radio_command_kind(SseDeserializer deserializer);
+
+  @protected
+  RadioCursorRecord sse_decode_radio_cursor_record(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RadioEvent sse_decode_radio_event(SseDeserializer deserializer);
@@ -1537,6 +1645,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    LongMessageDecoder self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
     Member self,
     SseSerializer serializer,
@@ -1609,6 +1724,13 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
     ChannelView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    LongMessageDecoder self,
     SseSerializer serializer,
   );
 
@@ -1757,6 +1879,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    LongMessageDecoder self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMember(
     Member self,
     SseSerializer serializer,
@@ -1826,6 +1955,12 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_decoded_long_message(
+    DecodedLongMessage self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_depot_observation(
@@ -1954,6 +2089,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  void sse_encode_box_autoadd_radio_cursor_record(
+    RadioCursorRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_radio_event(
     RadioEvent self,
     SseSerializer serializer,
@@ -2017,6 +2158,12 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_content_kind(ContentKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_decoded_long_message(
+    DecodedLongMessage self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_depot_observation(
     DepotObservation self,
     SseSerializer serializer,
@@ -2067,6 +2214,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_radio_channel_record(
+    List<RadioChannelRecord> self,
     SseSerializer serializer,
   );
 
@@ -2126,6 +2279,12 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_decoded_long_message(
+    DecodedLongMessage? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_depot_observation(
@@ -2223,6 +2382,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_opt_box_autoadd_prov_status_reply(
     ProvStatusReply? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_radio_cursor_record(
+    RadioCursorRecord? self,
     SseSerializer serializer,
   );
 
@@ -2377,11 +2542,23 @@ abstract class MeshkeepCoreApiImplPlatform
   void sse_encode_prov_step_kind(ProvStepKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_radio_channel_record(
+    RadioChannelRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_radio_command(RadioCommand self, SseSerializer serializer);
 
   @protected
   void sse_encode_radio_command_kind(
     RadioCommandKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_radio_cursor_record(
+    RadioCursorRecord self,
     SseSerializer serializer,
   );
 
@@ -2508,6 +2685,22 @@ class MeshkeepCoreWire implements BaseWire {
     int ptr,
   ) => wasmModule
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
+        ptr,
+      );
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
         ptr,
       );
 
@@ -2689,6 +2882,16 @@ extension type MeshkeepCoreWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChannelView(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLongMessageDecoder(
     int ptr,
   );
 

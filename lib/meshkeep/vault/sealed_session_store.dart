@@ -8,6 +8,7 @@ import '../bridge/api/member.dart';
 import '../bridge/api/store.dart';
 import '../bridge/api/types.dart';
 import '../engine/record_store.dart';
+import '../radio/radio_cursor_store.dart';
 import '../ui/session_store.dart';
 import '../util/hex.dart';
 import 'vault.dart';
@@ -20,7 +21,8 @@ const String _log = 'log';
 String _rowKey(int n) => n.toString().padLeft(12, '0');
 
 Uint8List _unhex(String s) => Uint8List.fromList([
-  for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16),
+  for (var i = 0; i < s.length; i += 2)
+    int.parse(s.substring(i, i + 2), radix: 16),
 ]);
 
 Uint8List _utf8(String s) => Uint8List.fromList(utf8.encode(s));
@@ -60,7 +62,8 @@ class SealedSessionStore implements MeshkeepSessionStore {
       if (b == _session ||
           b == _log ||
           b.startsWith('rec-') ||
-          b.startsWith('hist-')) {
+          b.startsWith('hist-') ||
+          b.startsWith('radio-')) {
         for (final k in (await storage.all(b)).keys) {
           await storage.delete(b, k);
         }
@@ -99,6 +102,110 @@ class SealedSessionStore implements MeshkeepSessionStore {
   @override
   Future<MeshkeepRecordStore> openRecords(String name) async =>
       SealedRecordStore(vault, storage, name, _historyKept());
+
+  @override
+  Future<RadioCursorStore> openRadioStore() async =>
+      SealedRadioCursorStore(vault, storage);
+}
+
+/// The web store for radio cursors and history: one sealed row per commit,
+/// written once so the cursor and effects become durable together.
+class SealedRadioCursorStore implements RadioCursorStore {
+  SealedRadioCursorStore(this.vault, this.storage);
+
+  final Vault vault;
+  final VaultStorage storage;
+
+  String _bucket(String radioKey) => 'radio-$radioKey';
+
+  Future<List<Map<String, Object?>>> _rows(String radioKey) async {
+    final all = await storage.all(_bucket(radioKey));
+    final keys = all.keys.toList()..sort();
+    final out = <Map<String, Object?>>[];
+    for (final k in keys) {
+      try {
+        final j = jsonDecode(utf8.decode(vault.open(all[k]!)));
+        if (j is Map) out.add(Map<String, Object?>.from(j));
+      } on VaultLocked {
+        rethrow;
+      } on Object {
+        // A damaged row is skipped, as other stores skip a damaged entry.
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<RadioCursor?> loadCursor(String radioKey) async {
+    final rows = await _rows(radioKey);
+    if (rows.isEmpty) return null;
+    final c = rows.last['cursor'];
+    if (c is! Map) return null;
+    final chans = <int, String>{};
+    final list = c['channels'];
+    if (list is List) {
+      for (final e in list) {
+        if (e is Map && e['hash'] is int && e['name'] is String) {
+          chans[e['hash'] as int] = e['name'] as String;
+        }
+      }
+    }
+    return RadioCursor(
+      journalId: c['journalId'] as int,
+      nextSequence: c['nextSequence'] as int,
+      listKnown: c['listKnown'] as bool? ?? false,
+      channels: chans,
+    );
+  }
+
+  @override
+  Future<void> commit({
+    required String radioKey,
+    required RadioCursor cursor,
+    int? channel,
+    List<HistoryEntry> effects = const [],
+  }) async {
+    final bucket = _bucket(radioKey);
+    final all = await storage.all(bucket);
+    final next = all.keys.map(int.parse).fold<int>(-1, _max) + 1;
+    final value = {
+      'cursor': {
+        'journalId': cursor.journalId,
+        'nextSequence': cursor.nextSequence,
+        'listKnown': cursor.listKnown,
+        'channels': [
+          for (final e in cursor.channels.entries)
+            {'hash': e.key, 'name': e.value},
+        ],
+      },
+      'channel': ?channel,
+      'effects': [for (final e in effects) _entryJson(e)],
+    };
+    await storage.put(
+      bucket,
+      _rowKey(next),
+      vault.seal(_utf8(jsonEncode(value))),
+    );
+  }
+
+  @override
+  Future<List<HistoryEntry>> loadHistory({
+    required String radioKey,
+    required int channel,
+  }) async {
+    final out = <HistoryEntry>[];
+    for (final row in await _rows(radioKey)) {
+      if (row['channel'] != channel) continue;
+      final effects = row['effects'];
+      if (effects is! List) continue;
+      for (final e in effects) {
+        if (e is! Map) continue;
+        final entry = _entryFrom(Map<String, Object?>.from(e));
+        if (entry != null) out.add(entry);
+      }
+    }
+    return out;
+  }
 }
 
 /// One channel's records and history: a sealed value per record, and one per
@@ -182,6 +289,7 @@ const Map<HistoryKind, int> _kindCode = {
   HistoryKind.heard: 0,
   HistoryKind.own: 1,
   HistoryKind.state: 2,
+  HistoryKind.message: 3,
 };
 
 const Map<OutboxStateKind, int> _stateCode = {

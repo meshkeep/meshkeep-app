@@ -198,6 +198,9 @@ class MeshkeepChannelEngine {
             );
           case HistoryKind.state:
             _lastStates[h.message!] = h.state!;
+          case HistoryKind.message:
+            // Radio journal history; the stock engine does not write it.
+            break;
         }
       }
       try {

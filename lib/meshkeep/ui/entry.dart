@@ -37,6 +37,7 @@ MeshkeepSession meshkeepSession(MeshCoreConnector connector) {
           ? SealedSessionStore(meshkeepVault(), meshkeepVault().storage)
           : FileSessionStore(),
       makeRunner: engineRunnerFactory(clock, MkRng.os),
+      makeRadioRunner: radioRunnerFactory(clock),
       radio: RadioSession(link: radioLink, clock: clock),
     );
     if (kIsWeb) s.bindVault(meshkeepVault());
