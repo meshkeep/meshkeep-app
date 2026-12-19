@@ -3,8 +3,8 @@
 // Cargo does not fetch tags for a git dependency, so this stays the short
 // commit even when the pin is a core tag.
 
-const String meshkeepCoreRev = '4edd84b13dcd4e8a7e665aecbcb1f07211fa3e12';
+const String meshkeepCoreRev = '34136fd51f83b8df869eaf629ad61aa46f52d570';
 
 /// `meshkeep-core ` and the first 7 characters of [meshkeepCoreRev]; a test
 /// keeps the two together.
-const String meshkeepCoreVersion = 'meshkeep-core 4edd84b';
+const String meshkeepCoreVersion = 'meshkeep-core 34136fd';
