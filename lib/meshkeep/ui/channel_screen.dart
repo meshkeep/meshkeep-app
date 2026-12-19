@@ -284,8 +284,9 @@ class _ItemView extends StatelessWidget {
         ? MkText.you
         : (item.label ?? (id == null ? '' : hexOf(id.senderPrefix)));
     final state = item.state;
-    final stateText = state == null ? null : MkText.state(state);
+    final stateText = state == null ? null : session.stateTextFor(item);
     final held = state?.kind == OutboxStateKind.held && state?.expired != true;
+    final sendAgain = session.canSendAgain(item);
     final noDepot =
         own &&
         state != null &&
@@ -296,6 +297,8 @@ class _ItemView extends StatelessWidget {
         (session.invite?.depots.isEmpty ?? false);
     final discardable =
         own &&
+        !sendAgain &&
+        !session.isPendingSend(item) &&
         state != null &&
         state.kind != OutboxStateKind.stored &&
         state.kind != OutboxStateKind.retired &&
@@ -363,7 +366,20 @@ class _ItemView extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     MeshkeepStateChip(state: state, label: stateText),
-                    if (held && id != null)
+                    if (sendAgain)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: ink,
+                            side: BorderSide(color: ink),
+                            minimumSize: const Size(64, 56),
+                          ),
+                          onPressed: () => _confirmSendAgain(context, item),
+                          child: const Text(MkText.sendAgain),
+                        ),
+                      )
+                    else if (held && id != null)
                       Padding(
                         padding: const EdgeInsets.only(left: 8),
                         child: OutlinedButton(
@@ -428,5 +444,27 @@ class _ItemView extends StatelessWidget {
       ),
     );
     if (ok == true) session.discard(id);
+  }
+
+  Future<void> _confirmSendAgain(BuildContext context, ViewItem item) async {
+    final warning = session.sendAgainWarning(item) ?? '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text(MkText.sendAgain),
+        content: Text(warning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text(MkText.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text(MkText.sendAgain),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) session.sendAgain(item);
   }
 }

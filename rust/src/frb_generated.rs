@@ -7538,6 +7538,7 @@ impl SseDecode for crate::api::store::HistoryEntry {
         let mut var_senderTs = <Option<u32>>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
         let mut var_state = <Option<crate::api::types::OutboxState>>::sse_decode(deserializer);
+        let mut var_reference = <Option<Vec<u8>>>::sse_decode(deserializer);
         return crate::api::store::HistoryEntry {
             kind: var_kind,
             payload: var_payload,
@@ -7546,6 +7547,7 @@ impl SseDecode for crate::api::store::HistoryEntry {
             sender_ts: var_senderTs,
             text: var_text,
             state: var_state,
+            reference: var_reference,
         };
     }
 }
@@ -9661,6 +9663,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::store::HistoryEntry {
             self.sender_ts.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
+            self.reference.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -11159,6 +11162,7 @@ impl SseEncode for crate::api::store::HistoryEntry {
         <Option<u32>>::sse_encode(self.sender_ts, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
         <Option<crate::api::types::OutboxState>>::sse_encode(self.state, serializer);
+        <Option<Vec<u8>>>::sse_encode(self.reference, serializer);
     }
 }
 

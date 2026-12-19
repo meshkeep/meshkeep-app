@@ -899,6 +899,7 @@ mod tests {
             sender_ts: Some(n),
             text: Some(format!("m{n}")),
             state: None,
+            reference: None,
         };
         let compact_at = 4 * HISTORY_LIMIT;
         let mut seq = 1u32;

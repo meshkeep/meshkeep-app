@@ -127,9 +127,13 @@ class SealedRadioCursorStore implements RadioCursorStore {
   final int _keep;
 
   static const String _metaKey = 'm';
+  static const String _pendingBucket = 'radio-pending';
+  static const String _absentBucket = 'radio-absent';
 
   String _bucket(String radioKey) => 'radio-$radioKey';
   String _histPrefix(int channel) => 'h-$channel-';
+  String _pendingKey(int channel, Uint8List reference) =>
+      '$channel-${hexOf(reference)}';
 
   static Map<String, Object?> _cursorJson(RadioCursor c) => {
     'journalId': c.journalId,
@@ -296,6 +300,110 @@ class SealedRadioCursorStore implements RadioCursorStore {
       return;
     }
     await storage.batch(bucket, puts: puts, deletes: deletes);
+    final pendingRows = await storage.all(_pendingBucket);
+    for (final e in pendingRows.entries) {
+      try {
+        final p = pendingSendFromJson(
+          jsonDecode(utf8.decode(vault.open(e.value))),
+        );
+        if (p != null && p.channel == channel && p.radioKey == radioKey) {
+          await storage.delete(_pendingBucket, e.key);
+        }
+      } on Object {
+        continue;
+      }
+    }
+  }
+
+  @override
+  Future<List<PendingRadioSend>> loadPendingSends({
+    required int channel,
+  }) async {
+    final rows = await storage.all(_pendingBucket);
+    final out = <PendingRadioSend>[];
+    final prefix = '$channel-';
+    for (final e in rows.entries) {
+      if (!e.key.startsWith(prefix)) continue;
+      try {
+        final p = pendingSendFromJson(
+          jsonDecode(utf8.decode(vault.open(e.value))),
+        );
+        if (p != null && p.channel == channel) out.add(p);
+      } on VaultLocked {
+        rethrow;
+      } on Object {
+        continue;
+      }
+    }
+    out.sort((a, b) => a.senderTs.compareTo(b.senderTs));
+    return out;
+  }
+
+  @override
+  Future<void> savePendingSend(PendingRadioSend send) async {
+    await storage.put(
+      _pendingBucket,
+      _pendingKey(send.channel, send.reference),
+      vault.seal(_utf8(jsonEncode(pendingSendToJson(send)))),
+    );
+  }
+
+  @override
+  Future<void> removePendingSend({
+    required String radioKey,
+    required int channel,
+    required Uint8List reference,
+  }) async {
+    await storage.delete(_pendingBucket, _pendingKey(channel, reference));
+  }
+
+  @override
+  Future<void> removePendingForChannel(int channel) async {
+    final rows = await storage.all(_pendingBucket);
+    final prefix = '$channel-';
+    for (final k in rows.keys.where((k) => k.startsWith(prefix))) {
+      await storage.delete(_pendingBucket, k);
+    }
+  }
+
+  @override
+  Future<List<AbsentRadioMessage>> loadAbsentRadioMessages({
+    required int channel,
+  }) async {
+    final raw = await storage.get(_absentBucket, '$channel');
+    if (raw == null) return const [];
+    try {
+      final decoded = jsonDecode(utf8.decode(vault.open(raw)));
+      if (decoded is! List) return const [];
+      return [for (final e in decoded) ?absentMessageFromJson(e)];
+    } on VaultLocked {
+      rethrow;
+    } on Object {
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> saveAbsentRadioMessages({
+    required int channel,
+    required List<AbsentRadioMessage> messages,
+  }) async {
+    if (messages.isEmpty) {
+      await storage.delete(_absentBucket, '$channel');
+      return;
+    }
+    await storage.put(
+      _absentBucket,
+      '$channel',
+      vault.seal(
+        _utf8(jsonEncode([for (final m in messages) absentMessageToJson(m)])),
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeAbsentRadioMessagesForChannel(int channel) async {
+    await storage.delete(_absentBucket, '$channel');
   }
 }
 
@@ -413,6 +521,7 @@ Map<String, Object?> _entryJson(HistoryEntry e) => {
       'digest': hexOf(e.message!.digest),
     },
   if (e.senderTs != null) 'senderTs': e.senderTs,
+  if (e.reference != null) 'reference': hexOf(e.reference!),
   if (e.text != null) 'text': e.text,
   if (e.state != null)
     'state': {
@@ -442,6 +551,7 @@ HistoryEntry? _entryFrom(Map j) {
             digest: _unhex(m['digest'] as String),
           ),
     senderTs: j['senderTs'] as int?,
+    reference: j['reference'] == null ? null : _unhex(j['reference'] as String),
     text: j['text'] as String?,
     state: s == null
         ? null

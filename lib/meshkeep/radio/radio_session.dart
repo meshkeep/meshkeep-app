@@ -30,6 +30,23 @@ class _SentReadEvents {
   final bool listKnown;
 }
 
+/// The outcome of one Meshkeep radio command.
+class RadioCommandResult {
+  const RadioCommandResult._(this.ok, this.refused, this.status);
+
+  const RadioCommandResult.ok() : this._(true, false, statusOk);
+  const RadioCommandResult.lost() : this._(false, false, null);
+  const RadioCommandResult.refused(int status) : this._(false, true, status);
+
+  final bool ok;
+
+  /// True when the radio answered non-OK; [reason] is its status name.
+  final bool refused;
+  final int? status;
+
+  String? get reason => status == null ? null : statusName(status!);
+}
+
 /// One journal event after its effects and cursor were stored durably.
 class AppliedRadioEvent {
   const AppliedRadioEvent(this.sequence, this.event, this.journalId);
@@ -56,6 +73,7 @@ class RadioSession extends ChangeNotifier {
 
   final _applied = StreamController<AppliedRadioEvent>.broadcast(sync: true);
   final _gaps = StreamController<void>.broadcast(sync: true);
+  final _progress = StreamController<void>.broadcast(sync: true);
 
   /// Journal events whose effects and cursor were durably stored, in order.
   Stream<AppliedRadioEvent> get events => _applied.stream;
@@ -63,11 +81,27 @@ class RadioSession extends ChangeNotifier {
   /// A GAP was reported and ReportState sent for all channels.
   Stream<void> get gaps => _gaps.stream;
 
+  /// Connection, session and catch-up changes, for pending sends.
+  Stream<void> get progress => _progress.stream;
+
+  /// Changes each time a new HELLO/READ_EVENTS cycle starts.
+  int get sessionSerial => _sessionSerial;
+  int _sessionSerial = 0;
+
+  /// True once READ_EVENTS has applied every event up to the next sequence
+  /// the current session's HELLO gave.
+  bool get caughtUpToHello => _caughtUp;
+  bool _caughtUp = false;
+  int _helloNext = 0;
+
   RadioState _state = const RadioState();
   RadioState get state => _state;
 
   /// The connected radio's public key as hex, once known.
   String? get radioKey => _radioKey ?? link.radioKey;
+
+  /// The connected radio's name, when the link knows it.
+  String? get radioName => link.radioName;
 
   /// Steps that threw. Kept for tests and diagnostics; the session retries on
   /// the next handshake or radio change.
@@ -145,9 +179,16 @@ class RadioSession extends ChangeNotifier {
 
   /// Runs a meshkeep op once the session is idle; false on stock or failure.
   Future<bool> _sessionOp(ProvExchange Function(ProvClient) build) async {
+    final resp = await _sessionOpResponse(build);
+    return resp != null && resp.status == statusOk;
+  }
+
+  Future<ProvResponse?> _sessionOpResponse(
+    ProvExchange Function(ProvClient) build,
+  ) async {
     while (true) {
-      if (!_started || !link.isConnected) return false;
-      if (_kind == RadioKind.stock || _needsAppUpdate) return false;
+      if (!_started || !link.isConnected) return null;
+      if (_kind == RadioKind.stock || _needsAppUpdate) return null;
       if (!_busy &&
           !_commitBlocked &&
           _kind == RadioKind.meshkeep &&
@@ -169,7 +210,7 @@ class RadioSession extends ChangeNotifier {
       _pokeOps();
     }
     _maybeWork();
-    return resp != null && resp.status == statusOk;
+    return resp;
   }
 
   Future<void> _nextOpWake() {
@@ -197,16 +238,26 @@ class RadioSession extends ChangeNotifier {
       _sessionOp((c) => c.configureRemove(ch: channel));
 
   /// Sends one core command through COMMAND.
-  Future<bool> command(RadioCommand cmd) {
+  Future<bool> command(RadioCommand cmd) async {
+    final result = await commandResult(cmd);
+    return result.ok;
+  }
+
+  /// Sends one core command and keeps the radio's non-OK reply distinct
+  /// from a lost reply.
+  Future<RadioCommandResult> commandResult(RadioCommand cmd) async {
     final hello = _hello;
-    if (hello == null) return Future.value(false);
+    if (hello == null) return const RadioCommandResult.lost();
     Uint8List bytes;
     try {
       bytes = encodeCommand(cmd: cmd, peerVersion: hello.commandVersion);
     } catch (_) {
-      return Future.value(false);
+      return const RadioCommandResult.lost();
     }
-    return _sessionOp((c) => c.command(bytes: bytes));
+    final resp = await _sessionOpResponse((c) => c.command(bytes: bytes));
+    if (resp == null) return const RadioCommandResult.lost();
+    if (resp.status == statusOk) return const RadioCommandResult.ok();
+    return RadioCommandResult.refused(resp.status);
   }
 
   @override
@@ -219,8 +270,20 @@ class RadioSession extends ChangeNotifier {
     _pokeOps();
     _applied.close();
     _gaps.close();
+    _progress.close();
     link.dispose();
     super.dispose();
+  }
+
+  void _notifyProgress() {
+    if (!_started || _progress.isClosed) return;
+    _progress.add(null);
+  }
+
+  void _updateCaughtUp() {
+    if (_cursorJournalId == _journalId && _cursor >= _helloNext) {
+      _caughtUp = true;
+    }
   }
 
   // ---- connection and handshake triggers ----
@@ -262,7 +325,11 @@ class RadioSession extends ChangeNotifier {
     _radioKey = null;
     _client = null;
     _handshakePending = false;
+    _helloNext = 0;
+    _caughtUp = false;
+    _sessionSerial++;
     _emit();
+    _notifyProgress();
     _pokeOps();
   }
 
@@ -430,7 +497,11 @@ class RadioSession extends ChangeNotifier {
     _hello = hello;
     _radioKey = key;
     _journalId = hello.journalId;
+    _helloNext = hello.nextSequence;
+    _caughtUp = false;
+    _sessionSerial++;
     _client = ProvClient(f: result.frameBudget, firstTag: 1);
+    _notifyProgress();
 
     if (!renewal) {
       final unix = clock.unixS;
@@ -548,7 +619,11 @@ class RadioSession extends ChangeNotifier {
       _held = Map.of(_held);
       _channelsKnown = sent.listKnown;
       _emit();
-      if (_channelsKnown) return;
+      if (_channelsKnown) {
+        _updateCaughtUp();
+        _notifyProgress();
+        return;
+      }
     } else {
       // GAP, or no stored cursor: the journal cannot be trusted to name
       // every channel, so ask for a full ReportState and collect up to
@@ -573,6 +648,8 @@ class RadioSession extends ChangeNotifier {
     }
     if (status != statusOk) _gaps.add(null);
     _emit();
+    _updateCaughtUp();
+    _notifyProgress();
   }
 
   void _onPush(Uint8List frame) {
@@ -606,6 +683,7 @@ class RadioSession extends ChangeNotifier {
             message: id,
             senderTs: ts,
             text: text,
+            reference: e.reference,
           ),
         ];
       case RadioEventKind.state:
@@ -751,6 +829,9 @@ class RadioSession extends ChangeNotifier {
     }
     _applied.add(AppliedRadioEvent(seq, event, journalId));
     _emit();
+    final wasCaughtUp = _caughtUp;
+    _updateCaughtUp();
+    if (_caughtUp != wasCaughtUp) _notifyProgress();
   }
 
   void _setStock() {
@@ -765,7 +846,9 @@ class RadioSession extends ChangeNotifier {
     _reporting = false;
     _reportDone = null;
     _commitBlocked = false;
+    _caughtUp = false;
     _emit();
+    _notifyProgress();
     _pokeOps();
   }
 
@@ -781,7 +864,9 @@ class RadioSession extends ChangeNotifier {
     _reporting = false;
     _reportDone = null;
     _commitBlocked = false;
+    _caughtUp = false;
     _emit();
+    _notifyProgress();
     _pokeOps();
   }
 

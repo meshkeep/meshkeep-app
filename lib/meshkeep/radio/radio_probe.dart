@@ -35,6 +35,9 @@ abstract class RadioConnection {
   /// The radio's public key as hex once the stock handshake gave it.
   String? get radioKey;
 
+  /// The radio's advertised name, when the link knows it.
+  String? get radioName => null;
+
   /// Changes whenever connection state or [idle] may have changed.
   Listenable get changes;
 
@@ -223,6 +226,12 @@ class ConnectorRadioConnection implements RadioConnection {
     final key = connector.selfPublicKey;
     if (key == null || key.isEmpty) return null;
     return connector.selfPublicKeyHex;
+  }
+
+  @override
+  String? get radioName {
+    final name = connector.selfName?.trim();
+    return name == null || name.isEmpty ? null : name;
   }
 
   @override

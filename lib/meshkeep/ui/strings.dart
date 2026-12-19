@@ -19,6 +19,7 @@ abstract final class MkText {
   static const String joinFailed = 'Could not join. Try again.';
   static const String notRunning = 'Channel not running yet.';
   static const String notSent = 'Not sent.';
+  static const String outsideWindow = 'Outside the event window.';
   static const String startFailed =
       'Channel did not start. Reconnect to retry.';
   static const String needsNewerApp =
@@ -54,8 +55,18 @@ abstract final class MkText {
   static const String radioMissingChannel =
       'This radio does not have this channel.';
   static const String sendInvite = 'Send';
+  static const String sendAgain = 'Send again';
 
   static String checkedAt(String hhmm) => 'Checked with depot at $hhmm';
+  static String notConfirmedByRadio(String radio) =>
+      'Not confirmed by radio $radio';
+  static String heldOnRadio(String radio) => 'Held on radio $radio';
+  static String radioError(String reason) => 'Radio error: $reason';
+  static String radioRefused(String reason) => 'Radio refused: $reason';
+  static const String radioNoReply = 'No reply from the radio.';
+  static String sendAgainWarning(String radio) =>
+      'Radio $radio may also send this message if it comes back. '
+      'Send it again on this radio?';
   static String valid(String window) => 'Valid $window';
   static String depotNotStoring(String depot) => 'Depot $depot is not storing.';
 
