@@ -89,6 +89,26 @@ class ExportFile {
   final String content;
 }
 
+class _DetachedRadioItem {
+  const _DetachedRadioItem(this.item, this.heldRadio);
+
+  final ViewItem item;
+  final String? heldRadio;
+}
+
+ViewItem pendingViewItem(PendingRadioSend p) => ViewItem(
+  kind: ViewItemKind.message,
+  id: pendingSendMessageId(p.reference),
+  text: p.text,
+  senderTs: p.senderTs,
+  received: p.senderTs,
+  state: const OutboxState(
+    kind: OutboxStateKind.queued,
+    storedDepots: 0,
+    expired: false,
+  ),
+);
+
 class MeshkeepSession extends ChangeNotifier {
   MeshkeepSession({
     required this.host,
@@ -116,7 +136,13 @@ class MeshkeepSession extends ChangeNotifier {
   Invite? _invite;
   ChannelRunner? _runner;
   StreamSubscription<MemberEvent>? _events;
+  StreamSubscription<String>? _noticeSub;
   StreamSubscription<bool>? _readiness;
+  RadioCursorStore? _radioStore;
+  List<PendingRadioSend> _pendingSends = const [];
+  final Map<MessageId, PendingRadioSend> _pendingById = {};
+  Future<void> _pendingWork = Future<void>.value();
+  List<_DetachedRadioItem> _detached = const [];
   ExportLog _log = ExportLog();
   List<ViewItem> _items = const [];
   Set<String> _gaps = {};
@@ -224,12 +250,15 @@ class MeshkeepSession extends ChangeNotifier {
       } catch (_) {
         // Keep the in-memory cursor store; the radio session still works.
       }
+      _radioStore = r.cursorStore;
       r.addListener(_onRadio);
       r.start();
     }
     _readiness = host.link.readiness.listen(_onReadiness);
     host.changes.addListener(_hostChanged);
     if (host.link.isReady) _row('companion_connected');
+    await _reloadPending();
+    _refresh();
     notifyListeners();
     unawaited(_maybeStart());
   }
@@ -323,6 +352,11 @@ class MeshkeepSession extends ChangeNotifier {
         unawaited(_maybeStart());
         return _refuse(MkText.leaveFailed);
       }
+      try {
+        await _radioStore?.removePendingForChannel(hash);
+      } catch (_) {
+        // Cleared with the rest of the session storage where supported.
+      }
     } finally {
       _leaving = false;
     }
@@ -330,6 +364,9 @@ class MeshkeepSession extends ChangeNotifier {
     MeshkeepHidden.show(inv.secret);
     _invite = null;
     _items = const [];
+    _pendingSends = const [];
+    _pendingById.clear();
+    _detached = const [];
     _gaps = {};
     _checkedAt = null;
     _notice = null;
@@ -352,7 +389,8 @@ class MeshkeepSession extends ChangeNotifier {
     }
     final inv = _invite;
     final now = clock.unixS;
-    if (inv != null &&
+    if (r is RadioChannelEngine &&
+        inv != null &&
         now != null &&
         (now < inv.validFrom || now > inv.validUntil)) {
       return _setNotice(MkText.outsideWindow);
@@ -374,28 +412,128 @@ class MeshkeepSession extends ChangeNotifier {
     if (r is RadioChannelEngine) {
       final override = r.stateTextFor(item);
       if (override != null) return override;
+    } else {
+      final pending = _pendingItemFor(item);
+      if (pending != null) {
+        if (pending.error != null) return MkText.radioRefused(pending.error!);
+        return MkText.notConfirmedByRadio(pending.radioName);
+      }
+      final detached = _detachedFor(item);
+      if (detached != null &&
+          detached.heldRadio != null &&
+          _heldState(item.state)) {
+        return MkText.heldOnRadio(detached.heldRadio!);
+      }
     }
     final state = item.state;
     return state == null ? null : MkText.state(state);
+  }
+
+  bool isPendingSend(ViewItem item) {
+    final r = _runner;
+    if (r is RadioChannelEngine) return r.isPendingSend(item);
+    return _pendingItemFor(item) != null;
   }
 
   /// True when [item] is on a Meshkeep radio that is not the connected one,
   /// and may be sent again on the current radio.
   bool canSendAgain(ViewItem item) {
     final r = _runner;
-    return r is RadioChannelEngine && r.canSendAgain(item);
+    if (r is RadioChannelEngine) return r.canSendAgain(item);
+    if (r == null) return false;
+    if (_pendingItemFor(item) != null) return true;
+    final detached = _detachedFor(item);
+    return detached != null &&
+        detached.heldRadio != null &&
+        _heldState(item.state);
   }
 
   String? sendAgainWarning(ViewItem item) {
     final r = _runner;
-    return r is RadioChannelEngine ? r.sendAgainWarning(item) : null;
+    if (r is RadioChannelEngine) return r.sendAgainWarning(item);
+    final pending = _pendingItemFor(item);
+    if (pending != null) return MkText.sendAgainWarning(pending.radioName);
+    final detached = _detachedFor(item);
+    if (detached != null &&
+        detached.heldRadio != null &&
+        _heldState(item.state)) {
+      return MkText.sendAgainWarning(detached.heldRadio!);
+    }
+    return null;
   }
 
   void sendAgain(ViewItem item) {
     final r = _runner;
     if (r is RadioChannelEngine) {
       if (!r.sendAgain(item)) _setNotice(MkText.notSent);
+      return;
     }
+    final text = item.text;
+    final pending = _pendingItemFor(item);
+    final detached = _detachedFor(item);
+    if (r == null ||
+        text == null ||
+        (pending == null &&
+            (detached == null ||
+                detached.heldRadio == null ||
+                !_heldState(item.state)))) {
+      _setNotice(MkText.notSent);
+      return;
+    }
+    if (r.send(text) == null) {
+      _setNotice(_notice ?? MkText.notSent);
+      return;
+    }
+    if (pending != null) {
+      final rs = _radioStore;
+      if (rs != null) {
+        _pendingWork = _pendingWork
+            .then((_) async {
+              try {
+                await rs.removePendingSend(
+                  radioKey: pending.radioKey,
+                  channel: pending.channel,
+                  reference: pending.reference,
+                );
+              } catch (_) {
+                // Kept for a later write.
+              }
+              await _reloadPending();
+            })
+            .catchError((Object _) {});
+      } else {
+        unawaited(_reloadPending());
+      }
+    }
+  }
+
+  bool _heldState(OutboxState? state) =>
+      state != null &&
+      !state.expired &&
+      state.kind != OutboxStateKind.stored &&
+      state.kind != OutboxStateKind.retired &&
+      state.kind != OutboxStateKind.discarded;
+
+  PendingRadioSend? _pendingItemFor(ViewItem item) {
+    final id = item.id;
+    if (id == null) return null;
+    return _pendingById[id];
+  }
+
+  _DetachedRadioItem? _detachedFor(ViewItem item) {
+    for (final d in _detached) {
+      final a = d.item.id;
+      final b = item.id;
+      if (a != null && b != null) {
+        if (a == b) return d;
+      } else if (a == null &&
+          b == null &&
+          d.item.text == item.text &&
+          d.item.senderTs == item.senderTs) {
+        return d;
+      }
+    }
+    return null;
   }
 
   /// Asks every depot for older messages.
@@ -409,7 +547,15 @@ class MeshkeepSession extends ChangeNotifier {
   }
 
   /// Completes once every input so far has been handled.
-  Future<void> settled() async => _runner?.settled();
+  Future<void> settled() async {
+    await _runner?.settled();
+    for (var i = 0; i < 8; i++) {
+      final work = _pendingWork;
+      await work;
+      await Future<void>.value();
+      if (identical(work, _pendingWork)) return;
+    }
+  }
 
   bool isOwn(ViewItem i) {
     final r = _runner;
@@ -473,6 +619,7 @@ class MeshkeepSession extends ChangeNotifier {
       if (choice == EngineChoice.blocked) {
         if (_runner != null && !_starting) unawaited(_stopRunner());
       } else if (choice == EngineChoice.app && _runnerIsRadio && !_starting) {
+        _captureDetached();
         unawaited(_stopRunner());
       } else if (choice == EngineChoice.radio &&
           _runner != null &&
@@ -578,6 +725,10 @@ class MeshkeepSession extends ChangeNotifier {
           channelHash: hash,
         );
         _events = r.events.listen(_onEvent);
+        if (r is RadioChannelEngine) {
+          _noticeSub = r.notices.listen(_setNotice);
+        }
+        _detached = const [];
         _runner = r;
         _runnerIsRadio = true;
         _runnerStartMono = clock.monoMs;
@@ -631,6 +782,7 @@ class MeshkeepSession extends ChangeNotifier {
         _notice = null;
       }
       _checkSlot();
+      await _reloadPending();
       _refresh();
       notifyListeners();
     } catch (_) {
@@ -711,6 +863,9 @@ class MeshkeepSession extends ChangeNotifier {
     vault.afterForgot.add(() {
       _invite = null;
       _items = const [];
+      _pendingSends = const [];
+      _pendingById.clear();
+      _detached = const [];
       _gaps = {};
       _checkedAt = null;
       _notice = null;
@@ -721,6 +876,7 @@ class MeshkeepSession extends ChangeNotifier {
       if (_paused && vault.unlocked) {
         _paused = false;
         _startFailed = false;
+        _schedulePendingReload();
         unawaited(_maybeStart());
       }
     });
@@ -733,8 +889,76 @@ class MeshkeepSession extends ChangeNotifier {
     _runnerStartMono = null;
     await _events?.cancel();
     _events = null;
+    await _noticeSub?.cancel();
+    _noticeSub = null;
     await r?.dispose();
     await _stopDrain();
+    _refresh();
+    _schedulePendingReload();
+  }
+
+  void _captureDetached() {
+    final r = _runner;
+    if (r is! RadioChannelEngine) return;
+    final kept = <_DetachedRadioItem>[];
+    for (final item in r.viewItems()) {
+      if (item.kind != ViewItemKind.message) continue;
+      if (r.isPendingSend(item)) continue;
+      final held = r.heldRadioFor(item);
+      kept.add(_DetachedRadioItem(item, held));
+    }
+    final merged = <_DetachedRadioItem>[
+      for (final old in _detached)
+        if (!kept.any((n) => _sameDetached(old.item, n.item))) old,
+      ...kept,
+    ];
+    _detached = merged;
+    _refresh();
+  }
+
+  bool _sameDetached(ViewItem a, ViewItem b) {
+    final ai = a.id;
+    final bi = b.id;
+    if (ai != null && bi != null) return ai == bi;
+    return a.text == b.text && a.senderTs == b.senderTs;
+  }
+
+  Future<void> _reloadPending() async {
+    final inv = _invite;
+    final rs = _radioStore;
+    if (inv == null || rs == null) {
+      _pendingSends = const [];
+      _pendingById.clear();
+      _refresh();
+      notifyListeners();
+      return;
+    }
+    final hash = channelHash(secret: inv.secret);
+    List<PendingRadioSend> list;
+    try {
+      list = await rs.loadPendingSends(channel: hash);
+    } catch (_) {
+      list = const [];
+    }
+    if (_invite == null || !listEquals(_invite!.secret, inv.secret)) return;
+    list = [
+      for (final s in list)
+        if (s.channel == hash) s,
+    ]..sort((a, b) => a.senderTs.compareTo(b.senderTs));
+    _pendingSends = List.unmodifiable(list);
+    _pendingById
+      ..clear()
+      ..addEntries(
+        list.map((s) => MapEntry(pendingSendMessageId(s.reference), s)),
+      );
+    _refresh();
+    notifyListeners();
+  }
+
+  void _schedulePendingReload() {
+    _pendingWork = _pendingWork
+        .then((_) => _reloadPending())
+        .catchError((Object _) {});
   }
 
   void _onEvent(MemberEvent e) {
@@ -820,8 +1044,20 @@ class MeshkeepSession extends ChangeNotifier {
   /// Takes the view from the runner and logs each gap that has gone.
   void _refresh() {
     final r = _runner;
-    if (r == null) return;
-    _items = orderBySentTime(r.viewItems());
+    final items = <ViewItem>[...?r?.viewItems()];
+    if (r is! RadioChannelEngine) {
+      final inv = _invite;
+      final hash = inv == null ? null : channelHash(secret: inv.secret);
+      for (final p in _pendingSends) {
+        if (hash == null || p.channel != hash) continue;
+        items.add(pendingViewItem(p));
+      }
+      for (final d in _detached) {
+        final dup = d.item.id != null && items.any((i) => i.id == d.item.id);
+        if (!dup) items.add(d.item);
+      }
+    }
+    _items = orderBySentTime(items);
     final now = <String>{};
     for (final i in _items) {
       final s = i.stream;
@@ -876,6 +1112,7 @@ class MeshkeepSession extends ChangeNotifier {
   void dispose() {
     _readiness?.cancel();
     _events?.cancel();
+    _noticeSub?.cancel();
     host.changes.removeListener(_hostChanged);
     radio?.removeListener(_onRadio);
     radio?.dispose();

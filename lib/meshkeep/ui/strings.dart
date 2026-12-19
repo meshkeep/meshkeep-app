@@ -61,6 +61,9 @@ abstract final class MkText {
   static String notConfirmedByRadio(String radio) =>
       'Not confirmed by radio $radio';
   static String heldOnRadio(String radio) => 'Held on radio $radio';
+  static String radioError(String reason) => 'Radio error: $reason';
+  static String radioRefused(String reason) => 'Radio refused: $reason';
+  static const String radioNoReply = 'No reply from the radio.';
   static String sendAgainWarning(String radio) =>
       'Radio $radio may also send this message if it comes back. '
       'Send it again on this radio?';

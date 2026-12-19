@@ -67,6 +67,9 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
   /// send lost on the link before dispatch.
   bool dropNextMeshkeep = false;
 
+  /// Answers COMMAND frames with this non-OK status instead of running them.
+  int? refuseCommandStatus;
+
   final _frames = StreamController<Uint8List>.broadcast(sync: true);
   final _handshakes = StreamController<void>.broadcast(sync: true);
   final List<Uint8List> heldFrames = [];
@@ -189,6 +192,21 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
     if (frame[0] != cmdMeshkeep) return;
     if (dropNextMeshkeep) {
       dropNextMeshkeep = false;
+      return;
+    }
+    final refused = refuseCommandStatus;
+    if (refused != null && frame.length > 1 && frame[1] == 0x05) {
+      final reply = Uint8List.fromList([
+        respMeshkeep,
+        0x05,
+        frame.length > 2 ? frame[2] : 0,
+        refused,
+      ]);
+      if (holdCommandFrames) {
+        heldFrames.add(reply);
+      } else {
+        _emit(reply);
+      }
       return;
     }
     if (stockMode) {

@@ -298,6 +298,7 @@ class _ItemView extends StatelessWidget {
     final discardable =
         own &&
         !sendAgain &&
+        !session.isPendingSend(item) &&
         state != null &&
         state.kind != OutboxStateKind.stored &&
         state.kind != OutboxStateKind.retired &&

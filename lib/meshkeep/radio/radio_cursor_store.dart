@@ -5,8 +5,13 @@
 // stored in one durable step so a crash leaves both or neither.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import '../bridge/api/member.dart';
 import '../bridge/api/store.dart';
+import '../bridge/api/types.dart';
+import '../util/hex.dart';
 
 /// One radio's stored cursor and cached channel list.
 class RadioCursor {
@@ -58,6 +63,142 @@ class RadioHistorySnapshot {
   final List<HistoryEntry> history;
 }
 
+/// A Send whose OK has not arrived, kept durably so it survives an app
+/// restart and stays visible on another radio.
+class PendingRadioSend {
+  const PendingRadioSend({
+    required this.radioKey,
+    required this.radioName,
+    required this.channel,
+    required this.reference,
+    required this.text,
+    required this.senderTs,
+    this.error,
+  });
+
+  final String radioKey;
+  final String radioName;
+  final int channel;
+  final Uint8List reference;
+  final String text;
+  final int senderTs;
+
+  /// The radio's non-OK status for an explicit refusal; null when the reply
+  /// was lost or not yet seen.
+  final String? error;
+
+  PendingRadioSend withError(String? error) => PendingRadioSend(
+    radioKey: radioKey,
+    radioName: radioName,
+    channel: channel,
+    reference: reference,
+    text: text,
+    senderTs: senderTs,
+    error: error,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PendingRadioSend &&
+          radioKey == other.radioKey &&
+          radioName == other.radioName &&
+          channel == other.channel &&
+          hexOf(reference) == hexOf(other.reference) &&
+          text == other.text &&
+          senderTs == other.senderTs &&
+          error == other.error;
+
+  @override
+  int get hashCode => Object.hash(
+    radioKey,
+    radioName,
+    channel,
+    hexOf(reference),
+    text,
+    senderTs,
+    error,
+  );
+}
+
+/// The stable display identity of an unconfirmed Send.
+MessageId pendingSendMessageId(Uint8List reference) {
+  final digest = Uint8List(8);
+  for (var i = 0; i < 8; i++) {
+    digest[i] = reference[i];
+  }
+  return MessageId(
+    senderPrefix: Uint8List.fromList([0xfe, 0xed, 0xfe, 0xed]),
+    senderEpoch: 0xf00d,
+    sequence:
+        reference[8] |
+        (reference[9] << 8) |
+        (reference[10] << 16) |
+        (reference[11] << 24),
+    digest: digest,
+  );
+}
+
+Map<String, Object?> pendingSendToJson(PendingRadioSend s) => {
+  'radioKey': s.radioKey,
+  'radioName': s.radioName,
+  'channel': s.channel,
+  'reference': hexOf(s.reference),
+  'text': s.text,
+  'senderTs': s.senderTs,
+  if (s.error != null) 'error': s.error,
+};
+
+Uint8List _pendingBytes(PendingRadioSend s) =>
+    Uint8List.fromList(utf8.encode(jsonEncode(pendingSendToJson(s))));
+
+Uint8List _unhex(String s) => Uint8List.fromList([
+  for (var i = 0; i < s.length; i += 2)
+    int.parse(s.substring(i, i + 2), radix: 16),
+]);
+
+PendingRadioSend? pendingSendFromJson(Object? json) {
+  if (json is! Map) return null;
+  final radioKey = json['radioKey'];
+  final radioName = json['radioName'];
+  final channel = json['channel'];
+  final reference = json['reference'];
+  final text = json['text'];
+  final senderTs = json['senderTs'];
+  final error = json['error'];
+  if (radioKey is! String ||
+      radioName is! String ||
+      channel is! int ||
+      reference is! String ||
+      reference.length != 24 ||
+      text is! String ||
+      senderTs is! int) {
+    return null;
+  }
+  try {
+    return PendingRadioSend(
+      radioKey: radioKey,
+      radioName: radioName,
+      channel: channel,
+      reference: _unhex(reference),
+      text: text,
+      senderTs: senderTs,
+      error: error is String ? error : null,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+const int _pendingRecordClass = 249;
+
+Uint8List _pendingRecordId(int channel, Uint8List reference) {
+  final id = Uint8List(16);
+  id[0] = channel;
+  id.setRange(1, 13, reference);
+  return id;
+}
+
 /// Where a radio's cursor and the channel history effects it commits with
 /// live. Each write completes only once durable.
 abstract class RadioCursorStore {
@@ -88,6 +229,23 @@ abstract class RadioCursorStore {
   /// Removes [channel]'s stored history for [radioKey], keeping the cursor
   /// and other channels' history.
   Future<void> pruneHistory({required String radioKey, required int channel});
+
+  /// Every unconfirmed Send stored for [channel], across radios, oldest
+  /// first.
+  Future<List<PendingRadioSend>> loadPendingSends({required int channel});
+
+  /// Stores or replaces one unconfirmed Send.
+  Future<void> savePendingSend(PendingRadioSend send);
+
+  /// Removes one unconfirmed Send once the radio took it or it was handled.
+  Future<void> removePendingSend({
+    required String radioKey,
+    required int channel,
+    required Uint8List reference,
+  });
+
+  /// Removes every unconfirmed Send of [channel].
+  Future<void> removePendingForChannel(int channel);
 }
 
 /// In-memory [RadioCursorStore]: the fallback when no durable home is wired,
@@ -95,6 +253,10 @@ abstract class RadioCursorStore {
 class MemoryRadioCursorStore implements RadioCursorStore {
   final Map<String, RadioCursor> _cursors = {};
   final Map<String, Map<int, List<HistoryEntry>>> _history = {};
+  final Map<String, PendingRadioSend> _pending = {};
+
+  String _pendingKey(String radioKey, int channel, List<int> reference) =>
+      '$radioKey:$channel:${hexOf(reference)}';
 
   @override
   Future<RadioCursor?> loadCursor(String radioKey) async => _cursors[radioKey];
@@ -136,6 +298,40 @@ class MemoryRadioCursorStore implements RadioCursorStore {
     required int channel,
   }) async {
     _history[radioKey]?.remove(channel);
+    _pending.removeWhere(
+      (_, s) => s.radioKey == radioKey && s.channel == channel,
+    );
+  }
+
+  @override
+  Future<List<PendingRadioSend>> loadPendingSends({
+    required int channel,
+  }) async {
+    final out = [
+      for (final s in _pending.values)
+        if (s.channel == channel) s,
+    ];
+    out.sort((a, b) => a.senderTs.compareTo(b.senderTs));
+    return out;
+  }
+
+  @override
+  Future<void> savePendingSend(PendingRadioSend send) async {
+    _pending[_pendingKey(send.radioKey, send.channel, send.reference)] = send;
+  }
+
+  @override
+  Future<void> removePendingSend({
+    required String radioKey,
+    required int channel,
+    required Uint8List reference,
+  }) async {
+    _pending.remove(_pendingKey(radioKey, channel, reference));
+  }
+
+  @override
+  Future<void> removePendingForChannel(int channel) async {
+    _pending.removeWhere((_, s) => s.channel == channel);
   }
 }
 
@@ -146,11 +342,15 @@ class BridgeRadioCursorStore implements RadioCursorStore {
 
   final String _basePath;
   final Map<String, Future<ChannelStore>> _stores = {};
+  Future<ChannelStore>? _pendingStore;
 
   Future<ChannelStore> _store(String radioKey) => _stores.putIfAbsent(
     radioKey,
     () => ChannelStore.open(path: '$_basePath/$radioKey'),
   );
+
+  Future<ChannelStore> get _pending =>
+      _pendingStore ??= ChannelStore.open(path: '$_basePath-pending');
 
   static RadioCursor _cursor(RadioCursorRecord rec) => RadioCursor(
     journalId: rec.journalId,
@@ -214,5 +414,79 @@ class BridgeRadioCursorStore implements RadioCursorStore {
     required int channel,
   }) async {
     await (await _store(radioKey)).pruneRadioChannel(channel: channel);
+    final store = await _pending;
+    final records = await store.loadRecords();
+    for (final r in records) {
+      if (r.key.class_ != _pendingRecordClass || r.key.id[0] != channel) {
+        continue;
+      }
+      final s = pendingSendFromJson(
+        jsonDecode(utf8.decode(r.value, allowMalformed: true)),
+      );
+      if (s != null && s.radioKey == radioKey) {
+        await store.writeRecord(key: r.key, value: Uint8List(0));
+      }
+    }
+  }
+
+  @override
+  Future<List<PendingRadioSend>> loadPendingSends({
+    required int channel,
+  }) async {
+    final store = await _pending;
+    final out = <PendingRadioSend>[];
+    for (final r in await store.loadRecords()) {
+      if (r.key.class_ != _pendingRecordClass || r.key.id[0] != channel) {
+        continue;
+      }
+      try {
+        final s = pendingSendFromJson(
+          jsonDecode(utf8.decode(r.value, allowMalformed: true)),
+        );
+        if (s != null && s.channel == channel) out.add(s);
+      } catch (_) {
+        // A damaged pending record is left out.
+      }
+    }
+    out.sort((a, b) => a.senderTs.compareTo(b.senderTs));
+    return out;
+  }
+
+  @override
+  Future<void> savePendingSend(PendingRadioSend send) async {
+    final store = await _pending;
+    await store.writeRecord(
+      key: RecordKey(
+        class_: _pendingRecordClass,
+        id: _pendingRecordId(send.channel, send.reference),
+      ),
+      value: _pendingBytes(send),
+    );
+  }
+
+  @override
+  Future<void> removePendingSend({
+    required String radioKey,
+    required int channel,
+    required Uint8List reference,
+  }) async {
+    final store = await _pending;
+    await store.writeRecord(
+      key: RecordKey(
+        class_: _pendingRecordClass,
+        id: _pendingRecordId(channel, reference),
+      ),
+      value: Uint8List(0),
+    );
+  }
+
+  @override
+  Future<void> removePendingForChannel(int channel) async {
+    final store = await _pending;
+    for (final r in await store.loadRecords()) {
+      if (r.key.class_ == _pendingRecordClass && r.key.id[0] == channel) {
+        await store.writeRecord(key: r.key, value: Uint8List(0));
+      }
+    }
   }
 }

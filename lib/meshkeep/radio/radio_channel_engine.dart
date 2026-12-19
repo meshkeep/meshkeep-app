@@ -42,7 +42,19 @@ class _PendingSend {
     required this.senderTs,
     required this.syntheticId,
     required this.sentSession,
+    this.error,
   });
+
+  factory _PendingSend.fromRecord(PendingRadioSend s) => _PendingSend(
+    reference: Uint8List.fromList(s.reference),
+    text: s.text,
+    radioKey: s.radioKey,
+    radioName: s.radioName,
+    senderTs: s.senderTs,
+    syntheticId: pendingSendMessageId(s.reference),
+    sentSession: -1,
+    error: s.error,
+  )..failed = true;
 
   final Uint8List reference;
   final String text;
@@ -51,11 +63,22 @@ class _PendingSend {
   final int senderTs;
   final MessageId syntheticId;
   final int sentSession;
+  String? error;
   bool failed = false;
   bool inflight = false;
   bool queuedSeen = false;
   bool removed = false;
   String? lastAttemptToken;
+
+  PendingRadioSend toRecord(int channel) => PendingRadioSend(
+    radioKey: radioKey,
+    radioName: radioName,
+    channel: channel,
+    reference: reference,
+    text: text,
+    senderTs: senderTs,
+    error: error,
+  );
 }
 
 /// One Meshkeep channel run by the radio in front of the app.
@@ -110,7 +133,11 @@ class RadioChannelEngine implements ChannelRunner {
   final ChannelKeys _keys;
   final _view = ChannelView();
   final _events = StreamController<MemberEvent>.broadcast(sync: true);
+  final _notices = StreamController<String>.broadcast(sync: true);
   final List<StreamSubscription<Object?>> _subs = [];
+
+  /// Radio error and no-reply notices for the channel screen.
+  Stream<String> get notices => _notices.stream;
   final Set<MessageId> _ownIds = {};
   final Map<String, bool> _earlier = {};
   bool _gapEarlier = false;
@@ -165,6 +192,7 @@ class RadioChannelEngine implements ChannelRunner {
         channel: channelHash,
       );
       await _ensureInstall();
+      await _loadPendingStore();
     } catch (_) {
       radio.removeListener(_onRadioChanged);
       for (final s in _subs) {
@@ -208,6 +236,23 @@ class RadioChannelEngine implements ChannelRunner {
     _install = await InstallId.loadOrCreate();
   }
 
+  Future<void> _loadPendingStore() async {
+    List<PendingRadioSend> stored;
+    try {
+      stored = await store.loadPendingSends(channel: channelHash);
+    } catch (_) {
+      return;
+    }
+    for (final s in stored) {
+      if (s.channel != channelHash) continue;
+      final id = pendingSendMessageId(s.reference);
+      if (_pendingBySynthetic.containsKey(id)) continue;
+      final p = _PendingSend.fromRecord(s);
+      _pending.add(p);
+      _pendingBySynthetic[id] = p;
+    }
+  }
+
   void _replay(HistoryEntry h, {String? originKey}) {
     final key = originKey ?? _currentKey;
     switch (h.kind) {
@@ -223,6 +268,8 @@ class RadioChannelEngine implements ChannelRunner {
         final text = h.text;
         if (id != null && ts != null && text != null) {
           _originById[id] = _origin(key);
+          final pending = _pendingForRef(h.reference);
+          if (pending != null) _removePending(pending);
           if (_ownRef(h.reference)) _ownIds.add(id);
           try {
             _view.insertOwn(
@@ -629,19 +676,6 @@ class RadioChannelEngine implements ChannelRunner {
     return null;
   }
 
-  MessageId _syntheticId(Uint8List ref) {
-    final digest = Uint8List(8);
-    for (var i = 0; i < 8; i++) {
-      digest[i] = ref[i];
-    }
-    return MessageId(
-      senderPrefix: Uint8List.fromList([0xfe, 0xed, 0xfe, 0xed]),
-      senderEpoch: 0xf00d,
-      sequence: ref[8] | (ref[9] << 8) | (ref[10] << 16) | (ref[11] << 24),
-      digest: digest,
-    );
-  }
-
   MessageId? _startSend(String text) {
     if (_disposed || _state != ChannelEngineState.running) return null;
     final now = clock.unixS;
@@ -657,7 +691,7 @@ class RadioChannelEngine implements ChannelRunner {
       radioKey: key,
       radioName: _nameFor(key),
       senderTs: clock.unixS ?? 0,
-      syntheticId: _syntheticId(reference),
+      syntheticId: pendingSendMessageId(reference),
       sentSession: radio.sessionSerial,
     );
     _pending.add(pending);
@@ -670,9 +704,18 @@ class RadioChannelEngine implements ChannelRunner {
     _enqueueWork(() => _sendPending(pending));
   }
 
+  Future<void> _savePending(_PendingSend pending) async {
+    try {
+      await store.savePendingSend(pending.toRecord(channelHash));
+    } catch (_) {
+      // The in-memory send still goes ahead.
+    }
+  }
+
   Future<void> _sendPending(_PendingSend pending) async {
     if (_disposed || pending.removed) return;
     pending.inflight = true;
+    await _savePending(pending);
     final id = _install;
     if (id != null) {
       try {
@@ -685,8 +728,8 @@ class RadioChannelEngine implements ChannelRunner {
       pending.inflight = false;
       return;
     }
-    final ok = await radio
-        .command(
+    final result = await radio
+        .commandResult(
           RadioCommand(
             kind: RadioCommandKind.send,
             channel: channelHash,
@@ -694,17 +737,32 @@ class RadioChannelEngine implements ChannelRunner {
             text: pending.text,
           ),
         )
-        .catchError((Object _) => false);
+        .catchError((Object _) => const RadioCommandResult.lost());
     pending.inflight = false;
     if (_disposed || pending.removed) return;
-    if (ok) {
+    await _applySendResult(pending, result, notify: true);
+  }
+
+  Future<void> _applySendResult(
+    _PendingSend pending,
+    RadioCommandResult result, {
+    required bool notify,
+  }) async {
+    if (result.ok) {
       _removePending(pending);
       _emitRefresh();
-    } else {
-      pending.failed = true;
-      _maybeResendPending();
-      _emitRefresh();
+      return;
     }
+    pending.failed = true;
+    if (result.refused) {
+      pending.error = result.reason ?? 'error';
+      await _savePending(pending);
+      _emitNotice(MkText.radioError(pending.error!));
+      _emitRefresh();
+      return;
+    }
+    if (notify) _maybeResendPending();
+    _emitRefresh();
   }
 
   void _removePending(_PendingSend pending) {
@@ -712,6 +770,18 @@ class RadioChannelEngine implements ChannelRunner {
     pending.removed = true;
     _pending.remove(pending);
     _pendingBySynthetic.remove(pending.syntheticId);
+    _enqueueWork(() async {
+      try {
+        await store.removePendingSend(
+          radioKey: pending.radioKey,
+          channel: channelHash,
+          reference: pending.reference,
+        );
+      } catch (_) {
+        // Left for a later successful write.
+      }
+      _emitRefresh();
+    });
   }
 
   List<int> _keyBytes(String hexKey) {
@@ -737,6 +807,7 @@ class RadioChannelEngine implements ChannelRunner {
         '${radio.sessionSerial}:${hello?.journalId}:${hello?.nextSequence}';
     for (final pending in List.of(_pending)) {
       if (pending.removed || pending.inflight || pending.queuedSeen) continue;
+      if (pending.error != null) continue;
       if (pending.sentSession == radio.sessionSerial) continue;
       if (pending.lastAttemptToken == token) continue;
       final sentTo = _keyBytes(pending.radioKey);
@@ -761,8 +832,8 @@ class RadioChannelEngine implements ChannelRunner {
   Future<void> _resendPending(_PendingSend pending) async {
     if (_disposed || pending.removed || pending.inflight) return;
     pending.inflight = true;
-    final ok = await radio
-        .command(
+    final result = await radio
+        .commandResult(
           RadioCommand(
             kind: RadioCommandKind.send,
             channel: channelHash,
@@ -770,16 +841,10 @@ class RadioChannelEngine implements ChannelRunner {
             text: pending.text,
           ),
         )
-        .catchError((Object _) => false);
+        .catchError((Object _) => const RadioCommandResult.lost());
     pending.inflight = false;
     if (_disposed || pending.removed) return;
-    if (ok) {
-      _removePending(pending);
-      _emitRefresh();
-    } else {
-      pending.failed = true;
-      _emitRefresh();
-    }
+    await _applySendResult(pending, result, notify: false);
   }
 
   bool _showPending(_PendingSend p) {
@@ -808,6 +873,7 @@ class RadioChannelEngine implements ChannelRunner {
     if (id == null) return null;
     final pending = _pendingBySynthetic[id];
     if (pending != null && _showPending(pending)) {
+      if (pending.error != null) return MkText.radioRefused(pending.error!);
       return MkText.notConfirmedByRadio(pending.radioName);
     }
     final state = item.state;
@@ -893,13 +959,49 @@ class RadioChannelEngine implements ChannelRunner {
   @override
   bool get isDraining => false;
 
+  /// True for an item that is an unconfirmed Send with no radio message id.
+  bool isPendingSend(ViewItem item) {
+    final id = item.id;
+    return id != null && _pendingBySynthetic.containsKey(id);
+  }
+
+  /// The name of the radio that holds [item], for messages kept when the
+  /// engine is stopped on a radio switch.
+  String? heldRadioFor(ViewItem item) {
+    final id = item.id;
+    if (id == null || !isOwn(item)) return null;
+    final state = item.state;
+    if (state == null ||
+        state.expired ||
+        state.kind == OutboxStateKind.stored ||
+        state.kind == OutboxStateKind.retired ||
+        state.kind == OutboxStateKind.discarded) {
+      return null;
+    }
+    return _originById[id]?.name;
+  }
+
+  Future<void> _commandForMessage(
+    RadioCommandKind kind,
+    MessageId message,
+  ) async {
+    final result = await radio
+        .commandResult(
+          RadioCommand(kind: kind, channel: channelHash, id: message),
+        )
+        .catchError((Object _) => const RadioCommandResult.lost());
+    if (result.ok) return;
+    if (result.refused) {
+      _emitNotice(MkText.radioError(result.reason ?? 'error'));
+    } else {
+      _emitNotice(MkText.radioNoReply);
+    }
+  }
+
   @override
   void retry(MessageId message) {
     final pending = _pendingBySynthetic[message];
     if (pending != null) {
-      if (_showPending(pending) && _connectedKey() != null) {
-        sendAgain(_pendingItem(pending));
-      }
       return;
     }
     final origin = _originById[message];
@@ -907,41 +1009,21 @@ class RadioChannelEngine implements ChannelRunner {
     if (origin != null && (current == null || current != origin.key)) {
       return;
     }
-    _enqueueWork(
-      () => radio
-          .command(
-            RadioCommand(
-              kind: RadioCommandKind.tryAgain,
-              channel: channelHash,
-              id: message,
-            ),
-          )
-          .then((_) {}),
-    );
+    _enqueueWork(() => _commandForMessage(RadioCommandKind.tryAgain, message));
   }
 
   @override
   void discard(MessageId message) {
     final pending = _pendingBySynthetic[message];
     if (pending != null) {
-      _removePending(pending);
-      _emitRefresh();
+      // An unconfirmed send has no message identity to discard on the radio;
+      // it is not offered for discard until Queued names it.
       return;
     }
     final origin = _originById[message];
     final current = _connectedKey();
     if (origin != null && (current == null || current != origin.key)) return;
-    _enqueueWork(
-      () => radio
-          .command(
-            RadioCommand(
-              kind: RadioCommandKind.discard,
-              channel: channelHash,
-              id: message,
-            ),
-          )
-          .then((_) {}),
-    );
+    _enqueueWork(() => _commandForMessage(RadioCommandKind.discard, message));
   }
 
   @override
@@ -990,6 +1072,10 @@ class RadioChannelEngine implements ChannelRunner {
     if (!_disposed) _events.add(e);
   }
 
+  void _emitNotice(String text) {
+    if (!_disposed) _notices.add(text);
+  }
+
   /// Asks the session to refresh its view without logging a row.
   void _emitRefresh() {
     _emit(const MemberEvent(kind: MemberEventKind.inviteUpdate));
@@ -1005,6 +1091,7 @@ class RadioChannelEngine implements ChannelRunner {
     }
     _subs.clear();
     _state = ChannelEngineState.stopped;
+    await _notices.close();
     await _events.close();
   }
 }

@@ -18,6 +18,7 @@ import 'package:meshcore_open/meshkeep/radio/install_id.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_channel_engine.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_cursor_store.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_session.dart';
+import 'package:meshcore_open/meshkeep/radio/radio_state.dart';
 import 'package:meshcore_open/meshkeep/ui/session.dart';
 import 'package:meshcore_open/meshkeep/ui/strings.dart';
 
@@ -41,6 +42,15 @@ const int seedHeldAway = 0x5eed0409;
 const int seedRetry = 0x5eed040a;
 const int seedDiscard = 0x5eed040b;
 const int seedInstall = 0x5eed040c;
+const int seedRestartPending = 0x5eed040d;
+const int seedSwitchStock = 0x5eed040e;
+const int seedSwitchLack = 0x5eed040f;
+const int seedErrors = 0x5eed0410;
+const int seedPendingDiscard = 0x5eed0411;
+const int seedStockWindow = 0x5eed0412;
+const int seedDuplicate = 0x5eed0413;
+const int seedHeldStock = 0x5eed0414;
+const int seedRestartQueued = 0x5eed0415;
 
 final Uint8List testInstallId = Uint8List.fromList([
   0x11,
@@ -153,7 +163,9 @@ class _Rig {
             required slotName,
           }) {
             stockRunnerCalls++;
-            return FakeRunner();
+            final runner = FakeRunner();
+            stockRunners.add(runner);
+            return runner;
           },
       makeRadioRunner:
           ({
@@ -195,6 +207,7 @@ class _Rig {
   late final RadioSession radioSession;
   late final MeshkeepSession session;
   RadioChannelEngine? engine;
+  final List<FakeRunner> stockRunners = [];
   int radioRunnerCalls = 0;
   int stockRunnerCalls = 0;
 
@@ -564,11 +577,16 @@ void main() {
     final r = _Rig(seed: seedHeldAway, radioName: 'X');
     await r.up();
     r.session.send('Held on X');
+    r.session.send('Stored on X');
+    await r.settle();
+    final storedId = messagesOf(r.engine!, 'Stored on X').single.id!;
+    r.radio.radio.appendEvent(event: evState(appChannelHash(), storedId, 5, 1));
+    r.radio.handshake();
     await r.settle();
     final held = messagesOf(r.engine!, 'Held on X').single;
     expect(r.engine!.stateTextFor(held), isNull);
 
-    // Move to Y.
+    // Move to Y, which holds the channel.
     r.radio.disconnect();
     await flush();
     r.radio.key = testRadioKey2Hex;
@@ -585,9 +603,11 @@ void main() {
     expect(r.engine!.stateTextFor(absent), 'Held on radio X');
     expect(r.session.stateTextFor(absent), 'Held on radio X');
     expect(r.engine!.canSendAgain(absent), isTrue);
+    final storedAbsent = messagesOf(r.engine!, 'Stored on X').single;
+    expect(r.session.stateTextFor(storedAbsent), 'Stored (1)');
+    expect(r.engine!.canSendAgain(storedAbsent), isFalse);
     expect(r.sends(), isEmpty);
 
-    // Stored remains the last state rather than Held on radio X.
     r.radio.sent.clear();
     r.engine!.sendAgain(absent);
     await r.settle();
@@ -695,21 +715,324 @@ void main() {
     );
   });
 
-  test('Try again and discard round trip through the fake radio', () async {
-    final r = _Rig(seed: seedInstall);
-    await r.up();
-    expect(
-      radioMayResend(
-        sentTo: List<int>.filled(32, 1),
-        connected: List<int>.filled(32, 1),
-        caughtUp: true,
-        queuedSeen: false,
-      ),
-      isTrue,
+  test(
+    'an unconfirmed send survives an app restart and resends once',
+    () async {
+      final store = MemoryRadioCursorStore();
+      final radio = TestRadio(seed: seedRestartPending)
+        ..addChannel(hash: appChannelHash(), name: 'Reading Half');
+      final first = _Rig(
+        seed: seedRestartPending,
+        cursorStore: store,
+        model: radio,
+        radioName: 'X',
+      );
+      await first.up();
+      first.radio.sent.clear();
+      first.radio.dropNextMeshkeep = true;
+      first.session.send('Restart pending');
+      await _waitForSend(first);
+      final ref = refOfSend(first.sends().single);
+      final saved = await store.loadPendingSends(channel: appChannelHash());
+      expect(saved, hasLength(1));
+      expect(saved.single.text, 'Restart pending');
+      expect(saved.single.radioName, 'X');
+      first.radio.disconnect();
+      await flush();
+      await first.radioSession.settled();
+
+      final second = _Rig(
+        seed: seedRestartPending + 1,
+        cursorStore: store,
+        model: radio,
+        radioName: 'X',
+      );
+      await second.up();
+      await second.settle();
+      expect(second.sends(), hasLength(1));
+      expect(refOfSend(second.sends().single), ref);
+      expect(messagesOf(second.engine!, 'Restart pending'), hasLength(1));
+      expect(await store.loadPendingSends(channel: appChannelHash()), isEmpty);
+    },
+  );
+
+  test('a restart after the radio took the Send does not resend it', () async {
+    final store = MemoryRadioCursorStore();
+    final radio = TestRadio(seed: seedRestartQueued)
+      ..addChannel(hash: appChannelHash(), name: 'Reading Half');
+    final first = _Rig(
+      seed: seedRestartQueued,
+      cursorStore: store,
+      model: radio,
+      radioName: 'X',
     );
-    expect(r.session.send('Round trip'), isNull);
+    await first.up();
+    first.radio.sent.clear();
+    first.radio.holdCommandFrames = true;
+    first.session.send('Taken before restart');
+    await _waitForSend(first);
+    expect(
+      await store.loadPendingSends(channel: appChannelHash()),
+      hasLength(1),
+    );
+    first.radio.disconnect();
+    await flush();
+    first.radio.heldFrames.clear();
+    await first.radioSession.settled();
+
+    final second = _Rig(
+      seed: seedRestartQueued + 1,
+      cursorStore: store,
+      model: radio,
+      radioName: 'X',
+    );
+    await second.up();
+    await second.settle();
+    expect(second.sends(), isEmpty, reason: 'Queued arrived on catch-up');
+    expect(messagesOf(second.engine!, 'Taken before restart'), hasLength(1));
+    expect(await store.loadPendingSends(channel: appChannelHash()), isEmpty);
+  });
+
+  test(
+    'an unconfirmed send stays visible and can be sent again on a stock radio',
+    () async {
+      final r = _Rig(seed: seedSwitchStock, radioName: 'X');
+      await r.up();
+      r.radio.sent.clear();
+      r.radio.dropNextMeshkeep = true;
+      r.session.send('To the stock radio');
+      await _waitForSend(r);
+
+      r.radio.disconnect();
+      await flush();
+      r.radio.dropNextMeshkeep = false;
+      r.radio.stockMode = true;
+      r.radio.key = testRadioKey2Hex;
+      r.radio.name = 'Stock';
+      r.radio.sent.clear();
+      r.radio.connect();
+      await flush();
+      r.radio.handshake();
+      await r.settle();
+
+      expect(r.stockRunners, hasLength(1));
+      final item = r.session.items
+          .where((i) => i.text == 'To the stock radio')
+          .single;
+      expect(r.session.stateTextFor(item), 'Not confirmed by radio X');
+      expect(r.session.isPendingSend(item), isTrue);
+      expect(r.session.canSendAgain(item), isTrue);
+      expect(
+        r.session.sendAgainWarning(item),
+        'Radio X may also send this message if it comes back. '
+        'Send it again on this radio?',
+      );
+      expect(r.sends(), isEmpty);
+
+      r.session.sendAgain(item);
+      await r.settle();
+      expect(r.stockRunners.single.sentTexts, ['To the stock radio']);
+      expect(
+        await r.store.loadPendingSends(channel: appChannelHash()),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'an unconfirmed send stays visible on a Meshkeep radio without the channel',
+    () async {
+      final r = _Rig(seed: seedSwitchLack, radioName: 'X');
+      await r.up();
+      r.radio.sent.clear();
+      r.radio.dropNextMeshkeep = true;
+      r.session.send('No channel here');
+      await _waitForSend(r);
+
+      r.radio.disconnect();
+      await flush();
+      r.radio.key = testRadioKey2Hex;
+      r.radio.name = 'NoChannel';
+      r.radio.radio = TestRadio(seed: seedSwitchLack + 1);
+      r.radio.sent.clear();
+      r.radio.connect();
+      await flush();
+      r.radio.handshake();
+      await r.settle();
+
+      expect(r.radioSession.state.kind, RadioKind.meshkeep);
+      expect(r.radioSession.state.channelsKnown, isTrue);
+      expect(r.radioSession.state.holds(appChannelHash()), isFalse);
+      expect(r.session.running, isTrue);
+      final item = r.session.items
+          .where((i) => i.text == 'No channel here')
+          .single;
+      expect(r.session.stateTextFor(item), 'Not confirmed by radio X');
+      expect(r.session.canSendAgain(item), isTrue);
+      expect(r.sends(), isEmpty);
+    },
+  );
+
+  test('messages held on radio X stay visible on a stock radio', () async {
+    final r = _Rig(seed: seedHeldStock, radioName: 'X');
+    await r.up();
+    r.session.send('Held to the stock radio');
     await r.settle();
-    expect(messagesOf(r.engine!, 'Round trip'), hasLength(1));
-    expect(r.radio.framesForOp(0x05).isNotEmpty, isTrue);
+
+    r.radio.disconnect();
+    await flush();
+    r.radio.stockMode = true;
+    r.radio.key = testRadioKey2Hex;
+    r.radio.name = 'Stock';
+    r.radio.connect();
+    await flush();
+    r.radio.handshake();
+    await r.settle();
+
+    final item = r.session.items
+        .where((i) => i.text == 'Held to the stock radio')
+        .single;
+    expect(r.session.stateTextFor(item), 'Held on radio X');
+    expect(r.session.canSendAgain(item), isTrue);
+    r.session.sendAgain(item);
+    await r.settle();
+    expect(r.stockRunners.single.sentTexts, ['Held to the stock radio']);
+  });
+
+  test('radio error replies show their reason and do not resend', () async {
+    final r = _Rig(seed: seedErrors, radioName: 'X');
+    await r.up();
+    r.radio.sent.clear();
+    r.radio.refuseCommandStatus = statusErrInput;
+    expect(r.session.send('Rejected'), isNull);
+    await r.settle();
+    expect(r.session.notice, 'Radio error: MK_ERR_INPUT');
+    final rejected = r.session.items.where((i) => i.text == 'Rejected').single;
+    expect(r.session.stateTextFor(rejected), 'Radio refused: MK_ERR_INPUT');
+    final saved = await r.store.loadPendingSends(channel: appChannelHash());
+    expect(saved, hasLength(1));
+    expect(saved.single.error, 'MK_ERR_INPUT');
+
+    r.radio.refuseCommandStatus = null;
+    await r.reconnect();
+    expect(r.sends(), isEmpty, reason: 'a refused send is not resent');
+    final still = r.session.items.where((i) => i.text == 'Rejected').single;
+    expect(r.session.stateTextFor(still), 'Radio refused: MK_ERR_INPUT');
+  });
+
+  test(
+    'rejected Try again and discard show the reason and keep state',
+    () async {
+      final r = _Rig(seed: seedErrors + 1);
+      await r.up();
+      r.session.send('Known message');
+      await r.settle();
+      final id = messagesOf(r.engine!, 'Known message').single.id!;
+      r.radio.radio.appendEvent(event: evState(appChannelHash(), id, 4));
+      r.radio.handshake();
+      await r.settle();
+      expect(
+        messagesOf(r.engine!, 'Known message').single.state!.kind,
+        OutboxStateKind.held,
+      );
+
+      r.radio.refuseCommandStatus = statusErrInput;
+      r.session.retry(id);
+      await r.settle();
+      expect(r.session.notice, 'Radio error: MK_ERR_INPUT');
+      expect(
+        messagesOf(r.engine!, 'Known message').single.state!.kind,
+        OutboxStateKind.held,
+      );
+
+      r.session.discard(id);
+      await r.settle();
+      expect(r.session.notice, 'Radio error: MK_ERR_INPUT');
+      expect(
+        messagesOf(r.engine!, 'Known message').single.state!.kind,
+        OutboxStateKind.held,
+      );
+
+      r.radio.refuseCommandStatus = null;
+      r.session.discard(id);
+      await r.settle();
+      expect(
+        messagesOf(r.engine!, 'Known message').single.state!.kind,
+        OutboxStateKind.discarded,
+      );
+    },
+  );
+
+  test('an unconfirmed send is not discarded locally', () async {
+    final r = _Rig(seed: seedPendingDiscard, radioName: 'X');
+    await r.up();
+    r.radio.sent.clear();
+    r.radio.dropNextMeshkeep = true;
+    r.session.send('Keep pending');
+    await _waitForSend(r);
+    r.radio.disconnect();
+    await flush();
+    await r.settle();
+
+    final item = messagesOf(r.engine!, 'Keep pending').single;
+    expect(r.session.isPendingSend(item), isTrue);
+    r.engine!.discard(item.id!);
+    await r.settle();
+    expect(messagesOf(r.engine!, 'Keep pending'), hasLength(1));
+    expect(
+      await r.store.loadPendingSends(channel: appChannelHash()),
+      hasLength(1),
+    );
+  });
+
+  test('stock-radio sends are not blocked by the event window', () async {
+    final r = _Rig(seed: seedStockWindow);
+    r.radio.stockMode = true;
+    await r.up();
+    expect(r.stockRunners, hasLength(1));
+    final invite = parseInvite(text: cases.inviteText);
+    r.clock.wall = invite.validUntil + 1;
+    r.radio.sent.clear();
+
+    expect(r.session.send('Stock outside window'), isNull);
+    expect(r.stockRunners.single.sentTexts, ['Stock outside window']);
+  });
+
+  test('the radio duplicate reference check queues one message', () async {
+    final r = _Rig(seed: seedDuplicate, radioName: 'X');
+    await r.up();
+    r.session.send('Duplicate');
+    await r.settle();
+    final ref = refOfSend(r.sends().single);
+
+    // A reconnect leaves the radio's durable message and reference in place.
+    r.radio.disconnect();
+    await flush();
+    r.radio.sent.clear();
+    r.radio.connect();
+    await flush();
+    r.radio.handshake();
+    await r.settle();
+    expect(messagesOf(r.engine!, 'Duplicate'), hasLength(1));
+
+    Future<void> rawSend() async {
+      final cmd = encodeCommand(
+        cmd: RadioCommand(
+          kind: RadioCommandKind.send,
+          channel: appChannelHash(),
+          reference: Uint8List.fromList(ref),
+          text: 'Duplicate',
+        ),
+        peerVersion: 0x82,
+      );
+      final frame = Uint8List.fromList([cmdMeshkeep, 0x05, 0x66, 0, 1, ...cmd]);
+      r.radio.radio.rx(transport: 1, frame: frame);
+    }
+
+    await rawSend();
+    await rawSend();
+    r.radio.handshake();
+    await r.settle();
+    expect(messagesOf(r.engine!, 'Duplicate'), hasLength(1));
   });
 }
