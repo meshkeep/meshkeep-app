@@ -383,6 +383,114 @@ void main() {
     expect(r.companion.floods, hasLength(1));
   });
 
+  test('drain only drops member sync packets going out', () async {
+    // A valid raw packet for a depot announcement to list.
+    final source = Rig();
+    await source.start();
+    source.companion.connect();
+    await source.settle();
+    source.engine.send('Checkpoint 4 clear');
+    await source.settle();
+    final listed = source.companion.floods.single;
+    await source.engine.dispose();
+
+    MemoryStore withSync() {
+      final store = MemoryStore();
+      store.records[syncKey(depot)] = testkitSyncRecord(
+        secret: secret,
+        depot: depot,
+        epoch: epoch,
+      );
+      return store;
+    }
+
+    Uint8List announcement() => Uint8List.fromList(
+      testkitAnnouncement(
+        secret: secret,
+        depot: depot,
+        epoch: epoch,
+        counter: 1,
+        depotTime: 100,
+        listed: [listed],
+      ),
+    );
+
+    // Control: without drain mode the announcement makes member sync send.
+    final control = Rig(store: withSync());
+    await control.start();
+    control.companion.connect();
+    await control.settle();
+    control.clock.advance(3000);
+    control.companion.hear(announcement());
+    await control.settle();
+    control.clock.advance(60000);
+    await control.settle();
+    expect(control.companion.rawSent, isNotEmpty);
+    await control.engine.dispose();
+
+    // Drain mode drops the same member sync packet.
+    final drain = Rig(store: withSync());
+    await drain.start();
+    drain.engine.setDrainOnly();
+    drain.companion.connect();
+    await drain.settle();
+    drain.clock.advance(3000);
+    drain.companion.hear(announcement());
+    await drain.settle();
+    drain.clock.advance(60000);
+    await drain.settle();
+    expect(drain.companion.rawSent, isEmpty);
+    await drain.engine.dispose();
+  });
+
+  test(
+    'drain only refuses new sends and drains the outbox until done',
+    () async {
+      final store = MemoryStore();
+      store.records[syncKey(depot)] = testkitSyncRecord(
+        secret: secret,
+        depot: depot,
+        epoch: epoch,
+      );
+      final r = Rig(store: store);
+      await r.start();
+      final id = r.engine.send('Checkpoint 4 clear')!;
+      await r.settle();
+      r.engine.setDrainOnly();
+      expect(r.engine.send('new message'), isNull);
+
+      r.companion.connect();
+      await r.settle();
+      expect(r.companion.floods, hasLength(1));
+
+      r.clock.advance(3000);
+      r.companion.hear(
+        testkitAnnouncement(
+          secret: secret,
+          depot: depot,
+          epoch: epoch,
+          counter: 1,
+          depotTime: 100,
+          listed: [r.companion.floods.single],
+        ),
+      );
+      await r.settle();
+      r.clock.advance(60000);
+      await r.settle();
+
+      final st = r.engine.outboxState(id)!;
+      expect(st.kind, OutboxStateKind.stored);
+      expect(st.storedDepots, 1);
+      expect(r.hasState(id, OutboxStateKind.stored, 1), isTrue);
+      expect(r.companion.floods, hasLength(1));
+
+      r.clock.advance(600000);
+      await r.settle();
+      expect(r.companion.floods, hasLength(1));
+      await r.engine.dispose();
+    },
+  );
+
   group('faults (meshkeep-spec#261)', () {
     test(
       'a slot already holding the channel on reconnect gives running',

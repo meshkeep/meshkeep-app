@@ -135,4 +135,61 @@ void main() {
       expect(queue.takeOk(), same(next));
     });
   });
+
+  group('Meshkeep HELLO tracking', () {
+    Uint8List helloFrame(int tag) =>
+        frame([0xD0, 0x01, tag, 0x4D, 0x4B, 0x01, 0x82, 173]);
+
+    Uint8List meshkeepHelloReply(int tag) => frame([0x50, 0x01, tag, 0x00]);
+
+    test('a tracked HELLO takes the next error', () {
+      final queue = newQueue();
+      final hello = queue.track(helloFrame(7));
+      expect(hello, isNotNull);
+      expect(hello!.meshkeepHello, isTrue);
+      expect(hello.meshkeepHelloTag, 7);
+      expect(queue.length, 1);
+
+      final failed = queue.takeErr(2);
+      expect(failed, same(hello));
+      expect(failed!.meshkeepHello, isTrue);
+      expect(queue.length, 0);
+      expect(queue.takeErr(2), isNull);
+    });
+
+    test(
+      'a Meshkeep HELLO reply with the matching tag clears it and a later error goes to the next command',
+      () {
+        final queue = newQueue();
+        final hello = queue.track(helloFrame(7))!;
+        final next = queue.track(buildSetDeviceTimeFrame(1))!;
+        expect(queue.length, 2);
+
+        expect(queue.completeReply(meshkeepHelloReply(8)), isFalse);
+        expect(queue.length, 2);
+        expect(queue.completeReply(meshkeepHelloReply(7)), isTrue);
+        expect(queue.length, 1);
+
+        final failed = queue.takeErr(2);
+        expect(failed, same(next));
+        expect(failed!.meshkeepHello, isFalse);
+        expect(failed.commandCode, cmdSetDeviceTime);
+        expect(hello.meshkeepHello, isTrue);
+        expect(queue.length, 0);
+      },
+    );
+
+    test('removeHello drops the tracked HELLO', () {
+      final queue = newQueue();
+      queue.track(helloFrame(7));
+      final next = queue.track(buildSetDeviceTimeFrame(1))!;
+      queue.removeHello();
+      expect(queue.length, 1);
+
+      final failed = queue.takeErr(2);
+      expect(failed, same(next));
+      expect(failed!.meshkeepHello, isFalse);
+      expect(queue.length, 0);
+    });
+  });
 }

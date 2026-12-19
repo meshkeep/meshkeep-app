@@ -342,6 +342,9 @@ class MeshkeepChannelEngine {
           );
         }
       case mkRespChannelDataRecv:
+        // In drain mode companion channel data is dropped; depot
+        // announcements still reach the member through the raw receive log
+        // (PUSH_CODE_LOG_RX_DATA), as on stock firmware.
         if (_drainOnly) return;
         final d = ChannelDataFrame.parse(f);
         if (d == null || d.dataType != mkChannelDataType) return;
