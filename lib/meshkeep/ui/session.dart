@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../bridge/api/invite.dart';
+import '../bridge/api/keys.dart' show channelHash;
 import '../bridge/api/member.dart';
 import '../bridge/api/rng.dart';
 import '../bridge/api/types.dart';
@@ -18,6 +19,8 @@ import '../engine/clock.dart';
 import '../engine/record_store.dart';
 import '../export/export_log.dart';
 import '../invite/invite_preview.dart';
+import '../radio/radio_session.dart';
+import '../radio/radio_state.dart';
 import 'core_version.dart';
 import 'hidden_channels.dart';
 import 'host.dart';
@@ -78,12 +81,17 @@ class MeshkeepSession extends ChangeNotifier {
     required this.clock,
     required this.store,
     required this.makeRunner,
+    this.radio,
   });
 
   final MeshkeepHost host;
   final EngineClock clock;
   final MeshkeepSessionStore store;
   final RunnerFactory makeRunner;
+
+  /// The connected radio's Meshkeep detection and channel list, when this
+  /// build has one. Tests without a radio keep the stock-companion path.
+  final RadioSession? radio;
 
   bool _paused = false;
   bool _leaving = false;
@@ -107,6 +115,13 @@ class MeshkeepSession extends ChangeNotifier {
 
   /// The channel joined, or null.
   Invite? get invite => _invite;
+
+  /// The connected radio's Meshkeep state, or null when no radio session is
+  /// wired.
+  RadioState? get radioState => radio?.state;
+
+  /// The one-line status row for the radio, or null when there is none.
+  String? get radioStatusText => radio?.state.statusText;
 
   bool get joined => _invite != null;
 
@@ -148,6 +163,11 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> init() async {
     if (_initialised) return;
     _initialised = true;
+    final r = radio;
+    if (r != null) {
+      r.addListener(_onRadio);
+      r.start();
+    }
     _log = ExportLog(await store.loadLog());
     final text = await store.loadInvite();
     final p = text == null ? null : previewInvite(text);
@@ -315,6 +335,46 @@ class MeshkeepSession extends ChangeNotifier {
     }
   }
 
+  void _onRadio() {
+    final inv = _invite;
+    if (inv != null) {
+      final choice = engineChoiceFor(
+        radio?.state,
+        channelHash(secret: inv.secret),
+      );
+      // A newer radio runs no app engine. A radio that holds the channel
+      // starts no new engine; an app engine already running from a stock
+      // connection stops when its outbox is empty, else it only drains that
+      // outbox and drops member sync and new sends.
+      if (choice == EngineChoice.blocked) {
+        if (_runner != null && !_starting) unawaited(_stopRunner());
+      } else if (choice == EngineChoice.radio &&
+          _runner != null &&
+          !_starting) {
+        final r = _runner!;
+        if (r.outboxEmpty) {
+          unawaited(_stopRunner());
+        } else {
+          r.drainOnly();
+        }
+      }
+    }
+    notifyListeners();
+    final inv2 = _invite;
+    if (inv2 != null && !_startFailed && !_paused && !_leaving) {
+      final choice = engineChoiceFor(
+        radio?.state,
+        channelHash(secret: inv2.secret),
+      );
+      if (choice == EngineChoice.app) unawaited(_maybeStart());
+    }
+  }
+
+  Future<void> _stopRunner() async {
+    await _stop();
+    notifyListeners();
+  }
+
   void _hostChanged() {
     if (!_startFailed) unawaited(_maybeStart());
     _checkSlot();
@@ -341,6 +401,8 @@ class MeshkeepSession extends ChangeNotifier {
       return;
     }
     if (key == null || !host.link.isReady) return;
+    final hash = channelHash(secret: inv.secret);
+    if (engineChoiceFor(radio?.state, hash) != EngineChoice.app) return;
     _starting = true;
     final done = Completer<void>();
     _startDone = done.future;
@@ -351,6 +413,7 @@ class MeshkeepSession extends ChangeNotifier {
       final records = await store.openRecords(name);
       // Locked while the records opened: nothing may start.
       if (_paused) return;
+      if (engineChoiceFor(radio?.state, hash) != EngineChoice.app) return;
       _scopeSent = host.scopeKey;
       final r = makeRunner(
         host: host,
@@ -365,6 +428,13 @@ class MeshkeepSession extends ChangeNotifier {
       _runnerStartMono = clock.monoMs;
       await r.start();
       await r.settled();
+      if (engineChoiceFor(radio?.state, hash) != EngineChoice.app &&
+          radio != null &&
+          _runner == r) {
+        await _stop();
+        notifyListeners();
+        return;
+      }
       if (r.state == ChannelEngineState.needsNewerApp) {
         _notice = MkText.needsNewerApp;
       } else if (_notice == MkText.startFailed) {
@@ -483,6 +553,22 @@ class MeshkeepSession extends ChangeNotifier {
     }
     _refresh();
     notifyListeners();
+    _stopIfDrained();
+  }
+
+  /// Stops a draining runner once its outbox is empty and the radio holds
+  /// the channel.
+  void _stopIfDrained() {
+    final inv = _invite;
+    final r = _runner;
+    final rad = radio;
+    if (inv == null || r == null || rad == null) return;
+    if (!r.isDraining || !r.outboxEmpty) return;
+    if (engineChoiceFor(rad.state, channelHash(secret: inv.secret)) !=
+        EngineChoice.radio) {
+      return;
+    }
+    unawaited(_stopRunner());
   }
 
   /// Takes the view from the runner and logs each gap that has gone.
@@ -545,6 +631,8 @@ class MeshkeepSession extends ChangeNotifier {
     _readiness?.cancel();
     _events?.cancel();
     host.changes.removeListener(_hostChanged);
+    radio?.removeListener(_onRadio);
+    radio?.dispose();
     unawaited(_runner?.dispose());
     super.dispose();
   }

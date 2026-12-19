@@ -173,8 +173,26 @@ class FakeRunner implements ChannelRunner {
     digest: Uint8List(8),
   );
 
+  /// Own outbox messages still held; zero means the outbox is empty.
+  int outboxMessages = 0;
+  int drainOnlyCalls = 0;
+  bool draining = false;
+
+  @override
+  bool get outboxEmpty => outboxMessages == 0;
+
+  @override
+  void drainOnly() {
+    drainOnlyCalls++;
+    draining = true;
+  }
+
+  @override
+  bool get isDraining => draining;
+
   @override
   MessageId? send(String text) {
+    if (draining) return null;
     final no = refuse;
     if (no != null) {
       emit(MemberEvent(kind: MemberEventKind.refused, refusal: no));

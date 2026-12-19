@@ -10,6 +10,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../connector/meshcore_connector.dart';
 import '../bridge/api/rng.dart';
 import '../engine/clock.dart';
+import '../radio/radio_probe.dart';
+import '../radio/radio_session.dart';
 import '../vault/sealed_session_store.dart';
 import '../vault/vault_entry.dart';
 import '../core_status.dart';
@@ -27,6 +29,7 @@ MeshkeepSession meshkeepSession(MeshCoreConnector connector) {
   var s = _shared;
   if (s == null) {
     final clock = SystemEngineClock();
+    final radioLink = ConnectorRadioConnection(connector);
     s = MeshkeepSession(
       host: ConnectorMeshkeepHost(connector),
       clock: clock,
@@ -34,6 +37,7 @@ MeshkeepSession meshkeepSession(MeshCoreConnector connector) {
           ? SealedSessionStore(meshkeepVault(), meshkeepVault().storage)
           : FileSessionStore(),
       makeRunner: engineRunnerFactory(clock, MkRng.os),
+      radio: RadioSession(link: radioLink, clock: clock),
     );
     if (kIsWeb) s.bindVault(meshkeepVault());
     _shared = s;

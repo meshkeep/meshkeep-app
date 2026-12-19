@@ -281,6 +281,7 @@ class MeshCoreConnector extends ChangeNotifier {
   final PendingCommandReplies _pendingGenericAckQueue = PendingCommandReplies(
     staleAfter: _commandAckTimeout * 2,
   );
+  int _helloRejectedCount = 0;
   static const String _reactionSendQueuePrefix = '__reaction_send__';
   // TXT_TYPE_CLI_COMMAND (firmware TxtDataHelpers.h).
   static const int _txtTypeCliCommand = 3;
@@ -334,6 +335,10 @@ class MeshCoreConnector extends ChangeNotifier {
 
   final StreamController<Uint8List> _receivedFramesController =
       StreamController<Uint8List>.broadcast();
+  // Meshkeep: each stock handshake command the app sends ends a Meshkeep
+  // session on the radio, so the radio session renews after it.
+  final StreamController<void> _stockHandshakeController =
+      StreamController<void>.broadcast(sync: true);
 
   Uint8List? _selfPublicKey;
   String? _selfName;
@@ -783,6 +788,35 @@ class MeshCoreConnector extends ChangeNotifier {
   /// slot map was read or restored).
   bool get channelMapConfirmed => _channelMapConfirmed;
   Stream<Uint8List> get receivedFrames => _receivedFramesController.stream;
+
+  /// Fires after each stock handshake command (`CMD_DEVICE_QUERY` or
+  /// `CMD_APP_START`) the app sends, which ends any Meshkeep session on the
+  /// radio.
+  Stream<void> get stockHandshakes => _stockHandshakeController.stream;
+
+  /// The negotiated BLE ATT MTU, or null when the link is not Bluetooth.
+  int? get bleMtu => _activeTransport == MeshCoreTransportType.bluetooth
+      ? _device?.mtuNow
+      : null;
+
+  /// True when no stock command awaits a reply and no contact iteration or
+  /// channel or queue sync is running: the quiet moment a Meshkeep `HELLO`
+  /// may go out.
+  bool get meshkeepRadioIdle =>
+      isConnected &&
+      _pendingGenericAckQueue.length == 0 &&
+      !_isLoadingContacts &&
+      !_isLoadingChannels &&
+      !_isSyncingQueuedMessages;
+
+  /// How many RESP_CODE_ERR replies were attributed to a tracked Meshkeep
+  /// HELLO.
+  int get helloRejectedCount => _helloRejectedCount;
+
+  /// Marks the probe's HELLO exchange finished so a pending entry cannot
+  /// absorb a later stock ERR.
+  void helloFinished() => _pendingGenericAckQueue.removeHello();
+
   Uint8List? get selfPublicKey => _selfPublicKey;
   String get selfPublicKeyHex => pubKeyToHex(_selfPublicKey ?? Uint8List(0));
 
@@ -4025,7 +4059,9 @@ class MeshCoreConnector extends ChangeNotifier {
       // Request larger MTU only where the platform path supports it.
       if (!PlatformInfo.isWeb && !PlatformInfo.isLinux) {
         try {
-          final mtu = await device.requestMtu(185);
+          // Meshkeep asks for 176: the 173-byte Meshkeep frame budget plus
+          // the 3-byte ATT header.
+          final mtu = await device.requestMtu(176);
           _appDebugLogService?.info('MTU set to: $mtu', tag: 'BLE Connect');
         } catch (e) {
           _appDebugLogService?.warn(
@@ -4868,6 +4904,15 @@ class MeshCoreConnector extends ChangeNotifier {
         _handleDisconnection();
       }
       rethrow;
+    }
+
+    // Meshkeep: a handshake command ends the radio's Meshkeep session. The
+    // radio session re-sends HELLO and READ_EVENTS once the stock command's
+    // reply is in and no contact iteration is running.
+    if (data.isNotEmpty &&
+        (data[0] == cmdDeviceQuery || data[0] == cmdAppStart) &&
+        !_stockHandshakeController.isClosed) {
+      _stockHandshakeController.add(null);
     }
 
     if (pendingAck?.completer != null) {
@@ -7710,6 +7755,7 @@ class MeshCoreConnector extends ChangeNotifier {
     );
 
     final failedAck = _pendingGenericAckQueue.takeErr(errCode);
+    if (failedAck?.meshkeepHello ?? false) _helloRejectedCount++;
     if (failedAck != null &&
         failedAck.commandCode == cmdGetChannel &&
         errCode == _errCodeNotFound &&
@@ -10868,6 +10914,7 @@ class MeshCoreConnector extends ChangeNotifier {
     _radioStatsPollTimer?.cancel();
     radioStatsNotifier.dispose();
     _receivedFramesController.close();
+    _stockHandshakeController.close();
     _contactsFullController.close();
     _usbManager.dispose();
     _tcpConnector.dispose();

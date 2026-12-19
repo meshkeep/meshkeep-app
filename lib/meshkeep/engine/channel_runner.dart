@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../bridge/api/member.dart';
 import '../bridge/api/types.dart';
 import '../bridge/api/view.dart';
+import '../radio/radio_state.dart';
 import 'channel_engine.dart';
 
 abstract class ChannelRunner {
@@ -25,6 +26,16 @@ abstract class ChannelRunner {
   /// Queues a text. Returns its id, or null when refused.
   MessageId? send(String text);
 
+  /// True when the app's own outbox holds no messages.
+  bool get outboxEmpty;
+
+  /// Limits a running engine to draining its own outbox: no new sends and
+  /// no member sync packets.
+  void drainOnly();
+
+  /// True while the runner is limited to draining.
+  bool get isDraining;
+
   void retry(MessageId message);
 
   /// Drops a message that is not Stored.
@@ -42,6 +53,42 @@ abstract class ChannelRunner {
   Future<void> settled();
 
   Future<void> dispose();
+}
+
+/// Which side runs a Meshkeep channel on the current radio.
+enum EngineChoice {
+  /// The radio is not probed yet, or its channel list is not known. Start
+  /// nothing yet.
+  wait,
+
+  /// The app runs its own engine over the stock companion path.
+  app,
+
+  /// The radio runs the channel itself (outbox and member sync): start no
+  /// app engine, so the channel never runs twice.
+  radio,
+
+  /// The radio's event encoding is newer than the app's: show the update
+  /// message and run no Meshkeep channel.
+  blocked,
+}
+
+/// The engine choice for channel [channelHash] given the radio's state.
+EngineChoice engineChoiceFor(RadioState? radio, int channelHash) {
+  if (radio == null) return EngineChoice.app;
+  switch (radio.kind) {
+    case RadioKind.unknown:
+      return EngineChoice.wait;
+    case RadioKind.stock:
+      return EngineChoice.app;
+    case RadioKind.meshkeep:
+      if (radio.needsAppUpdate) return EngineChoice.blocked;
+      if (!radio.channelsKnown) return EngineChoice.wait;
+      if (radio.advertisesOutboxAndSync && radio.holds(channelHash)) {
+        return EngineChoice.radio;
+      }
+      return EngineChoice.app;
+  }
 }
 
 class EngineRunner implements ChannelRunner {
@@ -66,6 +113,15 @@ class EngineRunner implements ChannelRunner {
 
   @override
   MessageId? send(String text) => engine.send(text);
+
+  @override
+  bool get outboxEmpty => (engine.status()?.outboxMessages ?? 0) == 0;
+
+  @override
+  void drainOnly() => engine.setDrainOnly();
+
+  @override
+  bool get isDraining => engine.drainOnly;
 
   @override
   void retry(MessageId message) => engine.retry(message);

@@ -17,6 +17,7 @@ import 'api/rng.dart';
 import 'api/seal.dart';
 import 'api/store.dart';
 import 'api/test_depot.dart';
+import 'api/test_radio.dart';
 import 'api/testkit.dart';
 import 'api/types.dart';
 import 'api/view.dart';
@@ -72,6 +73,10 @@ abstract class MeshkeepCoreApiImplPlatform
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_TestDepotPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_TestRadioPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_TestkitDepotPtr => wire
@@ -138,6 +143,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  TestRadio
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    dynamic raw,
+  );
+
+  @protected
   TestkitDepot
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     dynamic raw,
@@ -198,6 +209,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  TestRadio
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    dynamic raw,
+  );
+
+  @protected
   TestkitDepot
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     dynamic raw,
@@ -236,6 +253,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   TestDepot
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    dynamic raw,
+  );
+
+  @protected
+  TestRadio
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
     dynamic raw,
   );
 
@@ -305,6 +328,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   TestDepot
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    dynamic raw,
+  );
+
+  @protected
+  TestRadio
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
     dynamic raw,
   );
 
@@ -787,6 +816,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  TestRadio
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TestkitDepot
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     SseDeserializer deserializer,
@@ -847,6 +882,12 @@ abstract class MeshkeepCoreApiImplPlatform
   );
 
   @protected
+  TestRadio
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TestkitDepot
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     SseDeserializer deserializer,
@@ -885,6 +926,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   TestDepot
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TestRadio
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
     SseDeserializer deserializer,
   );
 
@@ -954,6 +1001,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   TestDepot
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TestRadio
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
     SseDeserializer deserializer,
   );
 
@@ -1533,6 +1586,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    TestRadio self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     TestkitDepot self,
     SseSerializer serializer,
@@ -1603,6 +1663,13 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    TestRadio self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     TestkitDepot self,
     SseSerializer serializer,
@@ -1647,6 +1714,13 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    TestRadio self,
     SseSerializer serializer,
   );
 
@@ -1727,6 +1801,13 @@ abstract class MeshkeepCoreApiImplPlatform
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    TestRadio self,
     SseSerializer serializer,
   );
 
@@ -2543,6 +2624,22 @@ class MeshkeepCoreWire implements BaseWire {
       );
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestkitDepot(
     int ptr,
   ) => wasmModule
@@ -2662,6 +2759,16 @@ extension type MeshkeepCoreWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestRadio(
     int ptr,
   );
 

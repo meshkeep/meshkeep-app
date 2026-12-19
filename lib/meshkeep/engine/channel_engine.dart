@@ -127,6 +127,7 @@ class MeshkeepChannelEngine {
   EngineTimer? _historyTimer;
   bool _listening = false;
   bool _disposed = false;
+  bool _drainOnly = false;
 
   /// Channel data heard before the core was started: the companion's offline
   /// queue arrives while records and history load.
@@ -149,6 +150,14 @@ class MeshkeepChannelEngine {
   /// A history write has failed and is being retried; nothing more is taken
   /// from the core until it succeeds.
   bool get historyFault => _pendingEvent != null && _historyFailures > 0;
+
+  /// The engine only finishes its own outbox: no new sends and no member
+  /// sync packets.
+  bool get drainOnly => _drainOnly;
+
+  void setDrainOnly() {
+    _drainOnly = true;
+  }
 
   /// Restores the stored records and history and starts the core, then
   /// follows the companion.
@@ -229,9 +238,12 @@ class MeshkeepChannelEngine {
 
   /// Queues a text. Returns its id, or null when refused (a `refused`
   /// event says why).
-  MessageId? send(String text) => _input<MessageId?>(
-    (m, mono, unix) => m.send(monoMs: mono, unixS: unix, text: text),
-  );
+  MessageId? send(String text) {
+    if (_drainOnly) return null;
+    return _input<MessageId?>(
+      (m, mono, unix) => m.send(monoMs: mono, unixS: unix, text: text),
+    );
+  }
 
   void discard(MessageId message) => _input(
     (m, mono, unix) => m.discard(monoMs: mono, unixS: unix, message: message),
@@ -241,13 +253,20 @@ class MeshkeepChannelEngine {
     (m, mono, unix) => m.retry(monoMs: mono, unixS: unix, message: message),
   );
 
-  void fetchOlder(Uint8List depot) => _input(
-    (m, mono, unix) => m.fetchOlder(monoMs: mono, unixS: unix, depot: depot),
-  );
+  void fetchOlder(Uint8List depot) {
+    if (_drainOnly) return;
+    _input(
+      (m, mono, unix) => m.fetchOlder(monoMs: mono, unixS: unix, depot: depot),
+    );
+  }
 
-  void inviteChanged(InviteTerms terms) => _input(
-    (m, mono, unix) => m.inviteChanged(monoMs: mono, unixS: unix, terms: terms),
-  );
+  void inviteChanged(InviteTerms terms) {
+    if (_drainOnly) return;
+    _input(
+      (m, mono, unix) =>
+          m.inviteChanged(monoMs: mono, unixS: unix, terms: terms),
+    );
+  }
 
   /// The channel in display order. An own message the outbox no longer
   /// holds shows the last state history recorded for it.
@@ -323,6 +342,10 @@ class MeshkeepChannelEngine {
           );
         }
       case mkRespChannelDataRecv:
+        // In drain mode companion channel data is dropped; depot
+        // announcements still reach the member through the raw receive log
+        // (PUSH_CODE_LOG_RX_DATA), as on stock firmware.
+        if (_drainOnly) return;
         final d = ChannelDataFrame.parse(f);
         if (d == null || d.dataType != mkChannelDataType) return;
         if (_slot != null && d.slot != _slot) return;
@@ -337,7 +360,7 @@ class MeshkeepChannelEngine {
 
   void _onReady() {
     _enqueue(() async {
-      await _ensureSlot();
+      if (!_drainOnly) await _ensureSlot();
       final m = _member;
       if (m == null) return;
       // Readiness also flips while the app re-reads its channel slots; tell
@@ -440,6 +463,10 @@ class MeshkeepChannelEngine {
     while (link.isReady) {
       final tx = m.pollTransmit(monoMs: clock.monoMs, unixS: clock.unixS);
       if (tx == null) break;
+      if (_drainOnly && tx.handle == null) {
+        // Member sync packets: dropped, only the app's own outbox drains.
+        continue;
+      }
       if (tx.raw.length > mkMaxRawTx) {
         _txOversize++;
         continue;
