@@ -51,6 +51,7 @@ const int seedStockWindow = 0x5eed0412;
 const int seedDuplicate = 0x5eed0413;
 const int seedHeldStock = 0x5eed0414;
 const int seedRestartQueued = 0x5eed0415;
+const int seedHeldRestart = 0x5eed0416;
 
 final Uint8List testInstallId = Uint8List.fromList([
   0x11,
@@ -820,6 +821,7 @@ void main() {
           .where((i) => i.text == 'To the stock radio')
           .single;
       expect(r.session.stateTextFor(item), 'Not confirmed by radio X');
+      expect(r.session.isOwn(item), isTrue);
       expect(r.session.isPendingSend(item), isTrue);
       expect(r.session.canSendAgain(item), isTrue);
       expect(
@@ -893,10 +895,52 @@ void main() {
         .where((i) => i.text == 'Held to the stock radio')
         .single;
     expect(r.session.stateTextFor(item), 'Held on radio X');
+    expect(r.session.isOwn(item), isTrue);
     expect(r.session.canSendAgain(item), isTrue);
     r.session.sendAgain(item);
     await r.settle();
     expect(r.stockRunners.single.sentTexts, ['Held to the stock radio']);
+  });
+
+  test('held lines survive an app restart on a stock radio', () async {
+    final store = MemoryRadioCursorStore();
+    final first = _Rig(
+      seed: seedHeldRestart,
+      cursorStore: store,
+      radioName: 'X',
+    );
+    await first.up();
+    first.session.send('Held across restart on stock');
+    await first.settle();
+
+    first.radio.disconnect();
+    await flush();
+    first.radio.stockMode = true;
+    first.radio.key = testRadioKey2Hex;
+    first.radio.name = 'Stock';
+    first.radio.connect();
+    await flush();
+    first.radio.handshake();
+    await first.settle();
+    final before = first.session.items
+        .where((i) => i.text == 'Held across restart on stock')
+        .single;
+    expect(first.session.stateTextFor(before), 'Held on radio X');
+    expect(first.session.isOwn(before), isTrue);
+    first.radio.disconnect();
+    await flush();
+    await first.session.settled();
+
+    final second = _Rig(seed: seedHeldRestart + 1, cursorStore: store);
+    second.radio.stockMode = true;
+    await second.up();
+    expect(second.stockRunners, hasLength(1));
+    final after = second.session.items
+        .where((i) => i.text == 'Held across restart on stock')
+        .single;
+    expect(second.session.stateTextFor(after), 'Held on radio X');
+    expect(second.session.isOwn(after), isTrue);
+    expect(second.session.canSendAgain(after), isTrue);
   });
 
   test('radio error replies show their reason and do not resend', () async {

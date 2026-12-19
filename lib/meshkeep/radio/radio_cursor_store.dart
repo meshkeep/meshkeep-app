@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../bridge/api/member.dart';
 import '../bridge/api/store.dart';
 import '../bridge/api/types.dart';
+import '../bridge/api/view.dart';
 import '../util/hex.dart';
 
 /// One radio's stored cursor and cached channel list.
@@ -199,6 +200,163 @@ Uint8List _pendingRecordId(int channel, Uint8List reference) {
   return id;
 }
 
+/// An own radio message kept on screen while its Meshkeep radio is absent,
+/// persisted so it survives an app restart on a stock radio.
+class AbsentRadioMessage {
+  const AbsentRadioMessage({
+    required this.id,
+    required this.radioKey,
+    required this.radioName,
+    required this.channel,
+    required this.text,
+    required this.senderTs,
+    required this.received,
+    required this.state,
+    required this.heldRadio,
+    required this.own,
+  });
+
+  final MessageId id;
+  final String radioKey;
+  final String radioName;
+  final int channel;
+  final String text;
+  final int senderTs;
+  final int received;
+  final OutboxState? state;
+  final String? heldRadio;
+  final bool own;
+
+  ViewItem get item => ViewItem(
+    kind: ViewItemKind.message,
+    id: id,
+    text: text,
+    senderTs: senderTs,
+    received: received,
+    state: state,
+  );
+}
+
+Map<String, Object?> absentMessageToJson(AbsentRadioMessage m) => {
+  'id': {
+    'p': hexOf(m.id.senderPrefix),
+    'e': m.id.senderEpoch,
+    's': m.id.sequence,
+    'd': hexOf(m.id.digest),
+  },
+  'radioKey': m.radioKey,
+  'radioName': m.radioName,
+  'channel': m.channel,
+  'text': m.text,
+  'senderTs': m.senderTs,
+  'received': m.received,
+  'state': m.state == null
+      ? null
+      : {
+          'kind': m.state!.kind.index,
+          'storedDepots': m.state!.storedDepots,
+          'expired': m.state!.expired,
+        },
+  'heldRadio': m.heldRadio,
+  'own': m.own,
+};
+
+AbsentRadioMessage? absentMessageFromJson(Object? json) {
+  if (json is! Map) return null;
+  final id = json['id'];
+  final radioKey = json['radioKey'];
+  final radioName = json['radioName'];
+  final channel = json['channel'];
+  final text = json['text'];
+  final senderTs = json['senderTs'];
+  final received = json['received'];
+  final state = json['state'];
+  final heldRadio = json['heldRadio'];
+  final own = json['own'];
+  if (id is! Map ||
+      radioKey is! String ||
+      radioName is! String ||
+      channel is! int ||
+      text is! String ||
+      senderTs is! int ||
+      received is! int) {
+    return null;
+  }
+  final p = id['p'];
+  final e = id['e'];
+  final s = id['s'];
+  final d = id['d'];
+  if (p is! String ||
+      p.length != 8 ||
+      e is! int ||
+      s is! int ||
+      d is! String ||
+      d.length != 16) {
+    return null;
+  }
+  OutboxState? st;
+  if (state is Map) {
+    final k = state['kind'];
+    final depots = state['storedDepots'];
+    final expired = state['expired'];
+    if (k is! int ||
+        k < 0 ||
+        k >= OutboxStateKind.values.length ||
+        depots is! int ||
+        expired is! bool) {
+      return null;
+    }
+    st = OutboxState(
+      kind: OutboxStateKind.values[k],
+      storedDepots: depots,
+      expired: expired,
+    );
+  }
+  try {
+    return AbsentRadioMessage(
+      id: MessageId(
+        senderPrefix: _unhex(p),
+        senderEpoch: e,
+        sequence: s,
+        digest: _unhex(d),
+      ),
+      radioKey: radioKey,
+      radioName: radioName,
+      channel: channel,
+      text: text,
+      senderTs: senderTs,
+      received: received,
+      state: st,
+      heldRadio: heldRadio is String ? heldRadio : null,
+      own: own is bool && own,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+const int _absentRecordClass = 248;
+
+Uint8List _absentRecordId(int channel) {
+  final id = Uint8List(16);
+  id[0] = channel;
+  return id;
+}
+
+Uint8List _absentBytes(List<AbsentRadioMessage> list) => Uint8List.fromList(
+  utf8.encode(jsonEncode([for (final m in list) absentMessageToJson(m)])),
+);
+
+List<AbsentRadioMessage> _absentFromBytes(List<int> bytes) {
+  try {
+    final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+    if (decoded is! List) return const [];
+    return [for (final e in decoded) ?absentMessageFromJson(e)];
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// Where a radio's cursor and the channel history effects it commits with
 /// live. Each write completes only once durable.
 abstract class RadioCursorStore {
@@ -246,6 +404,20 @@ abstract class RadioCursorStore {
 
   /// Removes every unconfirmed Send of [channel].
   Future<void> removePendingForChannel(int channel);
+
+  /// Own messages of [channel] kept for absent radio display.
+  Future<List<AbsentRadioMessage>> loadAbsentRadioMessages({
+    required int channel,
+  });
+
+  /// Replaces the kept messages of [channel].
+  Future<void> saveAbsentRadioMessages({
+    required int channel,
+    required List<AbsentRadioMessage> messages,
+  });
+
+  /// Removes every kept message of [channel].
+  Future<void> removeAbsentRadioMessagesForChannel(int channel);
 }
 
 /// In-memory [RadioCursorStore]: the fallback when no durable home is wired,
@@ -254,6 +426,7 @@ class MemoryRadioCursorStore implements RadioCursorStore {
   final Map<String, RadioCursor> _cursors = {};
   final Map<String, Map<int, List<HistoryEntry>>> _history = {};
   final Map<String, PendingRadioSend> _pending = {};
+  final Map<int, List<AbsentRadioMessage>> _absent = {};
 
   String _pendingKey(String radioKey, int channel, List<int> reference) =>
       '$radioKey:$channel:${hexOf(reference)}';
@@ -333,6 +506,24 @@ class MemoryRadioCursorStore implements RadioCursorStore {
   Future<void> removePendingForChannel(int channel) async {
     _pending.removeWhere((_, s) => s.channel == channel);
   }
+
+  @override
+  Future<List<AbsentRadioMessage>> loadAbsentRadioMessages({
+    required int channel,
+  }) async => List.of(_absent[channel] ?? const []);
+
+  @override
+  Future<void> saveAbsentRadioMessages({
+    required int channel,
+    required List<AbsentRadioMessage> messages,
+  }) async {
+    _absent[channel] = List.of(messages);
+  }
+
+  @override
+  Future<void> removeAbsentRadioMessagesForChannel(int channel) async {
+    _absent.remove(channel);
+  }
 }
 
 /// The native store: one `ChannelStore` directory per radio public key,
@@ -343,6 +534,7 @@ class BridgeRadioCursorStore implements RadioCursorStore {
   final String _basePath;
   final Map<String, Future<ChannelStore>> _stores = {};
   Future<ChannelStore>? _pendingStore;
+  Future<ChannelStore>? _absentStore;
 
   Future<ChannelStore> _store(String radioKey) => _stores.putIfAbsent(
     radioKey,
@@ -351,6 +543,9 @@ class BridgeRadioCursorStore implements RadioCursorStore {
 
   Future<ChannelStore> get _pending =>
       _pendingStore ??= ChannelStore.open(path: '$_basePath-pending');
+
+  Future<ChannelStore> get _absent =>
+      _absentStore ??= ChannelStore.open(path: '$_basePath-absent');
 
   static RadioCursor _cursor(RadioCursorRecord rec) => RadioCursor(
     journalId: rec.journalId,
@@ -488,5 +683,39 @@ class BridgeRadioCursorStore implements RadioCursorStore {
         await store.writeRecord(key: r.key, value: Uint8List(0));
       }
     }
+  }
+
+  @override
+  Future<List<AbsentRadioMessage>> loadAbsentRadioMessages({
+    required int channel,
+  }) async {
+    final store = await _absent;
+    for (final r in await store.loadRecords()) {
+      if (r.key.class_ == _absentRecordClass && r.key.id[0] == channel) {
+        return _absentFromBytes(r.value);
+      }
+    }
+    return const [];
+  }
+
+  @override
+  Future<void> saveAbsentRadioMessages({
+    required int channel,
+    required List<AbsentRadioMessage> messages,
+  }) async {
+    final store = await _absent;
+    await store.writeRecord(
+      key: RecordKey(class_: _absentRecordClass, id: _absentRecordId(channel)),
+      value: messages.isEmpty ? Uint8List(0) : _absentBytes(messages),
+    );
+  }
+
+  @override
+  Future<void> removeAbsentRadioMessagesForChannel(int channel) async {
+    final store = await _absent;
+    await store.writeRecord(
+      key: RecordKey(class_: _absentRecordClass, id: _absentRecordId(channel)),
+      value: Uint8List(0),
+    );
   }
 }

@@ -90,10 +90,17 @@ class ExportFile {
 }
 
 class _DetachedRadioItem {
-  const _DetachedRadioItem(this.item, this.heldRadio);
+  const _DetachedRadioItem(
+    this.item,
+    this.heldRadio, {
+    required this.own,
+    this.radioKey,
+  });
 
   final ViewItem item;
   final String? heldRadio;
+  final bool own;
+  final String? radioKey;
 }
 
 ViewItem pendingViewItem(PendingRadioSend p) => ViewItem(
@@ -354,6 +361,7 @@ class MeshkeepSession extends ChangeNotifier {
       }
       try {
         await _radioStore?.removePendingForChannel(hash);
+        await _radioStore?.removeAbsentRadioMessagesForChannel(hash);
       } catch (_) {
         // Cleared with the rest of the session storage where supported.
       }
@@ -559,6 +567,10 @@ class MeshkeepSession extends ChangeNotifier {
 
   bool isOwn(ViewItem i) {
     final r = _runner;
+    if (r is RadioChannelEngine) return r.isOwn(i);
+    if (_pendingItemFor(i) != null) return true;
+    final detached = _detachedFor(i);
+    if (detached != null) return detached.own;
     if (r != null) return r.isOwn(i);
     final key = host.ownKey;
     final id = i.id;
@@ -728,7 +740,6 @@ class MeshkeepSession extends ChangeNotifier {
         if (r is RadioChannelEngine) {
           _noticeSub = r.notices.listen(_setNotice);
         }
-        _detached = const [];
         _runner = r;
         _runnerIsRadio = true;
         _runnerStartMono = clock.monoMs;
@@ -861,6 +872,15 @@ class MeshkeepSession extends ChangeNotifier {
     });
     // The store was cleared: forget the channel held in memory too.
     vault.afterForgot.add(() {
+      final inv = _invite;
+      if (inv != null) {
+        final hash = channelHash(secret: inv.secret);
+        unawaited(
+          (_radioStore?.removeAbsentRadioMessagesForChannel(hash) ??
+                  Future<void>.value())
+              .catchError((Object _) {}),
+        );
+      }
       _invite = null;
       _items = const [];
       _pendingSends = const [];
@@ -905,7 +925,14 @@ class MeshkeepSession extends ChangeNotifier {
       if (item.kind != ViewItemKind.message) continue;
       if (r.isPendingSend(item)) continue;
       final held = r.heldRadioFor(item);
-      kept.add(_DetachedRadioItem(item, held));
+      kept.add(
+        _DetachedRadioItem(
+          item,
+          held,
+          own: r.isOwn(item),
+          radioKey: r.heldRadioKeyFor(item),
+        ),
+      );
     }
     final merged = <_DetachedRadioItem>[
       for (final old in _detached)
@@ -913,7 +940,43 @@ class MeshkeepSession extends ChangeNotifier {
       ...kept,
     ];
     _detached = merged;
+    _persistDetached();
     _refresh();
+  }
+
+  void _persistDetached() {
+    final inv = _invite;
+    final rs = _radioStore;
+    if (inv == null || rs == null) return;
+    final hash = channelHash(secret: inv.secret);
+    final messages = <AbsentRadioMessage>[
+      for (final d in _detached)
+        if (d.own && d.heldRadio != null && d.item.text != null)
+          AbsentRadioMessage(
+            id:
+                d.item.id ??
+                MessageId(
+                  senderPrefix: Uint8List(4),
+                  senderEpoch: 0,
+                  sequence: 0,
+                  digest: Uint8List(8),
+                ),
+            radioKey: d.radioKey ?? d.heldRadio!,
+            radioName: d.heldRadio!,
+            channel: hash,
+            text: d.item.text!,
+            senderTs: d.item.senderTs ?? 0,
+            received: d.item.received ?? d.item.senderTs ?? 0,
+            state: d.item.state,
+            heldRadio: d.heldRadio,
+            own: d.own,
+          ),
+    ];
+    _pendingWork = _pendingWork
+        .then(
+          (_) => rs.saveAbsentRadioMessages(channel: hash, messages: messages),
+        )
+        .catchError((Object _) {});
   }
 
   bool _sameDetached(ViewItem a, ViewItem b) {
@@ -935,10 +998,16 @@ class MeshkeepSession extends ChangeNotifier {
     }
     final hash = channelHash(secret: inv.secret);
     List<PendingRadioSend> list;
+    List<AbsentRadioMessage> absent;
     try {
       list = await rs.loadPendingSends(channel: hash);
     } catch (_) {
       list = const [];
+    }
+    try {
+      absent = await rs.loadAbsentRadioMessages(channel: hash);
+    } catch (_) {
+      absent = const [];
     }
     if (_invite == null || !listEquals(_invite!.secret, inv.secret)) return;
     list = [
@@ -951,6 +1020,22 @@ class MeshkeepSession extends ChangeNotifier {
       ..addEntries(
         list.map((s) => MapEntry(pendingSendMessageId(s.reference), s)),
       );
+    final merged = <_DetachedRadioItem>[
+      for (final m in absent)
+        if (m.channel == hash)
+          _DetachedRadioItem(
+            m.item,
+            m.heldRadio,
+            own: m.own,
+            radioKey: m.radioKey,
+          ),
+      for (final d in _detached)
+        if (!absent.any(
+          (m) => m.channel == hash && _sameDetached(m.item, d.item),
+        ))
+          d,
+    ];
+    _detached = merged;
     _refresh();
     notifyListeners();
   }

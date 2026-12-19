@@ -968,6 +968,14 @@ class RadioChannelEngine implements ChannelRunner {
   /// The name of the radio that holds [item], for messages kept when the
   /// engine is stopped on a radio switch.
   String? heldRadioFor(ViewItem item) {
+    final origin = _heldOrigin(item);
+    return origin?.name;
+  }
+
+  /// The public key hex of the radio that holds [item].
+  String? heldRadioKeyFor(ViewItem item) => _heldOrigin(item)?.key;
+
+  _Origin? _heldOrigin(ViewItem item) {
     final id = item.id;
     if (id == null || !isOwn(item)) return null;
     final state = item.state;
@@ -978,7 +986,7 @@ class RadioChannelEngine implements ChannelRunner {
         state.kind == OutboxStateKind.discarded) {
       return null;
     }
-    return _originById[id]?.name;
+    return _originById[id];
   }
 
   Future<void> _commandForMessage(

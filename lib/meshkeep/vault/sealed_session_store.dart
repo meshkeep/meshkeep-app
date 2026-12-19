@@ -128,6 +128,7 @@ class SealedRadioCursorStore implements RadioCursorStore {
 
   static const String _metaKey = 'm';
   static const String _pendingBucket = 'radio-pending';
+  static const String _absentBucket = 'radio-absent';
 
   String _bucket(String radioKey) => 'radio-$radioKey';
   String _histPrefix(int channel) => 'h-$channel-';
@@ -363,6 +364,46 @@ class SealedRadioCursorStore implements RadioCursorStore {
     for (final k in rows.keys.where((k) => k.startsWith(prefix))) {
       await storage.delete(_pendingBucket, k);
     }
+  }
+
+  @override
+  Future<List<AbsentRadioMessage>> loadAbsentRadioMessages({
+    required int channel,
+  }) async {
+    final raw = await storage.get(_absentBucket, '$channel');
+    if (raw == null) return const [];
+    try {
+      final decoded = jsonDecode(utf8.decode(vault.open(raw)));
+      if (decoded is! List) return const [];
+      return [for (final e in decoded) ?absentMessageFromJson(e)];
+    } on VaultLocked {
+      rethrow;
+    } on Object {
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> saveAbsentRadioMessages({
+    required int channel,
+    required List<AbsentRadioMessage> messages,
+  }) async {
+    if (messages.isEmpty) {
+      await storage.delete(_absentBucket, '$channel');
+      return;
+    }
+    await storage.put(
+      _absentBucket,
+      '$channel',
+      vault.seal(
+        _utf8(jsonEncode([for (final m in messages) absentMessageToJson(m)])),
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeAbsentRadioMessagesForChannel(int channel) async {
+    await storage.delete(_absentBucket, '$channel');
   }
 }
 
