@@ -12,7 +12,7 @@ The app calls the Meshkeep protocol core, written in Rust ([ADR 0015](https://gi
 
 ## Versions
 
-- meshkeep-core: commit `f7cc509be215d9e67195bbaa9a21e833e989502f` (tag `fieldtest-core-v10`), with features `std` and `raptorq` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases ([release runbook](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/release.md)): `rev` stays the full SHA of the tag's commit.
+- meshkeep-core: commit `4edd84b13dcd4e8a7e665aecbcb1f07211fa3e12` (tag `fieldtest-core-v11`), with features `std`, `raptorq` and `seal` (`rust/Cargo.toml`). Move to a tag once meshkeep-core tags releases ([release runbook](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/release.md)): `rev` stays the full SHA of the tag's commit.
 - flutter_rust_bridge 2.13.0: the same version in `rust/Cargo.toml`, `pubspec.yaml` (both packages) and `FRB_VERSION` in `meshkeep-ci.yml`.
 
 ## What it exposes
@@ -55,7 +55,7 @@ Commit the result. CI regenerates and fails if the committed code differs.
 
 ## Updating meshkeep-core
 
-Change `rev` in `rust/Cargo.toml` and the commit above, run `cargo update -p meshkeep-core` in `rust/`, then `cargo test` there. The vectors in `rust/tests/vectors` and `test/meshkeep/bridge_cases.dart` change only if the core's wire format does. Then regenerate the bindings.
+Change `rev` in `rust/Cargo.toml` and the commit above, run `cargo update -p meshkeep-core` in `rust/`, then `cargo test` there. The vectors in `rust/tests/vectors` and `test/meshkeep/bridge_cases.dart` change only if the core's wire format does; refresh `rust/tests/vectors/api.json` from the core's `vectors/v1.json` when the API vectors change. Then regenerate the bindings.
 
 ## Web
 
@@ -93,6 +93,12 @@ Tests: `test/meshkeep/ui_test.dart`.
 - Platforms: USB and Bluetooth on Android, Windows, macOS and Linux; iOS Bluetooth only, and says a repeater-built depot (no Bluetooth) needs Android or a computer. Native apps also offer Depot WiFi. The web build offers USB over Web Serial in Chromium and no Bluetooth or Depot WiFi; other browsers have neither. `DEPOT_RESET` is offered only when the depot reports the USB transport, behind a confirmation, and no `HELLO` follows it because the depot reboots.
 
 Tests: `test/meshkeep/provision_test.dart`, on a fake clock against `TestDepot`.
+
+## Radio client
+
+`rust/src/api/radio.rs` mirrors the core's format 2 commands and events for the companion radio protocol ([companion protocol](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/companion-protocol.md#commands-and-events-format-2)). `RadioCommand` and `RadioEvent` are owned, flat types: a kind enum plus optional fields, with only the fields of the kind set. `encodeCommand` encodes a command at a peer event version (`0x81` format 1 or `0x82` format 2); `decodeEvent` decodes format 1 or 2 and returns null for an unknown kind. The test vectors are the `api-*` entries of meshkeep-core's `vectors/v1.json` at the pinned tag, copied to `rust/tests/vectors/api.json`; `test/meshkeep/bridge_test.dart` checks every command and event against them.
+
+The member ops from the core's protocol client are on `ProvClient` (`status`, `setClock`, `configureInvite`, `configureRemove`, `command`, `readEvents`), with `parseStatusReply` and `parseReadEventsReply` for their reply bodies. `RadioEventReader` wraps the core's `EventReader`: feed it each Meshkeep frame read from the radio and it yields the sequence and encoded event bytes once a complete event has arrived. `radioMayResend` is the core's resend rule for a `Send` whose `OK` was lost. All calls are synchronous; a timed-out `command` exchange reports `ProvFailure.lostReply` when the radio may have taken the non-idempotent command.
 
 ## Invites
 

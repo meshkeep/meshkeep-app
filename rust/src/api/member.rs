@@ -70,7 +70,7 @@ pub enum Refusal {
     StreamSpent,
 }
 
-fn refusal_to(r: CoreRefusal) -> Refusal {
+pub(crate) fn refusal_to(r: CoreRefusal) -> Refusal {
     match r {
         CoreRefusal::TooLong => Refusal::TooLong,
         CoreRefusal::Full => Refusal::Full,
@@ -90,7 +90,7 @@ pub enum ReceiveSource {
     CompanionQueue,
 }
 
-fn source_to(s: CoreSource) -> ReceiveSource {
+pub(crate) fn source_to(s: CoreSource) -> ReceiveSource {
     match s {
         CoreSource::Live => ReceiveSource::Live,
         CoreSource::Depot => ReceiveSource::Depot,

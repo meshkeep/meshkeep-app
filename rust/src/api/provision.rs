@@ -49,7 +49,7 @@ pub fn invite_with_depot(invite: Invite, depot_id: Vec<u8>) -> Result<Invite, Mk
 use meshkeep_core::proto::client::{
     self as core_client, ChannelReply, Client as CoreClient, Deframer as CoreDeframer,
     DepotInfoReply, Exchange as CoreExchange, Failure, HelloOutcome, HelloReply, Mode,
-    ResetOutcome, Response, Step,
+    ReadEventsReply, ResetOutcome, Response, StatusReply, Step,
 };
 use meshkeep_core::types::DepotId;
 
@@ -67,6 +67,9 @@ pub struct ProvResponse {
 pub enum ProvFailure {
     /// Sent the most it may and heard nothing.
     NoReply,
+    /// The last frame of a non-idempotent op got no reply; the radio may
+    /// have taken it.
+    LostReply,
     /// The depot kept losing track of a chunked transfer.
     Sequence,
 }
@@ -119,6 +122,7 @@ fn step_to(s: Step) -> ProvStep {
             out.kind = ProvStepKind::Failed;
             out.failure = Some(match f {
                 Failure::NoReply => ProvFailure::NoReply,
+                Failure::LostReply => ProvFailure::LostReply,
                 Failure::Sequence => ProvFailure::Sequence,
             });
         }
@@ -243,6 +247,59 @@ impl ProvClient {
             inner: self.inner.configure_depot_remove(d),
         })
     }
+
+    /// `STATUS`: counters and faults.
+    #[frb(sync)]
+    pub fn status(&mut self) -> ProvExchange {
+        ProvExchange {
+            inner: self.inner.status(),
+        }
+    }
+
+    /// `SET_CLOCK`: Unix seconds, non-zero.
+    #[frb(sync)]
+    pub fn set_clock(&mut self, unix: u32) -> ProvExchange {
+        ProvExchange {
+            inner: self.inner.set_clock(unix),
+        }
+    }
+
+    /// `CONFIGURE` kind 2: join from an invite or apply an invite update.
+    /// Not idempotent: the last frame is not resent after a lost reply.
+    #[frb(sync)]
+    pub fn configure_invite(&mut self, text: Vec<u8>) -> ProvExchange {
+        ProvExchange {
+            inner: self.inner.configure_invite(&text),
+        }
+    }
+
+    /// `CONFIGURE` kind 3: leave the channel with hash `ch`. Not idempotent:
+    /// the last frame is not resent after a lost reply.
+    #[frb(sync)]
+    pub fn configure_remove(&mut self, ch: u8) -> ProvExchange {
+        ProvExchange {
+            inner: self.inner.configure_remove(ch),
+        }
+    }
+
+    /// `COMMAND`: one core command encoding, chunked. A `Send` with a
+    /// non-zero client reference is idempotent and its last frame is resent
+    /// after a lost reply; any other command is not resent.
+    #[frb(sync)]
+    pub fn command(&mut self, bytes: Vec<u8>) -> ProvExchange {
+        ProvExchange {
+            inner: self.inner.command(&bytes),
+        }
+    }
+
+    /// `READ_EVENTS`: the journal ID and cursor the app holds, or 0 and 0 if
+    /// it holds none.
+    #[frb(sync)]
+    pub fn read_events(&mut self, journal_id: u32, cursor: u32) -> ProvExchange {
+        ProvExchange {
+            inner: self.inner.read_events(journal_id, cursor),
+        }
+    }
 }
 
 /// `HELLO`'s reply body.
@@ -359,6 +416,58 @@ pub fn parse_channel_reply(body: Vec<u8>) -> Option<ProvChannelReply> {
             path_count: e.path_count,
             digest: e.digest.to_vec(),
         }),
+    })
+}
+
+/// `STATUS`'s reply body: the matching `mk_status` fields in wire order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProvStatusReply {
+    pub store_state: u8,
+    pub store_epoch: u16,
+    pub held_packets: u32,
+    pub oldest_held_s: u32,
+    pub outbox_messages: u32,
+    pub rx_taken: u32,
+    pub rx_ignored: u32,
+    pub heap_budget: u32,
+    pub heap_used: u32,
+    pub heap_peak: u32,
+    pub last_error: i32,
+    pub faults: u8,
+}
+
+/// `STATUS`'s reply body; null if short.
+#[frb(sync)]
+pub fn parse_status_reply(body: Vec<u8>) -> Option<ProvStatusReply> {
+    StatusReply::parse(&body).map(|s| ProvStatusReply {
+        store_state: s.store_state,
+        store_epoch: s.store_epoch,
+        held_packets: s.held_packets,
+        oldest_held_s: s.oldest_held_s,
+        outbox_messages: s.outbox_messages,
+        rx_taken: s.rx_taken,
+        rx_ignored: s.rx_ignored,
+        heap_budget: s.heap_budget,
+        heap_used: s.heap_used,
+        heap_peak: s.heap_peak,
+        last_error: s.last_error,
+        faults: s.faults,
+    })
+}
+
+/// `READ_EVENTS`'s reply body: the journal's first and next sequences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProvReadEventsReply {
+    pub first_sequence: u32,
+    pub next_sequence: u32,
+}
+
+/// `READ_EVENTS`'s reply body; null if short.
+#[frb(sync)]
+pub fn parse_read_events_reply(body: Vec<u8>) -> Option<ProvReadEventsReply> {
+    ReadEventsReply::parse(&body).map(|r| ProvReadEventsReply {
+        first_sequence: r.first_sequence,
+        next_sequence: r.next_sequence,
     })
 }
 

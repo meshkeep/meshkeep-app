@@ -8,6 +8,7 @@ import 'api/invite.dart';
 import 'api/keys.dart';
 import 'api/member.dart';
 import 'api/provision.dart';
+import 'api/radio.dart';
 import 'api/record.dart';
 import 'api/rng.dart';
 import 'api/seal.dart';
@@ -78,7 +79,7 @@ class MeshkeepCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 114685817;
+  int get rustContentHash => 538485397;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -356,6 +357,11 @@ abstract class MeshkeepCoreApi extends BaseApi {
 
   MkRng crateApiRngMkRngSeeded({required int seed});
 
+  ProvExchange crateApiProvisionProvClientCommand({
+    required ProvClient that,
+    required List<int> bytes,
+  });
+
   ProvExchange crateApiProvisionProvClientConfigureDepotChannel({
     required ProvClient that,
     required List<int> record,
@@ -364,6 +370,16 @@ abstract class MeshkeepCoreApi extends BaseApi {
   ProvExchange crateApiProvisionProvClientConfigureDepotRemove({
     required ProvClient that,
     required List<int> depotId,
+  });
+
+  ProvExchange crateApiProvisionProvClientConfigureInvite({
+    required ProvClient that,
+    required List<int> text,
+  });
+
+  ProvExchange crateApiProvisionProvClientConfigureRemove({
+    required ProvClient that,
+    required int ch,
   });
 
   ProvExchange crateApiProvisionProvClientDepotAnnouncements({
@@ -398,10 +414,23 @@ abstract class MeshkeepCoreApi extends BaseApi {
     required int firstTag,
   });
 
+  ProvExchange crateApiProvisionProvClientReadEvents({
+    required ProvClient that,
+    required int journalId,
+    required int cursor,
+  });
+
+  ProvExchange crateApiProvisionProvClientSetClock({
+    required ProvClient that,
+    required int unix,
+  });
+
   ProvExchange crateApiProvisionProvClientSetPassword({
     required ProvClient that,
     required List<int> password,
   });
+
+  ProvExchange crateApiProvisionProvClientStatus({required ProvClient that});
 
   ProvExchange crateApiProvisionProvClientUnlock({
     required ProvClient that,
@@ -434,6 +463,32 @@ abstract class MeshkeepCoreApi extends BaseApi {
   ProvStep crateApiProvisionProvExchangeOnTimeout({required ProvExchange that});
 
   ProvStep crateApiProvisionProvExchangeStart({required ProvExchange that});
+
+  bool crateApiRadioRadioEventReaderNeedsResync({
+    required RadioEventReader that,
+  });
+
+  RadioEventReader crateApiRadioRadioEventReaderNew({required int next});
+
+  int crateApiRadioRadioEventReaderNextSequence({
+    required RadioEventReader that,
+  });
+
+  RadioEventRecord? crateApiRadioRadioEventReaderOnFrame({
+    required RadioEventReader that,
+    required List<int> frame,
+  });
+
+  void crateApiRadioRadioEventReaderReset({
+    required RadioEventReader that,
+    required int next,
+  });
+
+  void crateApiRadioRadioEventReaderRestart({
+    required RadioEventReader that,
+    required int status,
+    required ProvReadEventsReply reply,
+  });
 
   int crateApiTestDepotTestDepotChannels({required TestDepot that});
 
@@ -469,6 +524,8 @@ abstract class MeshkeepCoreApi extends BaseApi {
 
   int crateApiKeysChannelHash({required List<int> secret});
 
+  RadioEvent? crateApiRadioDecodeEvent({required List<int> bytes});
+
   Uint8List crateApiProvisionDepotRecord({
     required List<int> secret,
     required List<int> depotId,
@@ -476,6 +533,11 @@ abstract class MeshkeepCoreApi extends BaseApi {
   });
 
   Uint8List crateApiProvisionDepotRecordDigest({required List<int> record});
+
+  Uint8List crateApiRadioEncodeCommand({
+    required RadioCommand cmd,
+    required int peerVersion,
+  });
 
   String crateApiInviteGenerateRegion({
     required String eventName,
@@ -532,13 +594,26 @@ abstract class MeshkeepCoreApi extends BaseApi {
 
   Invite crateApiInviteParseInvite({required String text});
 
+  ProvReadEventsReply? crateApiProvisionParseReadEventsReply({
+    required List<int> body,
+  });
+
   RecordHeaderFields crateApiRecordParseRecordHeader({
     required List<int> record,
   });
 
+  ProvStatusReply? crateApiProvisionParseStatusReply({required List<int> body});
+
   Uint8List crateApiProvisionProvAppStartFrame({required String appName});
 
   Uint8List crateApiProvisionProvDeviceQueryFrame();
+
+  bool crateApiRadioRadioMayResend({
+    required List<int> sentTo,
+    required List<int> connected,
+    required bool caughtUp,
+    required bool queuedSeen,
+  });
 
   RecordContent crateApiRecordRecordContentOfText({required String text});
 
@@ -679,6 +754,15 @@ abstract class MeshkeepCoreApi extends BaseApi {
   get rust_arc_decrement_strong_count_ProvExchange;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_ProvExchangePtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_RadioEventReader;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_RadioEventReader;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_RadioEventReaderPtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_TestDepot;
@@ -2461,6 +2545,40 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "MkRng_seeded", argNames: ["seed"]);
 
   @override
+  ProvExchange crateApiProvisionProvClientCommand({
+    required ProvClient that,
+    required List<int> bytes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionProvClientCommandConstMeta,
+        argValues: [that, bytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionProvClientCommandConstMeta =>
+      const TaskConstMeta(
+        debugName: "ProvClient_command",
+        argNames: ["that", "bytes"],
+      );
+
+  @override
   ProvExchange crateApiProvisionProvClientConfigureDepotChannel({
     required ProvClient that,
     required List<int> record,
@@ -2474,7 +2592,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2509,7 +2627,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(depotId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2530,6 +2648,74 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  ProvExchange crateApiProvisionProvClientConfigureInvite({
+    required ProvClient that,
+    required List<int> text,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(text, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionProvClientConfigureInviteConstMeta,
+        argValues: [that, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionProvClientConfigureInviteConstMeta =>
+      const TaskConstMeta(
+        debugName: "ProvClient_configure_invite",
+        argNames: ["that", "text"],
+      );
+
+  @override
+  ProvExchange crateApiProvisionProvClientConfigureRemove({
+    required ProvClient that,
+    required int ch,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+            that,
+            serializer,
+          );
+          sse_encode_u_8(ch, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionProvClientConfigureRemoveConstMeta,
+        argValues: [that, ch],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionProvClientConfigureRemoveConstMeta =>
+      const TaskConstMeta(
+        debugName: "ProvClient_configure_remove",
+        argNames: ["that", "ch"],
+      );
+
+  @override
   ProvExchange crateApiProvisionProvClientDepotAnnouncements({
     required ProvClient that,
     required int index,
@@ -2543,7 +2729,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_u_8(index, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2577,7 +2763,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_u_8(index, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2609,7 +2795,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2641,7 +2827,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2677,7 +2863,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_u_8(espnow, serializer);
           sse_encode_opt_box_autoadd_u_8(channel, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2711,7 +2897,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_u_8(eventVersion, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2742,7 +2928,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(f, serializer);
           sse_encode_u_8(firstTag, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2763,6 +2949,76 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  ProvExchange crateApiProvisionProvClientReadEvents({
+    required ProvClient that,
+    required int journalId,
+    required int cursor,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(journalId, serializer);
+          sse_encode_u_32(cursor, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionProvClientReadEventsConstMeta,
+        argValues: [that, journalId, cursor],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionProvClientReadEventsConstMeta =>
+      const TaskConstMeta(
+        debugName: "ProvClient_read_events",
+        argNames: ["that", "journalId", "cursor"],
+      );
+
+  @override
+  ProvExchange crateApiProvisionProvClientSetClock({
+    required ProvClient that,
+    required int unix,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(unix, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionProvClientSetClockConstMeta,
+        argValues: [that, unix],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionProvClientSetClockConstMeta =>
+      const TaskConstMeta(
+        debugName: "ProvClient_set_clock",
+        argNames: ["that", "unix"],
+      );
+
+  @override
   ProvExchange crateApiProvisionProvClientSetPassword({
     required ProvClient that,
     required List<int> password,
@@ -2776,7 +3032,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(password, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2797,6 +3053,33 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  ProvExchange crateApiProvisionProvClientStatus({required ProvClient that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvClient(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionProvClientStatusConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionProvClientStatusConstMeta =>
+      const TaskConstMeta(debugName: "ProvClient_status", argNames: ["that"]);
+
+  @override
   ProvExchange crateApiProvisionProvClientUnlock({
     required ProvClient that,
     required List<int> password,
@@ -2810,7 +3093,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(password, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2837,7 +3120,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_prov_mode(mode, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -2866,7 +3149,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
@@ -2899,7 +3182,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2928,7 +3211,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2958,7 +3241,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_prov_mode(mode, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -2991,7 +3274,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_step,
@@ -3022,7 +3305,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_step,
@@ -3051,7 +3334,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_step,
@@ -3068,6 +3351,196 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "ProvExchange_start", argNames: ["that"]);
 
   @override
+  bool crateApiRadioRadioEventReaderNeedsResync({
+    required RadioEventReader that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioEventReaderNeedsResyncConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioEventReaderNeedsResyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "RadioEventReader_needs_resync",
+        argNames: ["that"],
+      );
+
+  @override
+  RadioEventReader crateApiRadioRadioEventReaderNew({required int next}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(next, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioEventReaderNewConstMeta,
+        argValues: [next],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioEventReaderNewConstMeta =>
+      const TaskConstMeta(
+        debugName: "RadioEventReader_new",
+        argNames: ["next"],
+      );
+
+  @override
+  int crateApiRadioRadioEventReaderNextSequence({
+    required RadioEventReader that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioEventReaderNextSequenceConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioEventReaderNextSequenceConstMeta =>
+      const TaskConstMeta(
+        debugName: "RadioEventReader_next_sequence",
+        argNames: ["that"],
+      );
+
+  @override
+  RadioEventRecord? crateApiRadioRadioEventReaderOnFrame({
+    required RadioEventReader that,
+    required List<int> frame,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(frame, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_radio_event_record,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioEventReaderOnFrameConstMeta,
+        argValues: [that, frame],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioEventReaderOnFrameConstMeta =>
+      const TaskConstMeta(
+        debugName: "RadioEventReader_on_frame",
+        argNames: ["that", "frame"],
+      );
+
+  @override
+  void crateApiRadioRadioEventReaderReset({
+    required RadioEventReader that,
+    required int next,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(next, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioEventReaderResetConstMeta,
+        argValues: [that, next],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioEventReaderResetConstMeta =>
+      const TaskConstMeta(
+        debugName: "RadioEventReader_reset",
+        argNames: ["that", "next"],
+      );
+
+  @override
+  void crateApiRadioRadioEventReaderRestart({
+    required RadioEventReader that,
+    required int status,
+    required ProvReadEventsReply reply,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+            that,
+            serializer,
+          );
+          sse_encode_u_8(status, serializer);
+          sse_encode_box_autoadd_prov_read_events_reply(reply, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioEventReaderRestartConstMeta,
+        argValues: [that, status, reply],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioEventReaderRestartConstMeta =>
+      const TaskConstMeta(
+        debugName: "RadioEventReader_restart",
+        argNames: ["that", "status", "reply"],
+      );
+
+  @override
   int crateApiTestDepotTestDepotChannels({required TestDepot that}) {
     return handler.executeSync(
       SyncTask(
@@ -3077,7 +3550,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_8,
@@ -3107,7 +3580,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_list_prim_u_8_loose(depotId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_u_16,
@@ -3137,7 +3610,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_bool(espnow, serializer);
           sse_encode_CastedPrimitive_u_64(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -3171,7 +3644,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_bool(espnow, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3206,7 +3679,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           );
           sse_encode_u_8(transport, serializer);
           sse_encode_list_prim_u_8_loose(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_list_prim_u_8_strict,
@@ -3239,7 +3712,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             serializer,
           );
           sse_encode_CastedPrimitive_u_64(monoMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -3265,7 +3738,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(frame, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_mode,
@@ -3291,7 +3764,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3314,7 +3787,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(secret, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_8,
@@ -3331,6 +3804,29 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "channel_hash", argNames: ["secret"]);
 
   @override
+  RadioEvent? crateApiRadioDecodeEvent({required List<int> bytes}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(bytes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_radio_event,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiRadioDecodeEventConstMeta,
+        argValues: [bytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioDecodeEventConstMeta =>
+      const TaskConstMeta(debugName: "decode_event", argNames: ["bytes"]);
+
+  @override
   Uint8List crateApiProvisionDepotRecord({
     required List<int> secret,
     required List<int> depotId,
@@ -3343,7 +3839,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           sse_encode_list_prim_u_8_loose(secret, serializer);
           sse_encode_list_prim_u_8_loose(depotId, serializer);
           sse_encode_list_list_prim_u_8_strict(areaPaths, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3369,7 +3865,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3389,6 +3885,35 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  Uint8List crateApiRadioEncodeCommand({
+    required RadioCommand cmd,
+    required int peerVersion,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_radio_command(cmd, serializer);
+          sse_encode_u_8(peerVersion, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiRadioEncodeCommandConstMeta,
+        argValues: [cmd, peerVersion],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioEncodeCommandConstMeta => const TaskConstMeta(
+    debugName: "encode_command",
+    argNames: ["cmd", "peerVersion"],
+  );
+
+  @override
   String crateApiInviteGenerateRegion({
     required String eventName,
     required MkRng rng,
@@ -3402,7 +3927,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -3432,7 +3957,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_bool(repeater, serializer);
           sse_encode_box_autoadd_prov_response(reply, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_prov_hello_outcome,
@@ -3457,7 +3982,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -3480,7 +4009,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 101,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -3507,7 +4040,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
           sse_encode_u_32(unixS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 102,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -3537,7 +4074,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(newer, serializer);
           sse_encode_box_autoadd_invite(older, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 103,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -3563,7 +4104,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 90)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 104,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite_terms,
@@ -3586,7 +4131,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 105,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3613,7 +4162,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_invite(invite, serializer);
           sse_encode_list_prim_u_8_loose(depotId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 106,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -3642,7 +4195,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
             rng,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 107,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3669,7 +4226,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(file, serializer);
           sse_encode_String(passphrase, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 108,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3698,7 +4259,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(sealed, serializer);
           sse_encode_list_prim_u_8_loose(key, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 109,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -3725,7 +4290,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 110,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_channel_reply,
@@ -3748,7 +4317,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 111,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_depot_info,
@@ -3771,7 +4344,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(body, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 112,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_prov_hello_reply,
@@ -3794,7 +4371,11 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 113,
+          )!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_invite,
@@ -3811,6 +4392,38 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "parse_invite", argNames: ["text"]);
 
   @override
+  ProvReadEventsReply? crateApiProvisionParseReadEventsReply({
+    required List<int> body,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(body, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 114,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_prov_read_events_reply,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionParseReadEventsReplyConstMeta,
+        argValues: [body],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionParseReadEventsReplyConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_read_events_reply",
+        argNames: ["body"],
+      );
+
+  @override
   RecordHeaderFields crateApiRecordParseRecordHeader({
     required List<int> record,
   }) {
@@ -3822,7 +4435,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 100,
+            funcId: 115,
           )!;
         },
         codec: SseCodec(
@@ -3843,6 +4456,35 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       );
 
   @override
+  ProvStatusReply? crateApiProvisionParseStatusReply({
+    required List<int> body,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(body, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 116,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_prov_status_reply,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProvisionParseStatusReplyConstMeta,
+        argValues: [body],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProvisionParseStatusReplyConstMeta =>
+      const TaskConstMeta(debugName: "parse_status_reply", argNames: ["body"]);
+
+  @override
   Uint8List crateApiProvisionProvAppStartFrame({required String appName}) {
     return handler.executeSync(
       SyncTask(
@@ -3852,7 +4494,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 101,
+            funcId: 117,
           )!;
         },
         codec: SseCodec(
@@ -3881,7 +4523,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 102,
+            funcId: 118,
           )!;
         },
         codec: SseCodec(
@@ -3899,6 +4541,44 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       const TaskConstMeta(debugName: "prov_device_query_frame", argNames: []);
 
   @override
+  bool crateApiRadioRadioMayResend({
+    required List<int> sentTo,
+    required List<int> connected,
+    required bool caughtUp,
+    required bool queuedSeen,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(sentTo, serializer);
+          sse_encode_list_prim_u_8_loose(connected, serializer);
+          sse_encode_bool(caughtUp, serializer);
+          sse_encode_bool(queuedSeen, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 119,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_mk_error,
+        ),
+        constMeta: kCrateApiRadioRadioMayResendConstMeta,
+        argValues: [sentTo, connected, caughtUp, queuedSeen],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioMayResendConstMeta =>
+      const TaskConstMeta(
+        debugName: "radio_may_resend",
+        argNames: ["sentTo", "connected", "caughtUp", "queuedSeen"],
+      );
+
+  @override
   RecordContent crateApiRecordRecordContentOfText({required String text}) {
     return handler.executeSync(
       SyncTask(
@@ -3908,7 +4588,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 103,
+            funcId: 120,
           )!;
         },
         codec: SseCodec(
@@ -3938,7 +4618,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 104,
+            funcId: 121,
           )!;
         },
         codec: SseCodec(
@@ -3965,7 +4645,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 105,
+            funcId: 122,
           )!;
         },
         codec: SseCodec(
@@ -3991,7 +4671,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 106,
+            funcId: 123,
           )!;
         },
         codec: SseCodec(
@@ -4020,7 +4700,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 107,
+            funcId: 124,
           )!;
         },
         codec: SseCodec(
@@ -4046,7 +4726,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 108,
+            funcId: 125,
           )!;
         },
         codec: SseCodec(
@@ -4082,7 +4762,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 109,
+            funcId: 126,
           )!;
         },
         codec: SseCodec(
@@ -4120,7 +4800,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 110,
+            funcId: 127,
           )!;
         },
         codec: SseCodec(
@@ -4161,7 +4841,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 111,
+            funcId: 128,
           )!;
         },
         codec: SseCodec(
@@ -4201,7 +4881,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 112,
+            funcId: 129,
           )!;
         },
         codec: SseCodec(
@@ -4239,7 +4919,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 113,
+            funcId: 130,
           )!;
         },
         codec: SseCodec(
@@ -4273,7 +4953,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 131,
           )!;
         },
         codec: SseCodec(
@@ -4312,7 +4992,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 115,
+            funcId: 132,
           )!;
         },
         codec: SseCodec(
@@ -4349,7 +5029,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 116,
+            funcId: 133,
           )!;
         },
         codec: SseCodec(
@@ -4379,7 +5059,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 117,
+            funcId: 134,
           )!;
         },
         codec: SseCodec(
@@ -4406,7 +5086,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 135,
           )!;
         },
         codec: SseCodec(
@@ -4444,7 +5124,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 119,
+            funcId: 136,
           )!;
         },
         codec: SseCodec(
@@ -4480,7 +5160,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 120,
+            funcId: 137,
           )!;
         },
         codec: SseCodec(
@@ -4516,7 +5196,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 138,
           )!;
         },
         codec: SseCodec(
@@ -4546,7 +5226,7 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 122,
+            funcId: 139,
           )!;
         },
         codec: SseCodec(
@@ -4626,6 +5306,14 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   RustArcDecrementStrongCountFnType
   get rust_arc_decrement_strong_count_ProvExchange => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProvExchange;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_RadioEventReader => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_RadioEventReader => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_TestDepot => wire
@@ -4716,6 +5404,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RadioEventReader
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   TestDepot
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
@@ -4797,6 +5494,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RadioEventReader
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   TestDepot
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
@@ -4848,6 +5554,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return MemberImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  RadioEventReader
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -4949,6 +5664,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RadioEventReader
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   TestDepot
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     dynamic raw,
@@ -4988,6 +5712,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   DepotObservation dco_decode_box_autoadd_depot_observation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_depot_observation(raw);
+  }
+
+  @protected
+  DepotState dco_decode_box_autoadd_depot_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_depot_state(raw);
   }
 
   @protected
@@ -5087,9 +5817,41 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvReadEventsReply dco_decode_box_autoadd_prov_read_events_reply(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_prov_read_events_reply(raw);
+  }
+
+  @protected
   ProvResponse dco_decode_box_autoadd_prov_response(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_prov_response(raw);
+  }
+
+  @protected
+  ProvStatusReply dco_decode_box_autoadd_prov_status_reply(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_prov_status_reply(raw);
+  }
+
+  @protected
+  RadioCommand dco_decode_box_autoadd_radio_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_radio_command(raw);
+  }
+
+  @protected
+  RadioEvent dco_decode_box_autoadd_radio_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_radio_event(raw);
+  }
+
+  @protected
+  RadioEventRecord dco_decode_box_autoadd_radio_event_record(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_radio_event_record(raw);
   }
 
   @protected
@@ -5174,6 +5936,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       lastReplyUnix: dco_decode_opt_box_autoadd_u_32(arr[6]),
       lastReplyMonoMs: dco_decode_opt_CastedPrimitive_u_64(arr[7]),
     );
+  }
+
+  @protected
+  DepotState dco_decode_depot_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DepotState.values[raw as int];
   }
 
   @protected
@@ -5271,6 +6039,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<RadioReference> dco_decode_list_radio_reference(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_radio_reference).toList();
   }
 
   @protected
@@ -5436,6 +6210,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  DepotState? dco_decode_opt_box_autoadd_depot_state(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_depot_state(raw);
+  }
+
+  @protected
   int? dco_decode_opt_box_autoadd_i_8(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_8(raw);
@@ -5508,9 +6288,37 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvReadEventsReply? dco_decode_opt_box_autoadd_prov_read_events_reply(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_prov_read_events_reply(raw);
+  }
+
+  @protected
   ProvResponse? dco_decode_opt_box_autoadd_prov_response(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_prov_response(raw);
+  }
+
+  @protected
+  ProvStatusReply? dco_decode_opt_box_autoadd_prov_status_reply(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_prov_status_reply(raw);
+  }
+
+  @protected
+  RadioEvent? dco_decode_opt_box_autoadd_radio_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_radio_event(raw);
+  }
+
+  @protected
+  RadioEventRecord? dco_decode_opt_box_autoadd_radio_event_record(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_radio_event_record(raw);
   }
 
   @protected
@@ -5577,6 +6385,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
+  }
+
+  @protected
+  List<RadioReference>? dco_decode_opt_list_radio_reference(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_radio_reference(raw);
   }
 
   @protected
@@ -5704,6 +6518,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvReadEventsReply dco_decode_prov_read_events_reply(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return ProvReadEventsReply(
+      firstSequence: dco_decode_u_32(arr[0]),
+      nextSequence: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
   ProvResetKind dco_decode_prov_reset_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ProvResetKind.values[raw as int];
@@ -5736,6 +6562,28 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvStatusReply dco_decode_prov_status_reply(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return ProvStatusReply(
+      storeState: dco_decode_u_8(arr[0]),
+      storeEpoch: dco_decode_u_16(arr[1]),
+      heldPackets: dco_decode_u_32(arr[2]),
+      oldestHeldS: dco_decode_u_32(arr[3]),
+      outboxMessages: dco_decode_u_32(arr[4]),
+      rxTaken: dco_decode_u_32(arr[5]),
+      rxIgnored: dco_decode_u_32(arr[6]),
+      heapBudget: dco_decode_u_32(arr[7]),
+      heapUsed: dco_decode_u_32(arr[8]),
+      heapPeak: dco_decode_u_32(arr[9]),
+      lastError: dco_decode_i_32(arr[10]),
+      faults: dco_decode_u_8(arr[11]),
+    );
+  }
+
+  @protected
   ProvStep dco_decode_prov_step(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -5753,6 +6601,97 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ProvStepKind dco_decode_prov_step_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ProvStepKind.values[raw as int];
+  }
+
+  @protected
+  RadioCommand dco_decode_radio_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return RadioCommand(
+      kind: dco_decode_radio_command_kind(arr[0]),
+      channel: dco_decode_opt_box_autoadd_u_8(arr[1]),
+      reference: dco_decode_opt_list_prim_u_8_strict(arr[2]),
+      text: dco_decode_opt_String(arr[3]),
+      id: dco_decode_opt_box_autoadd_message_id(arr[4]),
+      depot: dco_decode_opt_list_prim_u_8_strict(arr[5]),
+      handle: dco_decode_opt_box_autoadd_u_32(arr[6]),
+      all: dco_decode_opt_box_autoadd_bool(arr[7]),
+    );
+  }
+
+  @protected
+  RadioCommandKind dco_decode_radio_command_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioCommandKind.values[raw as int];
+  }
+
+  @protected
+  RadioEvent dco_decode_radio_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 27)
+      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
+    return RadioEvent(
+      kind: dco_decode_radio_event_kind(arr[0]),
+      channel: dco_decode_opt_box_autoadd_u_8(arr[1]),
+      id: dco_decode_opt_box_autoadd_message_id(arr[2]),
+      reference: dco_decode_opt_list_prim_u_8_strict(arr[3]),
+      senderTs: dco_decode_opt_box_autoadd_u_32(arr[4]),
+      text: dco_decode_opt_String(arr[5]),
+      state: dco_decode_opt_box_autoadd_outbox_state(arr[6]),
+      reason: dco_decode_opt_box_autoadd_refusal(arr[7]),
+      depot: dco_decode_opt_list_prim_u_8_strict(arr[8]),
+      received: dco_decode_opt_box_autoadd_u_32(arr[9]),
+      payload: dco_decode_opt_list_prim_u_8_strict(arr[10]),
+      source: dco_decode_opt_box_autoadd_receive_source(arr[11]),
+      snrX4: dco_decode_opt_box_autoadd_i_8(arr[12]),
+      rssi: dco_decode_opt_box_autoadd_i_8(arr[13]),
+      senderPrefix: dco_decode_opt_list_prim_u_8_strict(arr[14]),
+      epoch: dco_decode_opt_box_autoadd_u_16(arr[15]),
+      sequence: dco_decode_opt_box_autoadd_u_32(arr[16]),
+      inviteVersion: dco_decode_opt_box_autoadd_u_16(arr[17]),
+      validFrom: dco_decode_opt_box_autoadd_u_32(arr[18]),
+      validUntil: dco_decode_opt_box_autoadd_u_32(arr[19]),
+      depots: dco_decode_opt_list_list_prim_u_8_strict(arr[20]),
+      unix: dco_decode_opt_box_autoadd_u_32(arr[21]),
+      depotState: dco_decode_opt_box_autoadd_depot_state(arr[22]),
+      earlier: dco_decode_opt_box_autoadd_bool(arr[23]),
+      name: dco_decode_opt_String(arr[24]),
+      references: dco_decode_opt_list_radio_reference(arr[25]),
+      all: dco_decode_opt_box_autoadd_bool(arr[26]),
+    );
+  }
+
+  @protected
+  RadioEventKind dco_decode_radio_event_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioEventKind.values[raw as int];
+  }
+
+  @protected
+  RadioEventRecord dco_decode_radio_event_record(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RadioEventRecord(
+      sequence: dco_decode_u_32(arr[0]),
+      bytes: dco_decode_list_prim_u_8_strict(arr[1]),
+    );
+  }
+
+  @protected
+  RadioReference dco_decode_radio_reference(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RadioReference(
+      reference: dco_decode_list_prim_u_8_strict(arr[0]),
+      id: dco_decode_message_id(arr[1]),
+    );
   }
 
   @protected
@@ -6008,6 +6947,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RadioEventReader
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   TestDepot
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
@@ -6116,6 +7067,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RadioEventReader
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   TestDepot
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
@@ -6182,6 +7145,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return MemberImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  RadioEventReader
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -6315,6 +7290,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  RadioEventReader
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioEventReaderImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   TestDepot
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     SseDeserializer deserializer,
@@ -6363,6 +7350,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_depot_observation(deserializer));
+  }
+
+  @protected
+  DepotState sse_decode_box_autoadd_depot_state(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_depot_state(deserializer));
   }
 
   @protected
@@ -6484,11 +7477,49 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvReadEventsReply sse_decode_box_autoadd_prov_read_events_reply(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_prov_read_events_reply(deserializer));
+  }
+
+  @protected
   ProvResponse sse_decode_box_autoadd_prov_response(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_prov_response(deserializer));
+  }
+
+  @protected
+  ProvStatusReply sse_decode_box_autoadd_prov_status_reply(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_prov_status_reply(deserializer));
+  }
+
+  @protected
+  RadioCommand sse_decode_box_autoadd_radio_command(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_radio_command(deserializer));
+  }
+
+  @protected
+  RadioEvent sse_decode_box_autoadd_radio_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_radio_event(deserializer));
+  }
+
+  @protected
+  RadioEventRecord sse_decode_box_autoadd_radio_event_record(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_radio_event_record(deserializer));
   }
 
   @protected
@@ -6587,6 +7618,13 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
       lastReplyUnix: var_lastReplyUnix,
       lastReplyMonoMs: var_lastReplyMonoMs,
     );
+  }
+
+  @protected
+  DepotState sse_decode_depot_state(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return DepotState.values[inner];
   }
 
   @protected
@@ -6714,6 +7752,20 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<RadioReference> sse_decode_list_radio_reference(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RadioReference>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_radio_reference(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -6934,6 +7986,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  DepotState? sse_decode_opt_box_autoadd_depot_state(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_depot_state(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   int? sse_decode_opt_box_autoadd_i_8(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -7084,6 +8149,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvReadEventsReply? sse_decode_opt_box_autoadd_prov_read_events_reply(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_prov_read_events_reply(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ProvResponse? sse_decode_opt_box_autoadd_prov_response(
     SseDeserializer deserializer,
   ) {
@@ -7091,6 +8169,45 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_prov_response(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  ProvStatusReply? sse_decode_opt_box_autoadd_prov_status_reply(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_prov_status_reply(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RadioEvent? sse_decode_opt_box_autoadd_radio_event(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_radio_event(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RadioEventRecord? sse_decode_opt_box_autoadd_radio_event_record(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_radio_event_record(deserializer));
     } else {
       return null;
     }
@@ -7224,6 +8341,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_list_prim_u_8_strict(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  List<RadioReference>? sse_decode_opt_list_radio_reference(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_radio_reference(deserializer));
     } else {
       return null;
     }
@@ -7374,6 +8504,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvReadEventsReply sse_decode_prov_read_events_reply(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_firstSequence = sse_decode_u_32(deserializer);
+    var var_nextSequence = sse_decode_u_32(deserializer);
+    return ProvReadEventsReply(
+      firstSequence: var_firstSequence,
+      nextSequence: var_nextSequence,
+    );
+  }
+
+  @protected
   ProvResetKind sse_decode_prov_reset_kind(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -7404,6 +8547,37 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  ProvStatusReply sse_decode_prov_status_reply(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_storeState = sse_decode_u_8(deserializer);
+    var var_storeEpoch = sse_decode_u_16(deserializer);
+    var var_heldPackets = sse_decode_u_32(deserializer);
+    var var_oldestHeldS = sse_decode_u_32(deserializer);
+    var var_outboxMessages = sse_decode_u_32(deserializer);
+    var var_rxTaken = sse_decode_u_32(deserializer);
+    var var_rxIgnored = sse_decode_u_32(deserializer);
+    var var_heapBudget = sse_decode_u_32(deserializer);
+    var var_heapUsed = sse_decode_u_32(deserializer);
+    var var_heapPeak = sse_decode_u_32(deserializer);
+    var var_lastError = sse_decode_i_32(deserializer);
+    var var_faults = sse_decode_u_8(deserializer);
+    return ProvStatusReply(
+      storeState: var_storeState,
+      storeEpoch: var_storeEpoch,
+      heldPackets: var_heldPackets,
+      oldestHeldS: var_oldestHeldS,
+      outboxMessages: var_outboxMessages,
+      rxTaken: var_rxTaken,
+      rxIgnored: var_rxIgnored,
+      heapBudget: var_heapBudget,
+      heapUsed: var_heapUsed,
+      heapPeak: var_heapPeak,
+      lastError: var_lastError,
+      faults: var_faults,
+    );
+  }
+
+  @protected
   ProvStep sse_decode_prov_step(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_prov_step_kind(deserializer);
@@ -7423,6 +8597,120 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return ProvStepKind.values[inner];
+  }
+
+  @protected
+  RadioCommand sse_decode_radio_command(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_radio_command_kind(deserializer);
+    var var_channel = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_reference = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_id = sse_decode_opt_box_autoadd_message_id(deserializer);
+    var var_depot = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_handle = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_all = sse_decode_opt_box_autoadd_bool(deserializer);
+    return RadioCommand(
+      kind: var_kind,
+      channel: var_channel,
+      reference: var_reference,
+      text: var_text,
+      id: var_id,
+      depot: var_depot,
+      handle: var_handle,
+      all: var_all,
+    );
+  }
+
+  @protected
+  RadioCommandKind sse_decode_radio_command_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RadioCommandKind.values[inner];
+  }
+
+  @protected
+  RadioEvent sse_decode_radio_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_radio_event_kind(deserializer);
+    var var_channel = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_id = sse_decode_opt_box_autoadd_message_id(deserializer);
+    var var_reference = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_senderTs = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_state = sse_decode_opt_box_autoadd_outbox_state(deserializer);
+    var var_reason = sse_decode_opt_box_autoadd_refusal(deserializer);
+    var var_depot = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_received = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_payload = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_source = sse_decode_opt_box_autoadd_receive_source(deserializer);
+    var var_snrX4 = sse_decode_opt_box_autoadd_i_8(deserializer);
+    var var_rssi = sse_decode_opt_box_autoadd_i_8(deserializer);
+    var var_senderPrefix = sse_decode_opt_list_prim_u_8_strict(deserializer);
+    var var_epoch = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_sequence = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_inviteVersion = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_validFrom = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_validUntil = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_depots = sse_decode_opt_list_list_prim_u_8_strict(deserializer);
+    var var_unix = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_depotState = sse_decode_opt_box_autoadd_depot_state(deserializer);
+    var var_earlier = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    var var_references = sse_decode_opt_list_radio_reference(deserializer);
+    var var_all = sse_decode_opt_box_autoadd_bool(deserializer);
+    return RadioEvent(
+      kind: var_kind,
+      channel: var_channel,
+      id: var_id,
+      reference: var_reference,
+      senderTs: var_senderTs,
+      text: var_text,
+      state: var_state,
+      reason: var_reason,
+      depot: var_depot,
+      received: var_received,
+      payload: var_payload,
+      source: var_source,
+      snrX4: var_snrX4,
+      rssi: var_rssi,
+      senderPrefix: var_senderPrefix,
+      epoch: var_epoch,
+      sequence: var_sequence,
+      inviteVersion: var_inviteVersion,
+      validFrom: var_validFrom,
+      validUntil: var_validUntil,
+      depots: var_depots,
+      unix: var_unix,
+      depotState: var_depotState,
+      earlier: var_earlier,
+      name: var_name,
+      references: var_references,
+      all: var_all,
+    );
+  }
+
+  @protected
+  RadioEventKind sse_decode_radio_event_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RadioEventKind.values[inner];
+  }
+
+  @protected
+  RadioEventRecord sse_decode_radio_event_record(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sequence = sse_decode_u_32(deserializer);
+    var var_bytes = sse_decode_list_prim_u_8_strict(deserializer);
+    return RadioEventRecord(sequence: var_sequence, bytes: var_bytes);
+  }
+
+  @protected
+  RadioReference sse_decode_radio_reference(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_reference = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_id = sse_decode_message_id(deserializer);
+    return RadioReference(reference: var_reference, id: var_id);
   }
 
   @protected
@@ -7704,6 +8992,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioEventReaderImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
     SseSerializer serializer,
@@ -7821,6 +9122,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioEventReaderImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
     SseSerializer serializer,
@@ -7893,6 +9207,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as MemberImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioEventReaderImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -8035,6 +9362,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadioEventReader(
+    RadioEventReader self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioEventReaderImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTestDepot(
     TestDepot self,
     SseSerializer serializer,
@@ -8084,6 +9424,15 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_depot_observation(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_depot_state(
+    DepotState self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_depot_state(self, serializer);
   }
 
   @protected
@@ -8225,12 +9574,57 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_prov_read_events_reply(
+    ProvReadEventsReply self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_prov_read_events_reply(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_prov_response(
     ProvResponse self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_prov_response(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_prov_status_reply(
+    ProvStatusReply self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_prov_status_reply(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_radio_command(
+    RadioCommand self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_radio_command(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_radio_event(
+    RadioEvent self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_radio_event(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_radio_event_record(
+    RadioEventRecord self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_radio_event_record(self, serializer);
   }
 
   @protected
@@ -8331,6 +9725,12 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     sse_encode_bool(self.pathKnown, serializer);
     sse_encode_opt_box_autoadd_u_32(self.lastReplyUnix, serializer);
     sse_encode_opt_CastedPrimitive_u_64(self.lastReplyMonoMs, serializer);
+  }
+
+  @protected
+  void sse_encode_depot_state(DepotState self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -8439,6 +9839,18 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_radio_reference(
+    List<RadioReference> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_radio_reference(item, serializer);
+    }
   }
 
   @protected
@@ -8609,6 +10021,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_depot_state(
+    DepotState? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_depot_state(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_i_8(int? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -8762,6 +10187,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_prov_read_events_reply(
+    ProvReadEventsReply? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_prov_read_events_reply(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_prov_response(
     ProvResponse? self,
     SseSerializer serializer,
@@ -8771,6 +10209,45 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_prov_response(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_prov_status_reply(
+    ProvStatusReply? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_prov_status_reply(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_radio_event(
+    RadioEvent? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_radio_event(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_radio_event_record(
+    RadioEventRecord? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_radio_event_record(self, serializer);
     }
   }
 
@@ -8909,6 +10386,19 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_list_radio_reference(
+    List<RadioReference>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_radio_reference(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_outbox_state(OutboxState self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_outbox_state_kind(self.kind, serializer);
@@ -9024,6 +10514,16 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_prov_read_events_reply(
+    ProvReadEventsReply self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.firstSequence, serializer);
+    sse_encode_u_32(self.nextSequence, serializer);
+  }
+
+  @protected
   void sse_encode_prov_reset_kind(
     ProvResetKind self,
     SseSerializer serializer,
@@ -9052,6 +10552,26 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_prov_status_reply(
+    ProvStatusReply self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self.storeState, serializer);
+    sse_encode_u_16(self.storeEpoch, serializer);
+    sse_encode_u_32(self.heldPackets, serializer);
+    sse_encode_u_32(self.oldestHeldS, serializer);
+    sse_encode_u_32(self.outboxMessages, serializer);
+    sse_encode_u_32(self.rxTaken, serializer);
+    sse_encode_u_32(self.rxIgnored, serializer);
+    sse_encode_u_32(self.heapBudget, serializer);
+    sse_encode_u_32(self.heapUsed, serializer);
+    sse_encode_u_32(self.heapPeak, serializer);
+    sse_encode_i_32(self.lastError, serializer);
+    sse_encode_u_8(self.faults, serializer);
+  }
+
+  @protected
   void sse_encode_prov_step(ProvStep self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_prov_step_kind(self.kind, serializer);
@@ -9064,6 +10584,89 @@ class MeshkeepCoreApiImpl extends MeshkeepCoreApiImplPlatform
   void sse_encode_prov_step_kind(ProvStepKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_command(RadioCommand self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_radio_command_kind(self.kind, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.channel, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.reference, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_box_autoadd_message_id(self.id, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.depot, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.handle, serializer);
+    sse_encode_opt_box_autoadd_bool(self.all, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_command_kind(
+    RadioCommandKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_event(RadioEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_radio_event_kind(self.kind, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.channel, serializer);
+    sse_encode_opt_box_autoadd_message_id(self.id, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.reference, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.senderTs, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_box_autoadd_outbox_state(self.state, serializer);
+    sse_encode_opt_box_autoadd_refusal(self.reason, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.depot, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.received, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.payload, serializer);
+    sse_encode_opt_box_autoadd_receive_source(self.source, serializer);
+    sse_encode_opt_box_autoadd_i_8(self.snrX4, serializer);
+    sse_encode_opt_box_autoadd_i_8(self.rssi, serializer);
+    sse_encode_opt_list_prim_u_8_strict(self.senderPrefix, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.epoch, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.sequence, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.inviteVersion, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.validFrom, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.validUntil, serializer);
+    sse_encode_opt_list_list_prim_u_8_strict(self.depots, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.unix, serializer);
+    sse_encode_opt_box_autoadd_depot_state(self.depotState, serializer);
+    sse_encode_opt_box_autoadd_bool(self.earlier, serializer);
+    sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_list_radio_reference(self.references, serializer);
+    sse_encode_opt_box_autoadd_bool(self.all, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_event_kind(
+    RadioEventKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_event_record(
+    RadioEventRecord self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.sequence, serializer);
+    sse_encode_list_prim_u_8_strict(self.bytes, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_reference(
+    RadioReference self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.reference, serializer);
+    sse_encode_message_id(self.id, serializer);
   }
 
   @protected
@@ -9674,6 +11277,12 @@ class ProvClientImpl extends RustOpaque implements ProvClient {
         MeshkeepCore.instance.api.rust_arc_decrement_strong_count_ProvClientPtr,
   );
 
+  /// `COMMAND`: one core command encoding, chunked. A `Send` with a
+  /// non-zero client reference is idempotent and its last frame is resent
+  /// after a lost reply; any other command is not resent.
+  ProvExchange command({required List<int> bytes}) => MeshkeepCore.instance.api
+      .crateApiProvisionProvClientCommand(that: this, bytes: bytes);
+
   /// `CONFIGURE` kind 1: add or replace a depot channel from its record.
   ProvExchange configureDepotChannel({required List<int> record}) =>
       MeshkeepCore.instance.api
@@ -9688,6 +11297,18 @@ class ProvClientImpl extends RustOpaque implements ProvClient {
         that: this,
         depotId: depotId,
       );
+
+  /// `CONFIGURE` kind 2: join from an invite or apply an invite update.
+  /// Not idempotent: the last frame is not resent after a lost reply.
+  ProvExchange configureInvite({required List<int> text}) => MeshkeepCore
+      .instance
+      .api
+      .crateApiProvisionProvClientConfigureInvite(that: this, text: text);
+
+  /// `CONFIGURE` kind 3: leave the channel with hash `ch`. Not idempotent:
+  /// the last frame is not resent after a lost reply.
+  ProvExchange configureRemove({required int ch}) => MeshkeepCore.instance.api
+      .crateApiProvisionProvClientConfigureRemove(that: this, ch: ch);
 
   /// `DEPOT_ANNOUNCEMENTS` for the channel at `index`.
   ProvExchange depotAnnouncements({required int index}) => MeshkeepCore
@@ -9716,10 +11337,27 @@ class ProvClientImpl extends RustOpaque implements ProvClient {
   ProvExchange hello({required int eventVersion}) => MeshkeepCore.instance.api
       .crateApiProvisionProvClientHello(that: this, eventVersion: eventVersion);
 
+  /// `READ_EVENTS`: the journal ID and cursor the app holds, or 0 and 0 if
+  /// it holds none.
+  ProvExchange readEvents({required int journalId, required int cursor}) =>
+      MeshkeepCore.instance.api.crateApiProvisionProvClientReadEvents(
+        that: this,
+        journalId: journalId,
+        cursor: cursor,
+      );
+
+  /// `SET_CLOCK`: Unix seconds, non-zero.
+  ProvExchange setClock({required int unix}) => MeshkeepCore.instance.api
+      .crateApiProvisionProvClientSetClock(that: this, unix: unix);
+
   ProvExchange setPassword({required List<int> password}) => MeshkeepCore
       .instance
       .api
       .crateApiProvisionProvClientSetPassword(that: this, password: password);
+
+  /// `STATUS`: counters and faults.
+  ProvExchange status() =>
+      MeshkeepCore.instance.api.crateApiProvisionProvClientStatus(that: this);
 
   ProvExchange unlock({required List<int> password}) => MeshkeepCore
       .instance
@@ -9793,6 +11431,64 @@ class ProvExchangeImpl extends RustOpaque implements ProvExchange {
 
   ProvStep start() =>
       MeshkeepCore.instance.api.crateApiProvisionProvExchangeStart(that: this);
+}
+
+@sealed
+class RadioEventReaderImpl extends RustOpaque implements RadioEventReader {
+  // Not to be used by end users
+  RadioEventReaderImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  RadioEventReaderImpl.frbInternalSseDecode(
+    BigInt ptr,
+    int externalSizeOnNative,
+  ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount: MeshkeepCore
+        .instance
+        .api
+        .rust_arc_increment_strong_count_RadioEventReader,
+    rustArcDecrementStrongCount: MeshkeepCore
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_RadioEventReader,
+    rustArcDecrementStrongCountPtr: MeshkeepCore
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_RadioEventReaderPtr,
+  );
+
+  /// A part was lost, out of order or beyond the expected sequence: send
+  /// `READ_EVENTS` from `next_sequence` and call `restart` with its reply.
+  bool needsResync() => MeshkeepCore.instance.api
+      .crateApiRadioRadioEventReaderNeedsResync(that: this);
+
+  /// The next sequence expected.
+  int nextSequence() => MeshkeepCore.instance.api
+      .crateApiRadioRadioEventReaderNextSequence(that: this);
+
+  /// Takes one frame read from the radio. A frame that completes the next
+  /// expected event yields its sequence and event bytes; anything else
+  /// yields none.
+  RadioEventRecord? onFrame({required List<int> frame}) => MeshkeepCore
+      .instance
+      .api
+      .crateApiRadioRadioEventReaderOnFrame(that: this, frame: frame);
+
+  /// Drops a partial event and clears the resync flag.
+  void reset({required int next}) => MeshkeepCore.instance.api
+      .crateApiRadioRadioEventReaderReset(that: this, next: next);
+
+  /// Applies a `READ_EVENTS` reply: drops any partial event and clears
+  /// the resync flag. `GAP` restarts at the reply's first sequence.
+  void restart({required int status, required ProvReadEventsReply reply}) =>
+      MeshkeepCore.instance.api.crateApiRadioRadioEventReaderRestart(
+        that: this,
+        status: status,
+        reply: reply,
+      );
 }
 
 @sealed

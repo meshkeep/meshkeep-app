@@ -488,3 +488,380 @@ fn hex_to_bytes(s: &str) -> Vec<u8> {
         .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
         .collect()
 }
+
+mod radio {
+    use meshkeep_bridge::api::provision::{
+        parse_read_events_reply, parse_status_reply, ProvClient, ProvFailure, ProvStepKind,
+    };
+    use meshkeep_bridge::api::radio::{
+        decode_event, encode_command, radio_may_resend, RadioCommand, RadioCommandKind,
+        RadioEventKind, RadioEventReader,
+    };
+    use meshkeep_bridge::api::types::{MessageId, OutboxStateKind};
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    fn bytes(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn id() -> MessageId {
+        MessageId {
+            sender_prefix: vec![0xa1, 0xa2, 0xa3, 0xa4],
+            sender_epoch: 0x1234,
+            sequence: 5,
+            digest: vec![0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17],
+        }
+    }
+
+    #[test]
+    fn command_vectors_match_the_core() {
+        let id = id();
+        let reference: [u8; 12] = core::array::from_fn(|i| 0x21 + i as u8);
+        let cases: Vec<(RadioCommand, &str)> = vec![
+            (
+                RadioCommand {
+                    kind: RadioCommandKind::Send,
+                    channel: Some(0xbe),
+                    reference: Some(reference.to_vec()),
+                    text: Some("Checkpoint 4 clear".into()),
+                    id: None,
+                    depot: None,
+                    handle: None,
+                    all: None,
+                },
+                "8201be2122232425262728292a2b2c436865636b706f696e74203420636c656172",
+            ),
+            (
+                RadioCommand {
+                    kind: RadioCommandKind::Discard,
+                    channel: Some(0xbe),
+                    reference: None,
+                    text: None,
+                    id: Some(id.clone()),
+                    depot: None,
+                    handle: None,
+                    all: None,
+                },
+                "8202bea1a2a3a43412050000001011121314151617",
+            ),
+            (
+                RadioCommand {
+                    kind: RadioCommandKind::TryAgain,
+                    channel: Some(0xbe),
+                    reference: None,
+                    text: None,
+                    id: Some(id),
+                    depot: None,
+                    handle: None,
+                    all: None,
+                },
+                "8203bea1a2a3a43412050000001011121314151617",
+            ),
+            (
+                RadioCommand {
+                    kind: RadioCommandKind::FetchHistory,
+                    channel: Some(0xbe),
+                    reference: None,
+                    text: None,
+                    id: None,
+                    depot: Some(vec![1, 2, 3, 4]),
+                    handle: None,
+                    all: None,
+                },
+                "8204be01020304",
+            ),
+            (
+                RadioCommand {
+                    kind: RadioCommandKind::Transmitted,
+                    channel: None,
+                    reference: None,
+                    text: None,
+                    id: None,
+                    depot: None,
+                    handle: Some(0x0102_0304),
+                    all: None,
+                },
+                "820504030201",
+            ),
+            (
+                RadioCommand {
+                    kind: RadioCommandKind::ReportState,
+                    channel: Some(0xbe),
+                    reference: None,
+                    text: None,
+                    id: None,
+                    depot: None,
+                    handle: None,
+                    all: Some(false),
+                },
+                "820600be",
+            ),
+        ];
+        for (cmd, expected) in cases {
+            assert_eq!(hex(&encode_command(cmd, 0x82).unwrap()), expected);
+        }
+        let missing = RadioCommand {
+            kind: RadioCommandKind::Discard,
+            channel: Some(0xbe),
+            reference: None,
+            text: None,
+            id: None,
+            depot: None,
+            handle: None,
+            all: None,
+        };
+        assert_eq!(encode_command(missing, 0x82).unwrap_err().code, "Argument");
+    }
+
+    #[test]
+    fn event_vectors_decode() {
+        let e = decode_event(bytes(
+            "8201bea1a2a3a434120500000010111213141516172122232425262728292a2b2c00d2496b436865636b706f696e74203420636c656172",
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(e.kind, RadioEventKind::Queued);
+        assert_eq!(e.id.as_ref().unwrap(), &id());
+        assert_eq!(
+            e.reference.as_deref(),
+            Some(&[0x21u8, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c][..])
+        );
+        assert_eq!(e.sender_ts, Some(1_800_000_000));
+        assert_eq!(e.text.as_deref(), Some("Checkpoint 4 clear"));
+        assert_eq!(e.channel, Some(0xbe));
+
+        let s = decode_event(bytes("8202bea1a2a3a434120500000010111213141516170502"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(s.kind, RadioEventKind::State);
+        assert_eq!(s.state.as_ref().unwrap().kind, OutboxStateKind::Stored);
+        assert_eq!(s.state.as_ref().unwrap().stored_depots, 2);
+
+        let m = decode_event(bytes(
+            "8206bea1a2a3a4341205000000101112131415161700d2496b0001f4b0436865636b706f696e74203420636c656172",
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(m.kind, RadioEventKind::Message);
+        assert_eq!(m.snr_x4, Some(-12));
+        assert_eq!(m.rssi, Some(-80));
+
+        let r = decode_event(bytes(
+            "8211be012122232425262728292a2b2ca1a2a3a43412050000001011121314151617",
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(r.kind, RadioEventKind::References);
+        assert_eq!(r.references.as_ref().unwrap().len(), 1);
+        assert_eq!(r.references.as_ref().unwrap()[0].id, id());
+
+        // Format 1 and unknown kinds.
+        let v1 = decode_event(bytes("8102a1a2a3a434120500000010111213141516170502"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(v1.channel, None);
+        assert_eq!(v1.kind, RadioEventKind::State);
+        assert!(decode_event(vec![0x82, 0x63]).unwrap().is_none());
+        assert_eq!(decode_event(vec![0x83]).unwrap_err().code, "UnknownVersion");
+    }
+
+    #[test]
+    fn prov_client_member_ops_and_parsers() {
+        let mut client = ProvClient::new(173, 7);
+        let frame = |e: &mut meshkeep_bridge::api::provision::ProvExchange| {
+            let s = e.start();
+            assert_eq!(s.kind, ProvStepKind::Send);
+            s.frame
+        };
+        assert_eq!(frame(&mut client.status()), vec![0xd0, 0x02, 7]);
+        assert_eq!(
+            frame(&mut client.set_clock(1_800_000_000)),
+            vec![0xd0, 0x03, 11, 0x00, 0xd2, 0x49, 0x6b]
+        );
+        assert_eq!(
+            frame(&mut client.configure_invite(vec![0x4d, 0x45])),
+            vec![0xd0, 0x04, 15, 0, 1, 0x02, 0x4d, 0x45]
+        );
+        assert_eq!(
+            frame(&mut client.configure_remove(0xbe)),
+            vec![0xd0, 0x04, 19, 0, 1, 0x03, 0xbe]
+        );
+        let cmd = encode_command(
+            RadioCommand {
+                kind: RadioCommandKind::Send,
+                channel: Some(0xbe),
+                reference: Some(vec![0; 12]),
+                text: Some("hi".into()),
+                id: None,
+                depot: None,
+                handle: None,
+                all: None,
+            },
+            0x82,
+        )
+        .unwrap();
+        let expected = [vec![0xd0, 0x05, 23, 0, 1], cmd.clone()].concat();
+        assert_eq!(frame(&mut client.command(cmd)), expected);
+        assert_eq!(
+            frame(&mut client.read_events(0x0102_0304, 0x0506_0708)),
+            vec![0xd0, 0x06, 27, 0x04, 0x03, 0x02, 0x01, 0x08, 0x07, 0x06, 0x05]
+        );
+
+        let mut status = vec![1, 0x34, 0x12];
+        for v in [
+            0x1122_3344u32,
+            0x5566_7788,
+            0x99aa_bbcc,
+            0xddee_ff00,
+            0x0102_0304,
+            0x0506_0708,
+            0x090a_0b0c,
+            0x0d0e_0f10,
+            0xffff_fff9,
+        ] {
+            status.extend_from_slice(&v.to_le_bytes());
+        }
+        status.push(3);
+        let s = parse_status_reply(status).unwrap();
+        assert_eq!(s.store_state, 1);
+        assert_eq!(s.store_epoch, 0x1234);
+        assert_eq!(s.heap_peak, 0x0d0e_0f10);
+        assert_eq!(s.last_error, -7);
+        assert_eq!(s.faults, 3);
+        assert!(parse_status_reply(vec![0]).is_none());
+        let r = parse_read_events_reply(
+            [0x0102_0304u32, 0x0506_0708]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect(),
+        )
+        .unwrap();
+        assert_eq!(
+            (r.first_sequence, r.next_sequence),
+            (0x0102_0304, 0x0506_0708)
+        );
+
+        // A non-idempotent command reports a lost reply after its last frame.
+        let discard = encode_command(
+            RadioCommand {
+                kind: RadioCommandKind::Discard,
+                channel: Some(0xbe),
+                reference: None,
+                text: None,
+                id: Some(id()),
+                depot: None,
+                handle: None,
+                all: None,
+            },
+            0x82,
+        )
+        .unwrap();
+        let mut ex = client.command(discard);
+        assert_eq!(ex.start().kind, ProvStepKind::Send);
+        let s = ex.on_timeout();
+        assert_eq!(s.kind, ProvStepKind::Failed);
+        assert_eq!(s.failure, Some(ProvFailure::LostReply));
+    }
+
+    fn event_frame(seq: u32, part: u8, parts: u8, data: &[u8]) -> Vec<u8> {
+        let mut f = vec![0xd0, 0x01];
+        f.extend_from_slice(&seq.to_le_bytes());
+        f.push(part);
+        f.push(parts);
+        f.extend_from_slice(data);
+        f
+    }
+
+    #[test]
+    fn reader_reassembles_and_resyncs() {
+        let mut r = RadioEventReader::new(0);
+        for part in 0..7u8 {
+            let got = r.on_frame(event_frame(0, part, 7, &[part]));
+            if part == 6 {
+                let rec = got.unwrap();
+                assert_eq!(rec.sequence, 0);
+                assert_eq!(rec.bytes, (0..7u8).collect::<Vec<_>>());
+            } else {
+                assert!(got.is_none());
+            }
+        }
+        assert_eq!(r.next_sequence(), 1);
+        assert!(r.on_frame(event_frame(1, 0, 2, &[1])).is_none());
+        let rec = r.on_frame(event_frame(1, 1, 2, &[2])).unwrap();
+        assert_eq!(rec.bytes, vec![1, 2]);
+        assert_eq!(r.next_sequence(), 2);
+
+        let mut dup = RadioEventReader::new(0);
+        assert!(dup.on_frame(event_frame(0, 0, 3, &[1])).is_none());
+        assert!(dup.on_frame(event_frame(0, 1, 3, &[2])).is_none());
+        assert!(dup.on_frame(event_frame(0, 1, 3, &[2])).is_none());
+        let rec = dup.on_frame(event_frame(0, 2, 3, &[3])).unwrap();
+        assert_eq!(rec.bytes, vec![1, 2, 3]);
+
+        let mut tear = RadioEventReader::new(0);
+        assert!(tear.on_frame(event_frame(0, 1, 2, &[1])).is_none());
+        assert!(tear.needs_resync());
+        tear.restart(
+            0,
+            meshkeep_bridge::api::provision::ProvReadEventsReply {
+                first_sequence: 0,
+                next_sequence: 0,
+            },
+        );
+        assert!(!tear.needs_resync());
+        assert_eq!(
+            tear.on_frame(event_frame(0, 0, 1, &[9])).unwrap().bytes,
+            vec![9]
+        );
+
+        let mut ahead = RadioEventReader::new(5);
+        assert!(ahead.on_frame(event_frame(7, 0, 1, &[7])).is_none());
+        assert!(ahead.needs_resync());
+        ahead.restart(
+            2,
+            meshkeep_bridge::api::provision::ProvReadEventsReply {
+                first_sequence: 3,
+                next_sequence: 8,
+            },
+        );
+        assert_eq!(ahead.next_sequence(), 3);
+        assert_eq!(
+            ahead.on_frame(event_frame(3, 0, 1, &[3])).unwrap().sequence,
+            3
+        );
+    }
+
+    #[test]
+    fn may_resend_truth_table() {
+        let a = [1u8; 32];
+        let b = [2u8; 32];
+        for same in [true, false] {
+            for caught in [true, false] {
+                for queued in [true, false] {
+                    assert_eq!(
+                        radio_may_resend(
+                            if same { a.to_vec() } else { b.to_vec() },
+                            a.to_vec(),
+                            caught,
+                            queued
+                        )
+                        .unwrap(),
+                        same && caught && !queued
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            radio_may_resend(vec![1], a.to_vec(), true, false)
+                .unwrap_err()
+                .code,
+            "Argument"
+        );
+    }
+}

@@ -5,6 +5,7 @@ pub mod invite;
 pub mod keys;
 pub mod member;
 pub mod provision;
+pub mod radio;
 pub mod record;
 pub mod rng;
 pub mod seal;
