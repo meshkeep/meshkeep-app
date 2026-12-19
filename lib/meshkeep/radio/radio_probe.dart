@@ -48,6 +48,13 @@ abstract class RadioConnection {
   /// Changes each time a radio connection opens.
   int get connection;
 
+  /// How many RESP_CODE_ERR replies the link attributed to a tracked
+  /// Meshkeep HELLO.
+  int get helloRejectedCount;
+
+  /// Tells the link the probe's HELLO exchange is finished.
+  void helloFinished() {}
+
   /// Releases listeners; a connection adapter may override.
   void dispose() {}
 }
@@ -98,6 +105,7 @@ class RadioProbe {
     }
     final frame = Uint8List.fromList(start.frame);
     final tag = frame.length > 2 ? frame[2] : 0;
+    final rejectedBefore = link.helloRejectedCount;
     final done = Completer<RadioProbeResult>();
     EngineTimer? timer;
     late final StreamSubscription<Uint8List> sub;
@@ -141,10 +149,13 @@ class RadioProbe {
             reply,
           ),
         );
-      } else if (code < 0x80) {
-        // RESP_CODE_ERR or any other response code: stock firmware.
-        finish(stock());
+      } else if (code == respStockErr) {
+        // Only an ERR attributed to our tracked HELLO is stock firmware. An
+        // ERR to the app's own stock traffic in the same window is ignored.
+        if (link.helloRejectedCount > rejectedBefore) finish(stock());
       }
+      // Other stock response codes are replies to the app's own traffic;
+      // ignore them and let the HELLO answer or the timeout decide.
     });
 
     timer = clock.at(clock.monoMs + timeoutMs, () {
@@ -161,6 +172,7 @@ class RadioProbe {
     timer?.cancel();
     timer = null;
     await sub.cancel();
+    link.helloFinished();
     exchange.dispose();
     return result;
   }
@@ -224,4 +236,10 @@ class ConnectorRadioConnection implements RadioConnection {
 
   @override
   int get connection => _connection;
+
+  @override
+  int get helloRejectedCount => connector.helloRejectedCount;
+
+  @override
+  void helloFinished() => connector.helloFinished();
 }

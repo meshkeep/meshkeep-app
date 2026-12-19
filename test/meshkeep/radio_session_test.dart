@@ -35,6 +35,9 @@ const int seedLacks = 0x5eed032d;
 const int seedFirstContact = 0x5eed032e;
 const int seedRotation = 0x5eed032f;
 const int seedUnknownList = 0x5eed0330;
+const int seedReconnect = 0x5eed0331;
+const int seedSwitch = 0x5eed0332;
+const int seedDrain = 0x5eed0333;
 
 const int opSetClock = 0x03;
 const int opReportState = 0x05;
@@ -229,6 +232,83 @@ void main() {
     expect(rig.session.running, isTrue);
   });
 
+  test(
+    'a stock radio engine stops when a Meshkeep radio holds the channel and the outbox is empty',
+    () async {
+      final clock = FakeClock(mono: 1000);
+      final radio = FakeRadio(seed: seedSwitch)
+        ..stockMode = true
+        ..connect();
+      final rig = _Rig(clock: clock, radio: radio);
+      await rig.init();
+      radio.handshake();
+      await rig.settle();
+      expect(rig.radioSession.state.kind, RadioKind.stock);
+      await rig.join();
+      await flush();
+      expect(rig.runnerCalls, 1);
+      expect(rig.session.running, isTrue);
+
+      // The app now connects to a Meshkeep radio that holds the channel.
+      radio.disconnect();
+      await flush();
+      radio.stockMode = false;
+      radio.addChannel(appChannelHash(), 'Reading Half');
+      radio.key = null;
+      radio.sent.clear();
+      radio.connect();
+      await flush();
+      radio.handshake();
+      await rig.settle();
+      for (var i = 0; i < 8; i++) {
+        await flush();
+      }
+
+      expect(rig.radioSession.state.kind, RadioKind.meshkeep);
+      expect(rig.radioSession.state.holds(appChannelHash()), isTrue);
+      expect(rig.session.running, isFalse);
+      expect(rig.runner!.disposals, 1);
+    },
+  );
+
+  test(
+    'a stock radio engine with an outbox only drains on a Meshkeep radio holding the channel',
+    () async {
+      final clock = FakeClock(mono: 1000);
+      final radio = FakeRadio(seed: seedDrain)
+        ..stockMode = true
+        ..connect();
+      final rig = _Rig(clock: clock, radio: radio);
+      await rig.init();
+      radio.handshake();
+      await rig.settle();
+      await rig.join();
+      await flush();
+      expect(rig.session.running, isTrue);
+      rig.runner!.outboxMessages = 2;
+
+      radio.disconnect();
+      await flush();
+      radio.stockMode = false;
+      radio.addChannel(appChannelHash(), 'Reading Half');
+      radio.key = null;
+      radio.sent.clear();
+      radio.connect();
+      await flush();
+      radio.handshake();
+      await rig.settle();
+      for (var i = 0; i < 8; i++) {
+        await flush();
+      }
+
+      expect(rig.session.running, isTrue);
+      expect(rig.runner!.disposals, 0);
+      expect(rig.runner!.drainOnlyCalls, 1);
+      expect(rig.session.send('new message'), isNotNull);
+      expect(rig.runner!.sentTexts, isEmpty);
+    },
+  );
+
   test('a channel the radio holds starts no app engine', () async {
     final clock = FakeClock(mono: 1000);
     final radio = FakeRadio(seed: seedSession)..connect();
@@ -307,6 +387,43 @@ void main() {
     expect(rig.runnerCalls, 0);
     expect(rig.session.running, isFalse);
   });
+
+  test(
+    'reconnect with the cursor accepted restores the list without ReportState',
+    () async {
+      final clock = FakeClock(mono: 1000);
+      final radio = FakeRadio(seed: seedReconnect)..connect();
+      radio.joinChannel(appChannelHash(), 'Reading Half');
+      final rig = _Rig(clock: clock, radio: radio);
+      await rig.init();
+      radio.handshake();
+      await rig.settle();
+      expect(radio.ops, contains(opReportState));
+      expect(rig.radioSession.state.holds(appChannelHash()), isTrue);
+
+      radio.disconnect();
+      await flush();
+      radio.key = null;
+      radio.sent.clear();
+      radio.connect();
+      await flush();
+      radio.handshake();
+      await rig.settle();
+
+      expect(radio.ops, [opHello, opSetClock, 0x06]);
+      final read = radio.framesForOp(0x06).single;
+      final id = read[3] | (read[4] << 8) | (read[5] << 16) | (read[6] << 24);
+      final cursor =
+          read[7] | (read[8] << 8) | (read[9] << 16) | (read[10] << 24);
+      expect(id, radio.journalId());
+      expect(cursor, radio.nextSequence());
+      expect(rig.radioSession.state.channelsKnown, isTrue);
+      expect(rig.radioSession.state.holds(appChannelHash()), isTrue);
+      await rig.join();
+      await flush();
+      expect(rig.runnerCalls, 0);
+    },
+  );
 
   test(
     'GAP after rotation sends ReportState and learns the channel again',

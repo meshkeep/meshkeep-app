@@ -5,6 +5,10 @@ import 'package:flutter/foundation.dart';
 import '../services/image_chunk_transport.dart' show cmdSendChannelData;
 import 'meshcore_protocol.dart';
 
+const int _cmdMeshkeep = 0xD0;
+const int _opMeshkeepHello = 0x01;
+const int _respMeshkeep = 0x50;
+
 /// RESP_CODE_ERR received for a command that was waiting for its reply.
 class FirmwareCommandException implements Exception {
   final int errCode;
@@ -34,6 +38,11 @@ class PendingCommandReply {
   /// credited to the next command.
   DateTime? timedOutAt;
 
+  /// True for a tracked Meshkeep HELLO, so its stock ERR can be told apart
+  /// from an ERR to another command and its Meshkeep answer removes it.
+  final bool meshkeepHello;
+  final int? meshkeepHelloTag;
+
   bool get isTombstone => timedOutAt != null;
 
   PendingCommandReply({
@@ -42,6 +51,8 @@ class PendingCommandReply {
     this.matchKey,
     this.channelSendQueueId,
     this.completer,
+    this.meshkeepHello = false,
+    this.meshkeepHelloTag,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 }
@@ -145,6 +156,23 @@ class PendingCommandReplies {
     bool waitForReply = false,
   }) {
     if (data.isEmpty) return null;
+    if (data.length >= 2 &&
+        data[0] == _cmdMeshkeep &&
+        data[1] == _opMeshkeepHello) {
+      final pending = PendingCommandReply(
+        commandCode: data[0],
+        replyCode: _respMeshkeep,
+        meshkeepHello: true,
+        meshkeepHelloTag: data.length > 2 ? data[2] : null,
+        completer: waitForReply ? Completer<void>() : null,
+        createdAt: _clock(),
+      );
+      if (pending.completer != null) {
+        unawaited(pending.completer!.future.catchError((_) {}));
+      }
+      _queue.add(pending);
+      return pending;
+    }
     final replyCode =
         replyCodeForCommand(data) ?? (expectsOk ? respCodeOk : null);
     if (replyCode == null) return null;
@@ -178,11 +206,26 @@ class PendingCommandReplies {
 
   void clear() => _queue.clear();
 
+  /// Drops the tracked HELLO, if still waiting, when the probe ends.
+  void removeHello() => _queue.removeWhere((p) => p.meshkeepHello);
+
   /// Completes the oldest command whose success reply is [frame]'s code.
   bool completeReply(Uint8List frame) {
     if (frame.isEmpty) return false;
     _pruneStale();
     final code = frame[0];
+    if (code == _respMeshkeep) {
+      final index = _queue.indexWhere(
+        (p) =>
+            p.meshkeepHello &&
+            frame.length >= 4 &&
+            frame[1] == _opMeshkeepHello &&
+            (p.meshkeepHelloTag == null || p.meshkeepHelloTag == frame[2]),
+      );
+      if (index < 0) return false;
+      _queue.removeAt(index).completer?.complete();
+      return true;
+    }
     if (code == respCodeDisabled) {
       final index = _queue.indexWhere(
         (pending) =>

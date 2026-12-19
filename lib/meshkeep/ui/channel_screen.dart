@@ -121,8 +121,6 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                     child: Text(
                       s.radioStatusText!,
                       key: const Key('meshkeep-radio-status'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 14,
                         height: 20 / 14,
@@ -136,7 +134,8 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                     : ListView(
                         padding: const EdgeInsets.all(12),
                         children: [
-                          for (final i in s.items) _ItemView(session: s, item: i),
+                          for (final i in s.items)
+                            _ItemView(session: s, item: i),
                         ],
                       ),
               ),
@@ -296,7 +295,9 @@ class _ItemView extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         decoration: BoxDecoration(
           color: fill,
-          border: Border.all(color: own ? mine.meBorder : scheme.outlineVariant),
+          border: Border.all(
+            color: own ? mine.meBorder : scheme.outlineVariant,
+          ),
           borderRadius: BorderRadius.only(
             topLeft: round,
             topRight: round,

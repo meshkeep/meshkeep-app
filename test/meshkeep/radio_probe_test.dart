@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/test_radio.dart';
+import 'package:meshcore_open/connector/meshcore_protocol.dart'
+    show respCodeBattAndStorage;
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/provision/frames.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_probe.dart';
@@ -125,6 +127,41 @@ void main() {
     expect(result!.outcome, RadioProbeOutcome.stock);
     await future;
   });
+
+  test(
+    'stock replies to the app own traffic during the HELLO wait are ignored',
+    () async {
+      final clock = FakeClock();
+      final radio = meshkeepRadio()..holdFrames = true;
+      final probe = RadioProbe(clock: clock);
+      var finished = false;
+      RadioProbeResult? result;
+      final future = probe.probe(radio, 173).then((r) {
+        finished = true;
+        result = r;
+        return r;
+      });
+      await flush();
+      expect(radio.ops, [opHello]);
+      expect(radio.heldFrames, isNotEmpty);
+
+      // Replies to the app's own battery poll and another stock command
+      // arrive before HELLO's answer.
+      radio.injectFrame(
+        Uint8List.fromList([respCodeBattAndStorage, 0, 0, 0, 0, 0, 0]),
+      );
+      radio.injectFrame(Uint8List.fromList([respStockErr, 2]));
+      await flush();
+      expect(finished, isFalse);
+      expect(radio.helloRejectedCount, 0);
+
+      radio.releaseFrames();
+      await flush();
+      expect(finished, isTrue);
+      expect(result!.outcome, RadioProbeOutcome.meshkeep);
+      await future;
+    },
+  );
 
   test('F 60 forces the stock path and sends no HELLO', () async {
     final clock = FakeClock();

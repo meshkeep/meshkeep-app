@@ -344,9 +344,19 @@ class MeshkeepSession extends ChangeNotifier {
       );
       // A newer radio runs no app engine. A radio that holds the channel
       // starts no new engine; an app engine already running from a stock
-      // connection stays to finish its own outbox on raw packets.
+      // connection stops when its outbox is empty, else it only drains that
+      // outbox and drops member sync and new sends.
       if (choice == EngineChoice.blocked) {
         if (_runner != null && !_starting) unawaited(_stopRunner());
+      } else if (choice == EngineChoice.radio &&
+          _runner != null &&
+          !_starting) {
+        final r = _runner!;
+        if (r.outboxEmpty) {
+          unawaited(_stopRunner());
+        } else {
+          r.drainOnly();
+        }
       }
     }
     notifyListeners();
@@ -543,6 +553,22 @@ class MeshkeepSession extends ChangeNotifier {
     }
     _refresh();
     notifyListeners();
+    _stopIfDrained();
+  }
+
+  /// Stops a draining runner once its outbox is empty and the radio holds
+  /// the channel.
+  void _stopIfDrained() {
+    final inv = _invite;
+    final r = _runner;
+    final rad = radio;
+    if (inv == null || r == null || rad == null) return;
+    if (!r.isDraining || !r.outboxEmpty) return;
+    if (engineChoiceFor(rad.state, channelHash(secret: inv.secret)) !=
+        EngineChoice.radio) {
+      return;
+    }
+    unawaited(_stopRunner());
   }
 
   /// Takes the view from the runner and logs each gap that has gone.

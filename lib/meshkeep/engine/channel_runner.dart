@@ -26,6 +26,16 @@ abstract class ChannelRunner {
   /// Queues a text. Returns its id, or null when refused.
   MessageId? send(String text);
 
+  /// True when the app's own outbox holds no messages.
+  bool get outboxEmpty;
+
+  /// Limits a running engine to draining its own outbox: no new sends and
+  /// no member sync packets.
+  void drainOnly();
+
+  /// True while the runner is limited to draining.
+  bool get isDraining;
+
   void retry(MessageId message);
 
   /// Drops a message that is not Stored.
@@ -103,6 +113,15 @@ class EngineRunner implements ChannelRunner {
 
   @override
   MessageId? send(String text) => engine.send(text);
+
+  @override
+  bool get outboxEmpty => (engine.status()?.outboxMessages ?? 0) == 0;
+
+  @override
+  void drainOnly() => engine.setDrainOnly();
+
+  @override
+  bool get isDraining => engine.drainOnly;
 
   @override
   void retry(MessageId message) => engine.retry(message);

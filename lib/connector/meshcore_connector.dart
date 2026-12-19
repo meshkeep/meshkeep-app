@@ -281,6 +281,7 @@ class MeshCoreConnector extends ChangeNotifier {
   final PendingCommandReplies _pendingGenericAckQueue = PendingCommandReplies(
     staleAfter: _commandAckTimeout * 2,
   );
+  int _helloRejectedCount = 0;
   static const String _reactionSendQueuePrefix = '__reaction_send__';
   // TXT_TYPE_CLI_COMMAND (firmware TxtDataHelpers.h).
   static const int _txtTypeCliCommand = 3;
@@ -807,6 +808,14 @@ class MeshCoreConnector extends ChangeNotifier {
       !_isLoadingContacts &&
       !_isLoadingChannels &&
       !_isSyncingQueuedMessages;
+
+  /// How many RESP_CODE_ERR replies were attributed to a tracked Meshkeep
+  /// HELLO.
+  int get helloRejectedCount => _helloRejectedCount;
+
+  /// Marks the probe's HELLO exchange finished so a pending entry cannot
+  /// absorb a later stock ERR.
+  void helloFinished() => _pendingGenericAckQueue.removeHello();
 
   Uint8List? get selfPublicKey => _selfPublicKey;
   String get selfPublicKeyHex => pubKeyToHex(_selfPublicKey ?? Uint8List(0));
@@ -7746,6 +7755,7 @@ class MeshCoreConnector extends ChangeNotifier {
     );
 
     final failedAck = _pendingGenericAckQueue.takeErr(errCode);
+    if (failedAck?.meshkeepHello ?? false) _helloRejectedCount++;
     if (failedAck != null &&
         failedAck.commandCode == cmdGetChannel &&
         errCode == _errCodeNotFound &&

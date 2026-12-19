@@ -65,6 +65,17 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
   final _handshakes = StreamController<void>.broadcast(sync: true);
   final List<Uint8List> heldFrames = [];
   final List<Uint8List> sent = [];
+  int _helloRejectedCount = 0;
+
+  @override
+  int get helloRejectedCount => _helloRejectedCount;
+
+  @override
+  void helloFinished() {}
+
+  /// Delivers a frame from the radio that did not come from a command the
+  /// probe sent, such as a reply to the app's own stock traffic.
+  void injectFrame(List<int> frame) => _emit(Uint8List.fromList(frame));
 
   /// The ops of every Meshkeep frame sent, in order.
   List<int> get ops => [
@@ -168,7 +179,15 @@ class FakeRadio extends ChangeNotifier implements RadioConnection {
     if (frame.isEmpty) return;
     if (frame[0] != cmdMeshkeep) return;
     if (stockMode) {
-      _emit(Uint8List.fromList([respStockErr, 2]));
+      if (frame.length > 1 && frame[1] == opHello) {
+        _helloRejectedCount++;
+      }
+      final err = Uint8List.fromList([respStockErr, 2]);
+      if (holdFrames) {
+        heldFrames.add(err);
+      } else {
+        _emit(err);
+      }
       return;
     }
     final out = radio.rx(transport: _isBle ? 1 : 0, frame: frame);
