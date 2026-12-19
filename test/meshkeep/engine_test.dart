@@ -203,10 +203,21 @@ void main() {
     expect(second.engine.status()!.outboxMessages, 1);
     second.clock.advance(10 * 60 * 1000);
     await second.settle();
-    expect(second.companion.floods, isEmpty, reason: 'not flooded again');
+    // The first flood was never confirmed, so one more is allowed.
+    expect(second.companion.floods, hasLength(1), reason: 'reflooded once');
+
+    // Two floods in all: a further restart does not flood again.
+    await second.engine.dispose();
+    final third = Rig(store: first.store, seed: seedRestart);
+    await third.start();
+    third.companion.connect();
+    await third.settle();
+    third.clock.advance(10 * 60 * 1000);
+    await third.settle();
+    expect(third.companion.floods, isEmpty, reason: 'capped at 2 floods');
 
     // The stream carries on after the restored message.
-    final next = second.engine.send('Runner 212 through')!;
+    final next = third.engine.send('Runner 212 through')!;
     expect(next.senderEpoch, id.senderEpoch);
     expect(next.sequence, id.sequence + 1);
   });
