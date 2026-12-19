@@ -975,6 +975,14 @@ class RadioChannelEngine implements ChannelRunner {
   /// The public key hex of the radio that holds [item].
   String? heldRadioKeyFor(ViewItem item) => _heldOrigin(item)?.key;
 
+  /// The public key hex of the radio that queued own [item], even when its
+  /// state is now Stored or discarded.
+  String? originRadioKeyFor(ViewItem item) {
+    final id = item.id;
+    if (id == null || !isOwn(item)) return null;
+    return _originById[id]?.key;
+  }
+
   _Origin? _heldOrigin(ViewItem item) {
     final id = item.id;
     if (id == null || !isOwn(item)) return null;

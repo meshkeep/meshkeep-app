@@ -52,6 +52,7 @@ const int seedDuplicate = 0x5eed0413;
 const int seedHeldStock = 0x5eed0414;
 const int seedRestartQueued = 0x5eed0415;
 const int seedHeldRestart = 0x5eed0416;
+const int seedStaleHeld = 0x5eed0417;
 
 final Uint8List testInstallId = Uint8List.fromList([
   0x11,
@@ -941,6 +942,77 @@ void main() {
     expect(second.session.stateTextFor(after), 'Held on radio X');
     expect(second.session.isOwn(after), isTrue);
     expect(second.session.canSendAgain(after), isTrue);
+  });
+
+  test('reading radio X again clears its held entry after Stored', () async {
+    final store = MemoryRadioCursorStore();
+    final xModel = TestRadio(seed: seedStaleHeld)
+      ..addChannel(hash: appChannelHash(), name: 'Reading Half');
+    final first = _Rig(
+      seed: seedStaleHeld,
+      cursorStore: store,
+      model: xModel,
+      radioName: 'X',
+    );
+    await first.up();
+    first.session.send('Stores on return');
+    await first.settle();
+
+    // Move to stock radio: X's message is saved as held.
+    first.radio.disconnect();
+    await flush();
+    first.radio.stockMode = true;
+    first.radio.key = testRadioKey2Hex;
+    first.radio.name = 'Stock';
+    first.radio.connect();
+    await flush();
+    first.radio.handshake();
+    await first.settle();
+    expect(
+      (await store.loadAbsentRadioMessages(
+        channel: appChannelHash(),
+      )).where((m) => m.text == 'Stores on return'),
+      hasLength(1),
+    );
+
+    // Go back to X; X reports the message Stored.
+    final id = messagesOf(first.engine!, 'Stores on return').single.id;
+    first.radio.disconnect();
+    await flush();
+    first.radio.stockMode = false;
+    first.radio.key = testRadioKeyHex;
+    first.radio.name = 'X';
+    first.radio.radio = xModel;
+    first.radio.sent.clear();
+    first.radio.connect();
+    await flush();
+    first.radio.handshake();
+    await first.settle();
+    xModel.appendEvent(event: evState(appChannelHash(), id!, 5, 1));
+    first.radio.handshake();
+    await first.settle();
+    expect(
+      (await store.loadAbsentRadioMessages(
+        channel: appChannelHash(),
+      )).where((m) => m.text == 'Stores on return'),
+      isEmpty,
+    );
+    first.radio.disconnect();
+    await flush();
+    await first.session.settled();
+
+    // Restart the app on a stock radio: no held line and no Send again.
+    final second = _Rig(seed: seedStaleHeld + 1, cursorStore: store);
+    second.radio.stockMode = true;
+    await second.up();
+    final items = second.session.items
+        .where((i) => i.text == 'Stores on return')
+        .toList();
+    for (final i in items) {
+      expect(second.session.stateTextFor(i), isNot('Held on radio X'));
+      expect(second.session.canSendAgain(i), isFalse);
+    }
+    expect(items.where((i) => second.session.canSendAgain(i)), isEmpty);
   });
 
   test('radio error replies show their reason and do not resend', () async {

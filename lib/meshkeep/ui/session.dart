@@ -753,6 +753,7 @@ class MeshkeepSession extends ChangeNotifier {
           return;
         }
         if (_notice == MkText.startFailed) _notice = null;
+        _syncRadioDetached();
         _refresh();
         notifyListeners();
         await _maybeStartDrain(inv, key);
@@ -920,28 +921,46 @@ class MeshkeepSession extends ChangeNotifier {
   void _captureDetached() {
     final r = _runner;
     if (r is! RadioChannelEngine) return;
+    _syncFromEngine(r);
+    _persistDetached();
+    _refresh();
+  }
+
+  /// Updates the kept absent-radio items from the running radio engine: new
+  /// own messages (including state changes) replace its entry, and items the
+  /// radio no longer says it holds are dropped.
+  void _syncRadioDetached() {
+    final r = _runner;
+    if (r is! RadioChannelEngine) return;
+    _syncFromEngine(r);
+    _persistDetached();
+  }
+
+  void _syncFromEngine(RadioChannelEngine r) {
+    final currentKey = radio?.radioKey;
     final kept = <_DetachedRadioItem>[];
     for (final item in r.viewItems()) {
       if (item.kind != ViewItemKind.message) continue;
       if (r.isPendingSend(item)) continue;
+      final own = r.isOwn(item);
       final held = r.heldRadioFor(item);
       kept.add(
         _DetachedRadioItem(
           item,
           held,
-          own: r.isOwn(item),
-          radioKey: r.heldRadioKeyFor(item),
+          own: own,
+          radioKey: own ? r.originRadioKeyFor(item) : null,
         ),
       );
     }
     final merged = <_DetachedRadioItem>[
       for (final old in _detached)
-        if (!kept.any((n) => _sameDetached(old.item, n.item))) old,
+        if ((currentKey == null || old.radioKey != currentKey) &&
+            !kept.any((n) => _sameDetached(old.item, n.item)))
+          old,
       ...kept,
     ];
     _detached = merged;
-    _persistDetached();
-    _refresh();
   }
 
   void _persistDetached() {
@@ -1058,6 +1077,7 @@ class MeshkeepSession extends ChangeNotifier {
           state: s.expired ? 'expired' : s.kind.name,
           depots: s.storedDepots,
         );
+        _syncRadioDetached();
       case MemberEventKind.message:
         // The source and the signal come from the core, for this message.
         final live = e.source == ReceiveSource.live;
