@@ -84,6 +84,10 @@ abstract class RadioCursorStore {
     required String radioKey,
     required int channel,
   });
+
+  /// Removes [channel]'s stored history for [radioKey], keeping the cursor
+  /// and other channels' history.
+  Future<void> pruneHistory({required String radioKey, required int channel});
 }
 
 /// In-memory [RadioCursorStore]: the fallback when no durable home is wired,
@@ -125,6 +129,14 @@ class MemoryRadioCursorStore implements RadioCursorStore {
     cursor: _cursors[radioKey],
     history: List.of(_history[radioKey]?[channel] ?? const []),
   );
+
+  @override
+  Future<void> pruneHistory({
+    required String radioKey,
+    required int channel,
+  }) async {
+    _history[radioKey]?.remove(channel);
+  }
 }
 
 /// The native store: one `ChannelStore` directory per radio public key,
@@ -194,5 +206,13 @@ class BridgeRadioCursorStore implements RadioCursorStore {
       cursor: snap.cursor == null ? null : _cursor(snap.cursor!),
       history: snap.history,
     );
+  }
+
+  @override
+  Future<void> pruneHistory({
+    required String radioKey,
+    required int channel,
+  }) async {
+    await (await _store(radioKey)).pruneRadioChannel(channel: channel);
   }
 }

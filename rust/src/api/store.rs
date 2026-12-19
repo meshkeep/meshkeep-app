@@ -6,7 +6,7 @@
 //! may answer `persist_done(ok: true)` as soon as `write_record` returns.
 //! The calls do blocking I/O and run on flutter_rust_bridge's worker pool.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use flutter_rust_bridge::frb;
@@ -229,7 +229,7 @@ fn decode(b: &[u8]) -> Option<HistoryEntry> {
 const COMMIT_VERSION: u8 = 2;
 const COMMIT_KIND: u8 = 0x80;
 
-fn encode_radio_commit(
+pub(crate) fn encode_radio_commit(
     cursor: &RadioCursorRecord,
     channel: Option<u8>,
     effects: &[HistoryEntry],
@@ -319,7 +319,7 @@ fn decode_radio_commit(b: &[u8]) -> Option<DecodedCommit> {
 /// Compacts a radio log: newest `HISTORY_ENTRIES_KEPT` history effects per
 /// channel, and only the latest effect-free cursor commit. Every commit's
 /// cursor stays with the effects it came with.
-fn compact_radio_entries(entries: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+pub(crate) fn compact_radio_entries(entries: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     let decoded: Vec<Option<DecodedCommit>> =
         entries.iter().map(|b| decode_radio_commit(b)).collect();
     let mut keep = vec![true; entries.len()];
@@ -331,6 +331,24 @@ fn compact_radio_entries(entries: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
                     keep[prev] = false;
                 }
                 last_no_effects = Some(i);
+            }
+        }
+    }
+    // Channels the latest cursor no longer lists are gone from the radio.
+    let live: Option<BTreeSet<u8>> = decoded
+        .iter()
+        .rev()
+        .find_map(|d| d.as_ref().map(|(c, _, _)| c))
+        .and_then(|c| {
+            c.list_known
+                .then(|| c.channels.iter().map(|x| x.hash).collect())
+        });
+    if let Some(live) = live {
+        for (i, d) in decoded.iter().enumerate() {
+            if let Some((_, Some(ch), effects)) = d {
+                if !effects.is_empty() && !live.contains(ch) {
+                    keep[i] = false;
+                }
             }
         }
     }
@@ -477,6 +495,27 @@ impl ChannelStore {
         self.dir
             .append_entry_with(&body, compact_at, compact_radio_entries)
             .map_err(io_err)
+    }
+
+    /// Drops every stored history effect of [channel], keeping the cursor
+    /// and the other channels' history.
+    pub fn prune_radio_channel(&mut self, channel: u8) -> Result<(), MkError> {
+        let log = self.dir.load_log().map_err(io_err)?;
+        let mut keep = Vec::with_capacity(log.len());
+        let mut changed = false;
+        for body in log {
+            if let Some((_, Some(ch), effects)) = decode_radio_commit(&body) {
+                if ch == channel && !effects.is_empty() {
+                    changed = true;
+                    continue;
+                }
+            }
+            keep.push(body);
+        }
+        if changed {
+            self.dir.rewrite_log(keep).map_err(io_err)?;
+        }
+        Ok(())
     }
 }
 
@@ -661,6 +700,71 @@ mod tests {
         let (quiet, busy) = commit_bodies();
         assert_eq!(quiet, vec![0xa3]);
         assert_eq!(busy, vec![0xb4]);
+    }
+
+    #[test]
+    fn radio_compaction_drops_channels_not_in_latest_cursor() {
+        let cursor = |channels: &[u8], next: u32| RadioCursorRecord {
+            journal_id: 1,
+            next_sequence: next,
+            list_known: true,
+            channels: channels
+                .iter()
+                .map(|h| RadioChannelRecord {
+                    hash: *h,
+                    name: format!("c{h}"),
+                })
+                .collect(),
+        };
+        let entries = vec![
+            encode_radio_commit(&cursor(&[1, 2], 1), Some(1), &[message_entry(0)]).unwrap(),
+            encode_radio_commit(&cursor(&[1, 2], 2), Some(2), &[message_entry(1)]).unwrap(),
+            encode_radio_commit(&cursor(&[1], 3), None, &[]).unwrap(),
+        ];
+        let kept = compact_radio_entries(entries);
+        let decoded: Vec<DecodedCommit> = kept
+            .iter()
+            .map(|b| decode_radio_commit(b).unwrap())
+            .collect();
+        assert_eq!(decoded.len(), 2);
+        assert_eq!(decoded[0].1, Some(1));
+        assert_eq!(decoded[1].0.channels.len(), 1);
+        assert_eq!(decoded[1].0.channels[0].hash, 1);
+    }
+
+    #[test]
+    fn pruning_a_channel_keeps_the_cursor_and_other_history() {
+        let dir = std::env::temp_dir().join(format!("mk-radio-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.to_string_lossy().to_string();
+        let cursor = |next: u32| RadioCursorRecord {
+            journal_id: 3,
+            next_sequence: next,
+            list_known: true,
+            channels: vec![
+                RadioChannelRecord {
+                    hash: 1,
+                    name: "one".into(),
+                },
+                RadioChannelRecord {
+                    hash: 2,
+                    name: "two".into(),
+                },
+            ],
+        };
+        let mut s = ChannelStore::open(path.clone()).unwrap();
+        s.commit_radio(cursor(1), Some(1), vec![message_entry(1)])
+            .unwrap();
+        s.commit_radio(cursor(2), Some(2), vec![message_entry(2)])
+            .unwrap();
+        s.prune_radio_channel(1).unwrap();
+        assert!(s.load_radio_history(1).unwrap().is_empty());
+        assert_eq!(s.load_radio_history(2).unwrap(), vec![message_entry(2)]);
+        let again = ChannelStore::open(path).unwrap();
+        assert_eq!(again.load_radio_cursor().unwrap(), Some(cursor(2)));
+        assert!(again.load_radio_history(1).unwrap().is_empty());
+        assert_eq!(again.load_radio_history(2).unwrap(), vec![message_entry(2)]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

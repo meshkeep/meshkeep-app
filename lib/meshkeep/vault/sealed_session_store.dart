@@ -268,6 +268,35 @@ class SealedRadioCursorStore implements RadioCursorStore {
     final rows = await storage.all(_bucket(radioKey));
     return _snapshotFromRows(rows, channel);
   }
+
+  @override
+  Future<void> pruneHistory({
+    required String radioKey,
+    required int channel,
+  }) async {
+    final bucket = _bucket(radioKey);
+    final rows = await storage.all(bucket);
+    final prefix = _histPrefix(channel);
+    final deletes = rows.keys.where((k) => k.startsWith(prefix)).toSet();
+    final meta = _metaFromRaw(rows[_metaKey]);
+    final next = Map<int, int>.of(meta.next)..remove(channel);
+    final puts = <String, Uint8List>{
+      _metaKey: vault.seal(
+        _utf8(
+          jsonEncode({
+            'cursor': meta.cursor == null ? null : _cursorJson(meta.cursor!),
+            'next': {for (final e in next.entries) '${e.key}': e.value},
+          }),
+        ),
+      ),
+    };
+    if (deletes.isEmpty &&
+        !meta.next.containsKey(channel) &&
+        rows.containsKey(_metaKey)) {
+      return;
+    }
+    await storage.batch(bucket, puts: puts, deletes: deletes);
+  }
 }
 
 /// One channel's records and history: a sealed value per record, and one per

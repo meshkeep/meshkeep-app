@@ -303,6 +303,9 @@ void main() {
           'm19',
           'm20',
         ]);
+        await radio.pruneHistory(radioKey: 'k', channel: quiet);
+        expect(await radio.loadHistory(radioKey: 'k', channel: quiet), isEmpty);
+        expect((await radio.loadCursor('k'))!.nextSequence, 119);
       },
     );
 

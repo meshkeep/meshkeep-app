@@ -728,6 +728,16 @@ class RadioSession extends ChangeNotifier {
       }
     }
     if (_commitBlocked) return;
+    if (event != null &&
+        event.kind == RadioEventKind.channelRemoved &&
+        event.channel != null &&
+        key != null) {
+      try {
+        await cursorStore.pruneHistory(radioKey: key, channel: event.channel!);
+      } catch (_) {
+        _faults++;
+      }
+    }
     _cursorJournalId = journalId;
     _cursor = nextSeq;
     _held = nextHeld;

@@ -155,6 +155,52 @@ class _GatedSnapshotStore extends MemoryRadioCursorStore {
   }
 }
 
+/// Writes a commit, then holds its future until the snapshot has been read,
+/// so the broadcast arrives after the snapshot while the engine is loading.
+class _CommitBeforeSnapshotStore extends MemoryRadioCursorStore {
+  bool gate = false;
+  bool _held = false;
+  final Completer<void> wrote = Completer<void>();
+  final Completer<void> snapshotRead = Completer<void>();
+  final Completer<void> releaseCommit = Completer<void>();
+  final Completer<void> releaseSnapshot = Completer<void>();
+
+  @override
+  Future<void> commit({
+    required String radioKey,
+    required RadioCursor cursor,
+    int? channel,
+    List<HistoryEntry> effects = const [],
+  }) async {
+    await super.commit(
+      radioKey: radioKey,
+      cursor: cursor,
+      channel: channel,
+      effects: effects,
+    );
+    if (gate && !_held && effects.isNotEmpty) {
+      _held = true;
+      if (!wrote.isCompleted) wrote.complete();
+      await releaseCommit.future;
+    }
+  }
+
+  @override
+  Future<RadioHistorySnapshot> loadSnapshot({
+    required String radioKey,
+    required int channel,
+  }) async {
+    if (!gate) {
+      return super.loadSnapshot(radioKey: radioKey, channel: channel);
+    }
+    await wrote.future;
+    final snap = await super.loadSnapshot(radioKey: radioKey, channel: channel);
+    if (!snapshotRead.isCompleted) snapshotRead.complete();
+    await releaseSnapshot.future;
+    return snap;
+  }
+}
+
 class _FailingStore extends MemoryRadioCursorStore {
   bool failNextCommit = false;
   int failedCommits = 0;
@@ -593,26 +639,120 @@ void main() {
     expect(r.session.running, isTrue);
   });
 
-  test('leave sends CONFIGURE kind 3 for the channel hash', () async {
-    final r = _Rig(seed: seedLeave);
-    await r.up();
-    expect(await r.session.join(cases.inviteText), isTrue);
-    await r.settle();
-    expect(r.radioSession.state.holds(appChannelHash()), isTrue);
-    expect(r.engine, isNotNull);
+  test(
+    'leave sends CONFIGURE kind 3 for the channel hash and prunes history',
+    () async {
+      final r = _Rig(seed: seedLeave);
+      await r.up();
+      expect(await r.session.join(cases.inviteText), isTrue);
+      await r.settle();
+      expect(r.radioSession.state.holds(appChannelHash()), isTrue);
+      expect(r.engine, isNotNull);
+      final cursor = await r.store.loadCursor(testRadioKeyHex);
+      await r.store.commit(
+        radioKey: testRadioKeyHex,
+        cursor: cursor!,
+        channel: appChannelHash(),
+        effects: [
+          HistoryEntry(
+            kind: HistoryKind.message,
+            message: msgId(9),
+            senderTs: wall0,
+            received: wall0,
+            text: 'to prune',
+          ),
+        ],
+      );
+      expect(
+        await r.store.loadHistory(
+          radioKey: testRadioKeyHex,
+          channel: appChannelHash(),
+        ),
+        hasLength(1),
+      );
 
-    r.radio.sent.clear();
-    expect(await r.session.leave(), isTrue);
-    await r.settle();
+      r.radio.sent.clear();
+      expect(await r.session.leave(), isTrue);
+      await r.settle();
 
-    final frames = r.radio.framesForOp(opConfigure);
-    expect(frames, isNotEmpty);
-    final data = commandData(frames.last);
-    expect(data, [3, appChannelHash()]);
-    expect(r.radioSession.state.holds(appChannelHash()), isFalse);
-    expect(r.session.joined, isFalse);
-    expect(r.session.running, isFalse);
-  });
+      final frames = r.radio.framesForOp(opConfigure);
+      expect(frames, isNotEmpty);
+      final data = commandData(frames.last);
+      expect(data, [3, appChannelHash()]);
+      expect(r.radioSession.state.holds(appChannelHash()), isFalse);
+      expect(r.session.joined, isFalse);
+      expect(r.session.running, isFalse);
+      expect(
+        await r.store.loadHistory(
+          radioKey: testRadioKeyHex,
+          channel: appChannelHash(),
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'an event covered by the history snapshot is skipped as a live event',
+    () async {
+      const seed = seedCrash + 2;
+      final store = _CommitBeforeSnapshotStore();
+      final first = _Rig(seed: seed, cursorStore: store, joinOnInit: true);
+      first.radio.addChannel(appChannelHash(), 'Reading Half');
+      await first.up();
+      expect(first.engine, isNotNull);
+
+      first.radio.disconnect();
+      await flush();
+      first.radio.radio.appendEvent(
+        event: evMessage(
+          appChannelHash(),
+          msgId(7),
+          wall0 + 420,
+          'Covered once',
+          source: 2,
+        ),
+      );
+
+      store.gate = true;
+      final second = _Rig(
+        seed: seed + 1,
+        cursorStore: store,
+        joinOnInit: true,
+        model: first.radio.radio,
+      );
+      final up = second.up();
+      for (var i = 0; i < 1000 && !store.snapshotRead.isCompleted; i++) {
+        await flush();
+      }
+      expect(store.snapshotRead.isCompleted, isTrue);
+      expect(second.engine, isNotNull);
+      final liveEvents = <MemberEvent>[];
+      final sub = second.engine!.events.listen(liveEvents.add);
+      store.releaseCommit.complete();
+      for (var i = 0; i < 32; i++) {
+        await flush();
+      }
+      store.releaseSnapshot.complete();
+      await up;
+      await second.settle();
+      await sub.cancel();
+
+      expect(messagesOf(second.engine!, 'Covered once'), hasLength(1));
+      expect(
+        second.session.items.where((i) => i.text == 'Covered once'),
+        hasLength(1),
+      );
+      expect(
+        liveEvents.where((e) => e.kind == MemberEventKind.message),
+        isEmpty,
+      );
+      expect(
+        second.session.logLines.where((l) => l.contains(',received,')),
+        isEmpty,
+      );
+    },
+  );
 
   test(
     'a message committed during engine start is shown and logged once',

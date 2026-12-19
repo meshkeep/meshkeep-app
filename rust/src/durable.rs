@@ -212,6 +212,9 @@ pub(crate) struct ChannelDir<F: Fs> {
     /// not a whole entry, or in one that was not acknowledged. Holds the
     /// good length to cut back to, when known.
     history_repair: Option<Option<usize>>,
+    /// Next entry count at which a compacted log is rewritten, set from
+    /// twice the entries just kept (with a floor).
+    entry_limit: Option<usize>,
 }
 
 impl<F: Fs> ChannelDir<F> {
@@ -230,6 +233,7 @@ impl<F: Fs> ChannelDir<F> {
             history_len: 0,
             history_bytes: 0,
             history_repair: None,
+            entry_limit: None,
         }
     }
 
@@ -348,19 +352,51 @@ impl<F: Fs> ChannelDir<F> {
         }
         // After a failed plain append, cut back to the entries before it;
         // after a failed rewrite, to whatever whole entries the log holds.
-        let compacting = self.history_len + 1 >= compact_at.max(1);
+        let limit = match self.entry_limit {
+            Some(limit) => limit,
+            None => {
+                let limit = compact_at.max(self.history_len.saturating_mul(2)).max(1);
+                self.entry_limit = Some(limit);
+                limit
+            }
+        };
+        let compacting = self.history_len + 1 >= limit;
         let good =
             (!compacting && self.fs.exists(&self.dir.join(HISTORY))).then_some(self.history_bytes);
         let r = if compacting {
             let mut all = self.history_raw()?;
             all.push(body.to_vec());
             let kept = keep(all);
-            self.replace_history(kept)
+            let n = kept.len();
+            let r = self.replace_history(kept);
+            if r.is_ok() {
+                self.entry_limit = Some((n * 2).max(compact_at));
+            }
+            r
         } else {
             self.append_framed(body)
         };
         if r.is_err() {
             self.history_repair = Some(good);
+        }
+        r
+    }
+
+    /// Replaces the whole log with [keep] durably, used to prune a channel.
+    pub fn rewrite_log(&mut self, keep: Vec<Vec<u8>>) -> io::Result<()> {
+        if let Some(limit) = self.history_repair {
+            self.repair_history(limit)?;
+            self.history_repair = None;
+        }
+        let good = self
+            .fs
+            .exists(&self.dir.join(HISTORY))
+            .then_some(self.history_bytes);
+        let r = self.replace_history(keep);
+        if r.is_err() {
+            self.history_repair = Some(good);
+        } else {
+            self.entry_limit = None;
         }
         r
     }
@@ -823,7 +859,71 @@ mod tests {
         fs.recover();
         let d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
         assert_eq!(d.load_history().unwrap(), h);
-        assert!(d.history_len <= 2 * HISTORY_LIMIT);
+        assert!(
+            d.history_len <= 2 * HISTORY_LIMIT,
+            "history_len {}",
+            d.history_len
+        );
+    }
+
+    #[test]
+    fn radio_four_full_channels_append_without_rewriting() {
+        use crate::api::store::{
+            compact_radio_entries, encode_radio_commit, HistoryEntry, HistoryKind,
+            RadioChannelRecord, RadioCursorRecord,
+        };
+        use crate::api::types::MessageId;
+        let mut d = ChannelDir::open(MemFs::new(), Path::new(DIR)).unwrap();
+        let channels: Vec<RadioChannelRecord> = (1..=4u8)
+            .map(|h| RadioChannelRecord {
+                hash: h,
+                name: format!("c{h}"),
+            })
+            .collect();
+        let cursor = |next: u32| RadioCursorRecord {
+            journal_id: 1,
+            next_sequence: next,
+            list_known: true,
+            channels: channels.clone(),
+        };
+        let entry = |n: u32| HistoryEntry {
+            kind: HistoryKind::Message,
+            payload: None,
+            received: Some(n),
+            message: Some(MessageId {
+                sender_prefix: vec![1, 2, 3, 4],
+                sender_epoch: 1,
+                sequence: n,
+                digest: vec![0; 8],
+            }),
+            sender_ts: Some(n),
+            text: Some(format!("m{n}")),
+            state: None,
+        };
+        let compact_at = 4 * HISTORY_LIMIT;
+        let mut seq = 1u32;
+        for ch in 1..=4u8 {
+            for n in 0..HISTORY_LIMIT as u32 {
+                let body = encode_radio_commit(&cursor(seq), Some(ch), &[entry(n)]).unwrap();
+                d.append_entry_with(&body, compact_at, compact_radio_entries)
+                    .unwrap();
+                seq += 1;
+            }
+        }
+        // The fourth channel filled the log to the compaction point and it
+        // was compacted to 4000 entries; the next two events are plain
+        // appends, each one write.
+        let before = d.fs.step;
+        let body = encode_radio_commit(&cursor(seq), Some(1), &[entry(9999)]).unwrap();
+        d.append_entry_with(&body, compact_at, compact_radio_entries)
+            .unwrap();
+        assert_eq!(d.fs.step - before, 1, "one append, no rewrite");
+        let before = d.fs.step;
+        let body = encode_radio_commit(&cursor(seq + 1), Some(2), &[entry(9998)]).unwrap();
+        d.append_entry_with(&body, compact_at, compact_radio_entries)
+            .unwrap();
+        assert_eq!(d.fs.step - before, 1, "one append, no rewrite");
+        assert_eq!(d.load_log().unwrap().len(), 4 * HISTORY_LIMIT + 2);
     }
 
     #[test]

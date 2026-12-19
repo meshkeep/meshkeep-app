@@ -48,6 +48,10 @@ abstract class ChannelStore implements RustOpaqueInterface {
   static Future<ChannelStore> open({required String path}) =>
       MeshkeepCore.instance.api.crateApiStoreChannelStoreOpen(path: path);
 
+  /// Drops every stored history effect of [channel], keeping the cursor
+  /// and the other channels' history.
+  Future<void> pruneRadioChannel({required int channel});
+
   /// Stores `value` under `key`, durably, before returning; an empty value
   /// deletes the record.
   Future<void> writeRecord({required RecordKey key, required List<int> value});
