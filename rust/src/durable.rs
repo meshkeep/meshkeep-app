@@ -321,6 +321,21 @@ impl<F: Fs> ChannelDir<F> {
 
     /// Appends one entry durably.
     pub fn append_history(&mut self, body: &[u8]) -> io::Result<()> {
+        self.append_entry_with(body, 2 * HISTORY_LIMIT, |mut all| {
+            let drop = all.len().saturating_sub(HISTORY_LIMIT);
+            all.drain(..drop);
+            all
+        })
+    }
+
+    /// Appends one entry durably, compacting the whole log through [keep]
+    /// when it would reach `compact_at` entries.
+    pub fn append_entry_with(
+        &mut self,
+        body: &[u8],
+        compact_at: usize,
+        keep: impl FnOnce(Vec<Vec<u8>>) -> Vec<Vec<u8>>,
+    ) -> io::Result<()> {
         if body.len() > usize::from(u16::MAX) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -333,35 +348,40 @@ impl<F: Fs> ChannelDir<F> {
         }
         // After a failed plain append, cut back to the entries before it;
         // after a failed rewrite, to whatever whole entries the log holds.
-        let compacting = self.history_len + 1 >= 2 * HISTORY_LIMIT;
+        let compacting = self.history_len + 1 >= compact_at.max(1);
         let good =
             (!compacting && self.fs.exists(&self.dir.join(HISTORY))).then_some(self.history_bytes);
-        let r = self.append_history_inner(body);
+        let r = if compacting {
+            let mut all = self.history_raw()?;
+            all.push(body.to_vec());
+            let kept = keep(all);
+            self.replace_history(kept)
+        } else {
+            self.append_framed(body)
+        };
         if r.is_err() {
             self.history_repair = Some(good);
         }
         r
     }
 
-    fn append_history_inner(&mut self, body: &[u8]) -> io::Result<()> {
+    fn replace_history(&mut self, keep: Vec<Vec<u8>>) -> io::Result<()> {
         let p = self.dir.join(HISTORY);
-        if self.history_len + 1 >= 2 * HISTORY_LIMIT {
-            let mut keep = self.load_history()?;
-            keep.push(body.to_vec());
-            let drop = keep.len().saturating_sub(HISTORY_LIMIT);
-            keep.drain(..drop);
-            let mut log = Vec::new();
-            for b in &keep {
-                log.extend(frame(b));
-            }
-            let tmp = self.dir.join(HISTORY_TMP);
-            self.fs.write_sync(&tmp, &log)?;
-            self.fs.rename(&tmp, &p)?;
-            self.fs.sync_dir(&self.dir)?;
-            self.history_len = keep.len();
-            self.history_bytes = log.len();
-            return Ok(());
+        let mut log = Vec::new();
+        for b in &keep {
+            log.extend(frame(b));
         }
+        let tmp = self.dir.join(HISTORY_TMP);
+        self.fs.write_sync(&tmp, &log)?;
+        self.fs.rename(&tmp, &p)?;
+        self.fs.sync_dir(&self.dir)?;
+        self.history_len = keep.len();
+        self.history_bytes = log.len();
+        Ok(())
+    }
+
+    fn append_framed(&mut self, body: &[u8]) -> io::Result<()> {
+        let p = self.dir.join(HISTORY);
         let f = frame(body);
         if self.fs.exists(&p) {
             self.fs.append_sync(&p, &f)?;

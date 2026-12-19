@@ -2,22 +2,26 @@
 // clock and the bridge's TestRadio, through the real radio session and the
 // real channel session.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/invite.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/keys.dart';
+import 'package:meshcore_open/meshkeep/bridge/api/member.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/store.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/test_radio.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/view.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/engine/channel_engine.dart';
+import 'package:meshcore_open/meshkeep/engine/companion_link.dart';
 import 'package:meshcore_open/meshkeep/provision/frames.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_channel_engine.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_cursor_store.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_session.dart';
+import 'package:meshcore_open/meshkeep/radio/radio_state.dart';
 import 'package:meshcore_open/meshkeep/ui/session.dart';
 
 import 'bridge_cases.dart' as cases;
@@ -34,6 +38,9 @@ const int seedCrash = 0x5eed0336;
 const int seedGap = 0x5eed0337;
 const int seedSecond = 0x5eed0338;
 const int seedLeave = 0x5eed0339;
+const int seedGate = 0x5eed033a;
+const int seedNoMember = 0x5eed033b;
+const int seedDrain = 0x5eed033c;
 
 final Uint8List testInstallId = Uint8List.fromList([
   0x11,
@@ -119,6 +126,35 @@ List<int> commandData(Uint8List f) {
   return f.length > 3 ? f.sublist(3) : const [];
 }
 
+/// Takes its snapshot, then waits, so a commit can land before start returns.
+class _GatedSnapshotStore extends MemoryRadioCursorStore {
+  bool gateNextSnapshot = false;
+  final Completer<void> snapshotTaken = Completer<void>();
+  Completer<void>? _gate;
+
+  void releaseSnapshot() {
+    final g = _gate;
+    _gate = null;
+    if (g != null && !g.isCompleted) g.complete();
+  }
+
+  @override
+  Future<RadioHistorySnapshot> loadSnapshot({
+    required String radioKey,
+    required int channel,
+  }) async {
+    final snap = await super.loadSnapshot(radioKey: radioKey, channel: channel);
+    if (gateNextSnapshot) {
+      gateNextSnapshot = false;
+      final g = Completer<void>();
+      _gate = g;
+      if (!snapshotTaken.isCompleted) snapshotTaken.complete();
+      await g.future;
+    }
+    return snap;
+  }
+}
+
 class _FailingStore extends MemoryRadioCursorStore {
   bool failNextCommit = false;
   int failedCommits = 0;
@@ -151,6 +187,7 @@ class _Rig {
     this.installId,
     bool joinOnInit = false,
     TestRadio? model,
+    this.stockOutboxMessages = 0,
   }) : store = cursorStore ?? MemoryRadioCursorStore() {
     radio = FakeRadio(seed: seed, radio: model);
     clock = FakeClock(mono: 1000);
@@ -171,7 +208,8 @@ class _Rig {
             required slotName,
           }) {
             stockRunnerCalls++;
-            final r = FakeRunner();
+            final r = FakeRunner()..outboxMessages = stockOutboxMessages;
+            stockRunners.add(r);
             return r;
           },
       makeRadioRunner:
@@ -192,6 +230,7 @@ class _Rig {
               secret: invite.secret,
               channelHash: channelHash,
               installId: installId,
+              depots: invite.depots,
             );
             engine = e;
             return e;
@@ -206,10 +245,12 @@ class _Rig {
   late final FakeClock clock;
   final RadioCursorStore store;
   final Uint8List? installId;
+  final int stockOutboxMessages;
   late final MemSessionStore sessionStore;
   late final RadioSession radioSession;
   late final MeshkeepSession session;
   RadioChannelEngine? engine;
+  final List<FakeRunner> stockRunners = [];
   int radioRunnerCalls = 0;
   int stockRunnerCalls = 0;
 
@@ -571,5 +612,154 @@ void main() {
     expect(r.radioSession.state.holds(appChannelHash()), isFalse);
     expect(r.session.joined, isFalse);
     expect(r.session.running, isFalse);
+  });
+
+  test(
+    'a message committed during engine start is shown and logged once',
+    () async {
+      final store = _GatedSnapshotStore();
+      final first = _Rig(seed: seedGate, cursorStore: store, joinOnInit: true);
+      first.radio.addChannel(appChannelHash(), 'Reading Half');
+      await first.up();
+      expect(first.engine, isNotNull);
+
+      first.radio.disconnect();
+      await flush();
+      final id = msgId(6);
+      first.radio.radio.appendEvent(
+        event: evMessage(
+          appChannelHash(),
+          id,
+          wall0 + 360,
+          'During start',
+          source: 2,
+        ),
+      );
+
+      store.gateNextSnapshot = true;
+      final second = _Rig(
+        seed: seedGate + 1,
+        cursorStore: store,
+        joinOnInit: true,
+        model: first.radio.radio,
+      );
+      final up = second.up();
+      for (var i = 0; i < 1000 && !store.snapshotTaken.isCompleted; i++) {
+        await flush();
+      }
+      expect(store.snapshotTaken.isCompleted, isTrue);
+      for (var i = 0; i < 1000; i++) {
+        final c = await store.loadCursor(testRadioKeyHex);
+        if (c != null && c.nextSequence == second.radio.nextSequence()) break;
+        await flush();
+      }
+      final cursor = await store.loadCursor(testRadioKeyHex);
+      expect(cursor!.nextSequence, second.radio.nextSequence());
+      store.releaseSnapshot();
+      await up;
+      await second.settle();
+
+      expect(messagesOf(second.engine!, 'During start'), hasLength(1));
+      expect(
+        second.session.items.where((i) => i.text == 'During start'),
+        hasLength(1),
+      );
+      expect(
+        second.session.logLines.where((l) => l.contains(',received,')),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'a Meshkeep radio without member capabilities uses the stock slot on join and leave',
+    () async {
+      final model = TestRadio.withConfig(
+        seed: seedNoMember,
+        capabilities: 1,
+        eventVersion: 0x82,
+        commandVersion: 0x82,
+      );
+      final r = _Rig(seed: seedNoMember, model: model);
+      await r.up();
+      expect(r.radioSession.state.kind, RadioKind.meshkeep);
+      expect(r.radioSession.state.advertisesOutboxAndSync, isFalse);
+
+      expect(await r.session.join(cases.inviteText), isTrue);
+      await r.settle();
+      expect(r.radio.framesForOp(opConfigure), isEmpty);
+      expect(r.stockRunnerCalls, 1);
+      expect(r.session.running, isTrue);
+
+      final secret = parseInvite(text: cases.inviteText).secret;
+      r.link.slotMap[1] = CompanionSlot(
+        index: 1,
+        name: 'MK Reading Half',
+        secret: secret,
+      );
+      r.radio.sent.clear();
+      expect(await r.session.leave(), isTrue);
+      await r.settle();
+      expect(r.radio.framesForOp(opConfigure), isEmpty);
+      expect(r.link.slotMap[1]!.name, isEmpty);
+      expect(r.link.slotMap[1]!.secret, Uint8List(16));
+      expect(r.session.joined, isFalse);
+    },
+  );
+
+  test(
+    'a radio-held channel starts a drain-only runner when stock outbox records exist',
+    () async {
+      final r = _Rig(seed: seedDrain, joinOnInit: true, stockOutboxMessages: 1);
+      r.sessionStore.records.records[RecordKey(class_: 2, id: Uint8List(16))] =
+          Uint8List.fromList([1]);
+      r.radio.addChannel(appChannelHash(), 'Reading Half');
+      await r.up();
+      await r.settle();
+
+      expect(r.engine, isNotNull);
+      expect(r.engine!.state, ChannelEngineState.running);
+      expect(r.stockRunners, hasLength(1));
+      final drain = r.stockRunners.single;
+      expect(drain.draining, isTrue);
+      expect(drain.startCalls, 1);
+      expect(drain.disposals, 0);
+
+      drain.outboxMessages = 0;
+      drain.emit(const MemberEvent(kind: MemberEventKind.storageRecovered));
+      for (var i = 0; i < 16; i++) {
+        await flush();
+      }
+      expect(drain.disposals, 1);
+      expect(r.session.running, isTrue);
+      expect(r.engine!.state, ChannelEngineState.running);
+    },
+  );
+
+  test('GAP earlier events carry the invite depots', () async {
+    final r = _Rig(seed: seedGap + 2, joinOnInit: true);
+    r.radio.addChannel(appChannelHash(), 'Reading Half');
+    await r.up();
+    final earlier = <MemberEvent>[];
+    final sub = r.engine!.events.listen((e) {
+      if (e.kind == MemberEventKind.earlierOnDepot) earlier.add(e);
+    });
+    r.radio.disconnect();
+    await flush();
+    r.radio.resetJournal();
+    r.radio.key = null;
+    r.radio.connect();
+    await flush();
+    r.radio.handshake();
+    await r.settle();
+    await sub.cancel();
+    final depots = parseInvite(text: cases.inviteText).depots;
+    expect(earlier, isNotEmpty);
+    expect(
+      earlier.every((e) => e.depot != null && e.depot!.length == 4),
+      isTrue,
+    );
+    expect(earlier.map((e) => e.depot!), containsAll(depots));
+    expect(earlier.any((e) => e.depot!.every((b) => b == 0)), isFalse);
   });
 }

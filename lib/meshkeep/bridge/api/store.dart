@@ -9,8 +9,8 @@ import 'member.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `decode_radio_commit`, `decode`, `empty`, `encode_radio_commit`, `encode`, `io_err`, `need`, `put_id`, `read_id`, `state_code`, `state_kind`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `compact_radio_entries`, `decode_radio_commit`, `decode`, `empty`, `encode_radio_commit`, `encode`, `io_err`, `need`, `put_id`, `read_id`, `state_code`, `state_kind`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// History entries kept per channel.
 int historyEntriesKept() =>
@@ -37,6 +37,9 @@ abstract class ChannelStore implements RustOpaqueInterface {
 
   /// The channel's history from radio commits, oldest first.
   Future<List<HistoryEntry>> loadRadioHistory({required int channel});
+
+  /// The cursor and the channel's history read from one log snapshot.
+  Future<RadioSnapshotRecord> loadRadioSnapshot({required int channel});
 
   /// Every stored record.
   Future<List<StoredRecord>> loadRecords();
@@ -161,6 +164,26 @@ class RadioCursorRecord {
           nextSequence == other.nextSequence &&
           listKnown == other.listKnown &&
           const DeepCollectionEquality().equals(channels, other.channels);
+}
+
+/// A cursor and the channel history committed up to it, read atomically.
+class RadioSnapshotRecord {
+  final RadioCursorRecord? cursor;
+  final List<HistoryEntry> history;
+
+  const RadioSnapshotRecord({this.cursor, required this.history});
+
+  @override
+  int get hashCode =>
+      cursor.hashCode ^ const DeepCollectionEquality().hash(history);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RadioSnapshotRecord &&
+          runtimeType == other.runtimeType &&
+          cursor == other.cursor &&
+          const DeepCollectionEquality().equals(history, other.history);
 }
 
 /// A stored record.

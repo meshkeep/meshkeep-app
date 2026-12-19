@@ -130,6 +130,8 @@ class MeshkeepSession extends ChangeNotifier {
   bool _runnerIsRadio = false;
   Uint8List? _scopeSent;
   String? _pendingInviteText;
+  ChannelRunner? _drainRunner;
+  StreamSubscription<MemberEvent>? _drainEvents;
 
   /// The channel joined, or null.
   Invite? get invite => _invite;
@@ -150,6 +152,7 @@ class MeshkeepSession extends ChangeNotifier {
     final st = r.state;
     if (st.kind != RadioKind.meshkeep ||
         st.needsAppUpdate ||
+        !st.advertisesOutboxAndSync ||
         !st.channelsKnown) {
       return false;
     }
@@ -248,7 +251,8 @@ class MeshkeepSession extends ChangeNotifier {
         makeRadioRunner != null &&
         rs != null &&
         rs.kind == RadioKind.meshkeep &&
-        !rs.needsAppUpdate;
+        !rs.needsAppUpdate &&
+        rs.advertisesOutboxAndSync;
     if (onMeshkeep) {
       if (rs.channelsKnown) {
         final ok = await radio!.configureInvite(p.text);
@@ -281,19 +285,16 @@ class MeshkeepSession extends ChangeNotifier {
     try {
       // A start in flight finishes first, so it cannot leave a runner behind.
       await _startDone;
-      final rs = radio?.state;
-      final onMeshkeep =
+      final hash = channelHash(secret: inv.secret);
+      final choice = engineChoiceFor(radio?.state, hash);
+      final useRadio =
           radio != null &&
           makeRadioRunner != null &&
-          rs != null &&
-          rs.kind == RadioKind.meshkeep &&
-          !rs.needsAppUpdate;
+          (_runnerIsRadio || choice == EngineChoice.radio);
       final slot = _runner?.slot ?? pickSlot(host.link, inv.secret).index;
       await _stop();
-      if (onMeshkeep) {
-        final ok = await radio!.configureRemove(
-          channelHash(secret: inv.secret),
-        );
+      if (useRadio) {
+        final ok = await radio!.configureRemove(hash);
         if (!ok) {
           _leaving = false;
           unawaited(_maybeStart());
@@ -554,6 +555,7 @@ class MeshkeepSession extends ChangeNotifier {
         if (_notice == MkText.startFailed) _notice = null;
         _refresh();
         notifyListeners();
+        await _maybeStartDrain(inv, key);
         return;
       }
       final name =
@@ -604,6 +606,59 @@ class MeshkeepSession extends ChangeNotifier {
     }
   }
 
+  /// Starts a drain-only stock-path runner beside the radio runner when this
+  /// channel's stock records still hold queued messages (#338).
+  Future<void> _maybeStartDrain(Invite inv, Uint8List key) async {
+    if (_paused || _leaving || _drainRunner != null) return;
+    final name =
+        '${hexOf(key.sublist(0, 4))}-${hexOf(inv.secret.sublist(0, 4))}';
+    try {
+      final records = await store.openRecords(name);
+      final saved = await records.loadRecords();
+      if (!saved.keys.any((k) => k.class_ == 2)) return;
+      if (_paused ||
+          _leaving ||
+          _runner == null ||
+          !_runnerIsRadio ||
+          _drainRunner != null) {
+        return;
+      }
+      final scope = host.scopeKey;
+      _scopeSent = scope;
+      final r = makeRunner(
+        host: host,
+        records: records,
+        invite: inv,
+        terms: scopedTerms(inv, scope),
+        senderPrefix: Uint8List.fromList(key.sublist(0, 4)),
+        slotName: meshkeepSlotName(inv.eventName),
+      );
+      r.drainOnly();
+      _drainRunner = r;
+      _drainEvents = r.events.listen(_onDrainEvent);
+      await r.start();
+      await r.settled();
+      if (_drainRunner == r && r.outboxEmpty) await _stopDrain();
+    } catch (_) {
+      // Tried again at the next radio reconnect.
+    }
+  }
+
+  void _onDrainEvent(MemberEvent e) {
+    _onEvent(e);
+    final r = _drainRunner;
+    if (r != null && r.outboxEmpty) unawaited(_stopDrain());
+  }
+
+  Future<void> _stopDrain() async {
+    final r = _drainRunner;
+    final sub = _drainEvents;
+    _drainRunner = null;
+    _drainEvents = null;
+    await sub?.cancel();
+    await r?.dispose();
+  }
+
   /// Web build: stops the channel runner before the vault forgets its key,
   /// so nothing writes while locked, and starts it again on unlock.
   void bindVault(Vault vault) {
@@ -641,6 +696,7 @@ class MeshkeepSession extends ChangeNotifier {
     await _events?.cancel();
     _events = null;
     await r?.dispose();
+    await _stopDrain();
   }
 
   void _onEvent(MemberEvent e) {
@@ -786,6 +842,8 @@ class MeshkeepSession extends ChangeNotifier {
     radio?.removeListener(_onRadio);
     radio?.dispose();
     unawaited(_runner?.dispose());
+    _drainEvents?.cancel();
+    unawaited(_drainRunner?.dispose());
     super.dispose();
   }
 }
@@ -831,4 +889,5 @@ RadioRunnerFactory radioRunnerFactory(EngineClock clock) =>
       radioKey: radioKey,
       secret: invite.secret,
       channelHash: channelHash,
+      depots: invite.depots,
     );

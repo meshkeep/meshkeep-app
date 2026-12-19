@@ -32,10 +32,11 @@ class _SentReadEvents {
 
 /// One journal event after its effects and cursor were stored durably.
 class AppliedRadioEvent {
-  const AppliedRadioEvent(this.sequence, this.event);
+  const AppliedRadioEvent(this.sequence, this.event, this.journalId);
 
   final int sequence;
   final RadioEvent? event;
+  final int journalId;
 }
 
 /// One radio connection's Meshkeep detection and event session.
@@ -709,7 +710,7 @@ class RadioSession extends ChangeNotifier {
             listKnown: nextChannelsKnown,
             channels: Map.unmodifiable(nextHeld),
           ),
-          channel: event?.channel,
+          channel: effects.isEmpty ? null : event?.channel,
           effects: effects,
         );
       } catch (_) {
@@ -738,7 +739,7 @@ class RadioSession extends ChangeNotifier {
       _reportDone = null;
       if (done != null && !done.isCompleted) done.complete();
     }
-    _applied.add(AppliedRadioEvent(seq, event));
+    _applied.add(AppliedRadioEvent(seq, event, journalId));
     _emit();
   }
 

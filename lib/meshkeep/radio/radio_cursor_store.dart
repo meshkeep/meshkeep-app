@@ -50,6 +50,14 @@ class RadioCursor {
   }
 }
 
+/// The cursor and the channel history committed up to it, read together.
+class RadioHistorySnapshot {
+  const RadioHistorySnapshot({required this.cursor, required this.history});
+
+  final RadioCursor? cursor;
+  final List<HistoryEntry> history;
+}
+
 /// Where a radio's cursor and the channel history effects it commits with
 /// live. Each write completes only once durable.
 abstract class RadioCursorStore {
@@ -67,6 +75,12 @@ abstract class RadioCursorStore {
 
   /// The history effects stored for [channel] on [radioKey], oldest first.
   Future<List<HistoryEntry>> loadHistory({
+    required String radioKey,
+    required int channel,
+  });
+
+  /// The cursor and [channel]'s history from one atomic snapshot.
+  Future<RadioHistorySnapshot> loadSnapshot({
     required String radioKey,
     required int channel,
   });
@@ -102,6 +116,15 @@ class MemoryRadioCursorStore implements RadioCursorStore {
     required String radioKey,
     required int channel,
   }) async => List.of(_history[radioKey]?[channel] ?? const []);
+
+  @override
+  Future<RadioHistorySnapshot> loadSnapshot({
+    required String radioKey,
+    required int channel,
+  }) async => RadioHistorySnapshot(
+    cursor: _cursors[radioKey],
+    history: List.of(_history[radioKey]?[channel] ?? const []),
+  );
 }
 
 /// The native store: one `ChannelStore` directory per radio public key,
@@ -117,16 +140,17 @@ class BridgeRadioCursorStore implements RadioCursorStore {
     () => ChannelStore.open(path: '$_basePath/$radioKey'),
   );
 
+  static RadioCursor _cursor(RadioCursorRecord rec) => RadioCursor(
+    journalId: rec.journalId,
+    nextSequence: rec.nextSequence,
+    listKnown: rec.listKnown,
+    channels: {for (final c in rec.channels) c.hash: c.name},
+  );
+
   @override
   Future<RadioCursor?> loadCursor(String radioKey) async {
     final rec = await (await _store(radioKey)).loadRadioCursor();
-    if (rec == null) return null;
-    return RadioCursor(
-      journalId: rec.journalId,
-      nextSequence: rec.nextSequence,
-      listKnown: rec.listKnown,
-      channels: {for (final c in rec.channels) c.hash: c.name},
-    );
+    return rec == null ? null : _cursor(rec);
   }
 
   @override
@@ -157,4 +181,18 @@ class BridgeRadioCursorStore implements RadioCursorStore {
     required String radioKey,
     required int channel,
   }) async => (await _store(radioKey)).loadRadioHistory(channel: channel);
+
+  @override
+  Future<RadioHistorySnapshot> loadSnapshot({
+    required String radioKey,
+    required int channel,
+  }) async {
+    final snap = await (await _store(
+      radioKey,
+    )).loadRadioSnapshot(channel: channel);
+    return RadioHistorySnapshot(
+      cursor: snap.cursor == null ? null : _cursor(snap.cursor!),
+      history: snap.history,
+    );
+  }
 }

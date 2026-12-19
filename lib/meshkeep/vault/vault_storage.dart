@@ -9,6 +9,13 @@ abstract class VaultStorage {
   Future<void> put(String bucket, String key, Uint8List value);
   Future<void> delete(String bucket, String key);
 
+  /// Applies every put and delete in [bucket] in one durable step.
+  Future<void> batch(
+    String bucket, {
+    Map<String, Uint8List> puts = const {},
+    Set<String> deletes = const {},
+  });
+
   /// Every key and value in [bucket].
   Future<Map<String, Uint8List>> all(String bucket);
 
@@ -39,6 +46,21 @@ class MemVaultStorage implements VaultStorage {
   }
 
   @override
+  Future<void> batch(
+    String bucket, {
+    Map<String, Uint8List> puts = const {},
+    Set<String> deletes = const {},
+  }) async {
+    final b = _data[bucket] ??= {};
+    for (final k in deletes) {
+      b.remove(k);
+    }
+    for (final e in puts.entries) {
+      b[e.key] = Uint8List.fromList(e.value);
+    }
+  }
+
+  @override
   Future<Map<String, Uint8List>> all(String bucket) async => {
     for (final e in (_data[bucket] ?? const <String, Uint8List>{}).entries)
       e.key: Uint8List.fromList(e.value),
@@ -53,6 +75,10 @@ class MemVaultStorage implements VaultStorage {
   /// Every bucket name, key and value as stored: what a disk scan would see.
   List<List<int>> dump() => [
     for (final b in _data.entries)
-      for (final r in b.value.entries) ...[b.key.codeUnits, r.key.codeUnits, r.value],
+      for (final r in b.value.entries) ...[
+        b.key.codeUnits,
+        r.key.codeUnits,
+        r.value,
+      ],
   ];
 }

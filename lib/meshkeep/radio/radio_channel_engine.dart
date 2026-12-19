@@ -33,6 +33,7 @@ class RadioChannelEngine implements ChannelRunner {
     required this.secret,
     required this.channelHash,
     this.installId,
+    this.depots = const [],
   }) : _keys = ChannelKeys.fromSecret(secret: secret);
 
   final RadioSession radio;
@@ -45,6 +46,9 @@ class RadioChannelEngine implements ChannelRunner {
   /// This install's 8-byte ID, for telling its own sends from another phone's
   /// on the same radio. Null until sending exists.
   final Uint8List? installId;
+
+  /// The depots pinned in the invite, for an earlier-on-depot report on GAP.
+  final List<Uint8List> depots;
 
   final ChannelKeys _keys;
   final _view = ChannelView();
@@ -71,16 +75,56 @@ class RadioChannelEngine implements ChannelRunner {
   Future<void> start() async {
     if (_started) return;
     _started = true;
-    final history = await store.loadHistory(
-      radioKey: radioKey,
-      channel: channelHash,
+    var loaded = false;
+    final bufferedEvents = <AppliedRadioEvent>[];
+    var bufferedGap = false;
+    _subs.add(
+      radio.events.listen((e) {
+        if (loaded) {
+          _onRadioEvent(e);
+        } else {
+          bufferedEvents.add(e);
+        }
+      }),
     );
+    _subs.add(
+      radio.gaps.listen((_) {
+        if (loaded) {
+          _onGap();
+        } else {
+          bufferedGap = true;
+        }
+      }),
+    );
+    RadioHistorySnapshot snapshot;
+    try {
+      snapshot = await store.loadSnapshot(
+        radioKey: radioKey,
+        channel: channelHash,
+      );
+    } catch (_) {
+      for (final s in _subs) {
+        await s.cancel();
+      }
+      _subs.clear();
+      _started = false;
+      rethrow;
+    }
     if (_disposed) return;
-    for (final h in history) {
+    for (final h in snapshot.history) {
       _replay(h);
     }
-    _subs.add(radio.events.listen(_onRadioEvent));
-    _subs.add(radio.gaps.listen((_) => _onGap()));
+    final covered = snapshot.cursor;
+    loaded = true;
+    for (final rec in bufferedEvents) {
+      if (covered != null &&
+          rec.journalId == covered.journalId &&
+          rec.sequence < covered.nextSequence) {
+        continue;
+      }
+      _onRadioEvent(rec);
+    }
+    if (bufferedGap) _onGap();
     _state = ChannelEngineState.running;
   }
 
@@ -93,6 +137,8 @@ class RadioChannelEngine implements ChannelRunner {
           _applyHeard(payload, received, live: false);
         }
       case HistoryKind.own:
+        // The client reference is not stored with the effect yet; S24 adds
+        // the install ID and keeps own-send marking across a restart.
         final id = h.message;
         final ts = h.senderTs;
         final text = h.text;
@@ -381,13 +427,21 @@ class RadioChannelEngine implements ChannelRunner {
     if (_disposed) return;
     _gapEarlier = true;
     _applyEarlier();
-    _emit(
-      MemberEvent(
-        kind: MemberEventKind.earlierOnDepot,
-        depot: Uint8List(4),
-        earlier: true,
-      ),
-    );
+    if (depots.isEmpty) {
+      _emit(
+        const MemberEvent(kind: MemberEventKind.earlierOnDepot, earlier: true),
+      );
+      return;
+    }
+    for (final d in depots) {
+      _emit(
+        MemberEvent(
+          kind: MemberEventKind.earlierOnDepot,
+          depot: d,
+          earlier: true,
+        ),
+      );
+    }
   }
 
   void _applyEarlier() {

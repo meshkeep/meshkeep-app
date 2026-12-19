@@ -758,6 +758,9 @@ abstract class MeshkeepCoreApiImplPlatform
   RadioReference dco_decode_radio_reference(dynamic raw);
 
   @protected
+  RadioSnapshotRecord dco_decode_radio_snapshot_record(dynamic raw);
+
+  @protected
   ReceiveSource dco_decode_receive_source(dynamic raw);
 
   @protected
@@ -1571,6 +1574,11 @@ abstract class MeshkeepCoreApiImplPlatform
 
   @protected
   RadioReference sse_decode_radio_reference(SseDeserializer deserializer);
+
+  @protected
+  RadioSnapshotRecord sse_decode_radio_snapshot_record(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReceiveSource sse_decode_receive_source(SseDeserializer deserializer);
@@ -2580,6 +2588,12 @@ abstract class MeshkeepCoreApiImplPlatform
   @protected
   void sse_encode_radio_reference(
     RadioReference self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_radio_snapshot_record(
+    RadioSnapshotRecord self,
     SseSerializer serializer,
   );
 
