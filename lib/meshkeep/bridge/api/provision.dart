@@ -403,6 +403,13 @@ class ProvHelloReply {
     required this.depot,
   });
 
+  /// The radio writes events at a version above what the app reads.
+  bool needsAppUpdate({required int appEventVersion}) =>
+      MeshkeepCore.instance.api.crateApiProvisionProvHelloReplyNeedsAppUpdate(
+        that: this,
+        appEventVersion: appEventVersion,
+      );
+
   @override
   int get hashCode =>
       protocol.hashCode ^

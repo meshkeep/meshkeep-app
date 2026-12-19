@@ -491,7 +491,8 @@ fn hex_to_bytes(s: &str) -> Vec<u8> {
 
 mod radio {
     use meshkeep_bridge::api::provision::{
-        parse_read_events_reply, parse_status_reply, ProvClient, ProvFailure, ProvStepKind,
+        parse_hello_reply, parse_read_events_reply, parse_status_reply, ProvClient, ProvFailure,
+        ProvStepKind,
     };
     use meshkeep_bridge::api::radio::{
         decode_event, encode_command, radio_may_resend, RadioCommand, RadioCommandKind,
@@ -767,6 +768,37 @@ mod radio {
         let s = ex.on_timeout();
         assert_eq!(s.kind, ProvStepKind::Failed);
         assert_eq!(s.failure, Some(ProvFailure::LostReply));
+
+        // A Send with a non-zero reference is idempotent and resends.
+        let send = encode_command(
+            RadioCommand {
+                kind: RadioCommandKind::Send,
+                channel: Some(0xbe),
+                reference: Some(vec![0x21; 12]),
+                text: Some("hi".into()),
+                id: None,
+                depot: None,
+                handle: None,
+                all: None,
+            },
+            0x82,
+        )
+        .unwrap();
+        let mut ex = client.command(send);
+        let first = ex.start();
+        assert_eq!(first.kind, ProvStepKind::Send);
+        let second = ex.on_timeout();
+        assert_eq!(second.kind, ProvStepKind::Send);
+        assert_eq!(second.frame, first.frame);
+
+        let mut hello = vec![0u8; 40];
+        hello[0] = b'M';
+        hello[1] = b'K';
+        hello[2] = 1;
+        hello[22] = 0x83;
+        let h = parse_hello_reply(hello).unwrap();
+        assert!(h.needs_app_update(0x82));
+        assert!(!h.needs_app_update(0x83));
     }
 
     fn event_frame(seq: u32, part: u8, parts: u8, data: &[u8]) -> Vec<u8> {

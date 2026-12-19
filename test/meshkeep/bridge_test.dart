@@ -410,6 +410,36 @@ void _radioTests() {
       expect(step.failure, ProvFailure.lostReply);
     });
 
+    test('a Send with a non-zero reference is resent on timeout', () {
+      final client = ProvClient(f: 173, firstTag: 1);
+      final command = encodeCommand(
+        cmd: RadioCommand(
+          kind: RadioCommandKind.send,
+          channel: 0xbe,
+          reference: Uint8List.fromList(List.filled(12, 0x21)),
+          text: 'hi',
+        ),
+        peerVersion: 0x82,
+      );
+      final exchange = client.command(bytes: command);
+      final first = exchange.start();
+      expect(first.kind, ProvStepKind.send);
+      final second = exchange.onTimeout();
+      expect(second.kind, ProvStepKind.send);
+      expect(second.frame, first.frame);
+    });
+
+    test('HELLO reply says when the app needs an update', () {
+      final body = List<int>.filled(40, 0);
+      body[0] = 0x4d;
+      body[1] = 0x4b;
+      body[2] = 1;
+      body[22] = 0x83;
+      final hello = parseHelloReply(body: body)!;
+      expect(hello.needsAppUpdate(appEventVersion: 0x82), isTrue);
+      expect(hello.needsAppUpdate(appEventVersion: 0x83), isFalse);
+    });
+
     test('parses STATUS and READ_EVENTS replies', () {
       final b = BytesBuilder();
       b.addByte(1);

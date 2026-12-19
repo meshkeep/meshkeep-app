@@ -268,6 +268,7 @@ impl ProvClient {
     /// Not idempotent: the last frame is not resent after a lost reply.
     #[frb(sync)]
     pub fn configure_invite(&mut self, text: Vec<u8>) -> ProvExchange {
+        let text = Zeroizing::new(text);
         ProvExchange {
             inner: self.inner.configure_invite(&text),
         }
@@ -320,6 +321,14 @@ pub struct ProvHelloReply {
     pub next_sequence: u32,
     /// The radio runs the depot role.
     pub depot: bool,
+}
+
+impl ProvHelloReply {
+    /// The radio writes events at a version above what the app reads.
+    #[frb(sync)]
+    pub fn needs_app_update(&self, app_event_version: u8) -> bool {
+        self.event_version > app_event_version
+    }
 }
 
 /// `HELLO`'s reply body; null if short or the magic is wrong.
