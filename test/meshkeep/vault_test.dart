@@ -18,6 +18,7 @@ import 'package:meshcore_open/meshkeep/engine/channel_engine.dart';
 import 'package:meshcore_open/meshkeep/engine/record_store.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/organiser/organiser_controller.dart';
+import 'package:meshcore_open/meshkeep/radio/radio_cursor_store.dart';
 import 'package:meshcore_open/meshkeep/ui/hidden_channels.dart';
 import 'package:meshcore_open/meshkeep/ui/session.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
@@ -47,8 +48,22 @@ const pass = 'correct horse';
 const from = 1767312000;
 const until = 1767398400;
 
-Vault makeVault(MemVaultStorage s) =>
-    Vault(storage: s, rng: MkRng.seeded(seed: seedRng), random: Random(seedKey));
+Vault makeVault(MemVaultStorage s) => Vault(
+  storage: s,
+  rng: MkRng.seeded(seed: seedRng),
+  random: Random(seedKey),
+);
+
+/// Counts reads of the whole bucket, which per-event commits must not do.
+class CountingVaultStorage extends MemVaultStorage {
+  int allCalls = 0;
+
+  @override
+  Future<Map<String, Uint8List>> all(String bucket) {
+    allCalls++;
+    return super.all(bucket);
+  }
+}
 
 /// A vault that hands the test the future of the latest call the screen
 /// started, so a test awaits the work itself instead of guessing how long it
@@ -225,6 +240,75 @@ void main() {
       expect(await SealedSessionStore(v, s).loadLog(), rows);
     });
 
+    test(
+      'the radio cursor store is bounded per channel and constant cost',
+      () async {
+        final s = CountingVaultStorage();
+        final v = makeVault(s);
+        await v.setUp(pass);
+        final store = SealedSessionStore(v, s, historyKept: () => 5);
+        final radio = await store.openRadioStore();
+        const quiet = 0xa3;
+        const busy = 0xb4;
+        HistoryEntry message(int n) => HistoryEntry(
+          kind: HistoryKind.message,
+          message: MessageId(
+            senderPrefix: Uint8List.fromList([1, 2, 3, 4]),
+            senderEpoch: 1,
+            sequence: n,
+            digest: Uint8List(8),
+          ),
+          senderTs: n,
+          received: n,
+          text: 'm$n',
+        );
+        RadioCursor cursor(int n) => RadioCursor(
+          journalId: 7,
+          nextSequence: n,
+          listKnown: true,
+          channels: const {},
+        );
+        await radio.commit(
+          radioKey: 'k',
+          cursor: cursor(1),
+          channel: quiet,
+          effects: [message(0)],
+        );
+        final before = s.allCalls;
+        for (var n = 0; n < 20; n++) {
+          await radio.commit(
+            radioKey: 'k',
+            cursor: cursor(n + 2),
+            channel: busy,
+            effects: [message(n + 1)],
+          );
+        }
+        for (var n = 0; n < 20; n++) {
+          await radio.commit(radioKey: 'k', cursor: cursor(100 + n));
+        }
+        expect(s.allCalls, before);
+        final rows = await s.all('radio-k');
+        expect(rows.keys.where((k) => k.startsWith('h-$quiet-')), hasLength(1));
+        expect(rows.keys.where((k) => k.startsWith('h-$busy-')), hasLength(5));
+        expect(rows.containsKey('m'), isTrue);
+        expect((await radio.loadCursor('k'))!.nextSequence, 119);
+        final snap = await radio.loadSnapshot(radioKey: 'k', channel: quiet);
+        expect(snap.cursor!.nextSequence, 119);
+        expect(snap.history.single.text, 'm0');
+        final busyHist = await radio.loadHistory(radioKey: 'k', channel: busy);
+        expect(busyHist.map((e) => e.text), [
+          'm16',
+          'm17',
+          'm18',
+          'm19',
+          'm20',
+        ]);
+        await radio.pruneHistory(radioKey: 'k', channel: quiet);
+        expect(await radio.loadHistory(radioKey: 'k', channel: quiet), isEmpty);
+        expect((await radio.loadCursor('k'))!.nextSequence, 119);
+      },
+    );
+
     test('a log an older build kept as one value is read first', () async {
       final s = MemVaultStorage();
       final v = makeVault(s);
@@ -235,70 +319,94 @@ void main() {
       expect(await store.loadLog(), ['a,b', 'c,d', 'e,f']);
     });
 
-    test('a damaged or newer history entry is skipped and the channel starts', () async {
-      final s = MemVaultStorage();
-      final v = makeVault(s);
-      await v.setUp(pass);
-      MeshkeepChannelEngine engine(MeshkeepRecordStore store) =>
-          MeshkeepChannelEngine(
-            link: ef.FakeCompanion(),
-            clock: FakeClock(),
-            store: store,
-            secret: ef.secret,
-            senderPrefix: ef.ownPrefix,
-            terms: ef.terms(),
-            slotName: 'Marshals',
-            rng: () => MkRng.seeded(seed: seedEngine),
-          );
-      final first = engine(await SealedSessionStore(v, s).openRecords('aa-bb'));
-      await first.start();
-      final id = first.send('Checkpoint 4 clear')!;
-      await first.settled();
-      await first.dispose();
+    test(
+      'a damaged or newer history entry is skipped and the channel starts',
+      () async {
+        final s = MemVaultStorage();
+        final v = makeVault(s);
+        await v.setUp(pass);
+        MeshkeepChannelEngine engine(MeshkeepRecordStore store) =>
+            MeshkeepChannelEngine(
+              link: ef.FakeCompanion(),
+              clock: FakeClock(),
+              store: store,
+              secret: ef.secret,
+              senderPrefix: ef.ownPrefix,
+              terms: ef.terms(),
+              slotName: 'Marshals',
+              rng: () => MkRng.seeded(seed: seedEngine),
+            );
+        final first = engine(
+          await SealedSessionStore(v, s).openRecords('aa-bb'),
+        );
+        await first.start();
+        final id = first.send('Checkpoint 4 clear')!;
+        await first.settled();
+        await first.dispose();
 
-      final kept = (await s.all('hist-aa-bb')).keys.map(int.parse).toList()..sort();
-      expect(kept, isNotEmpty);
-      String at(int n) => n.toString().padLeft(12, '0');
-      await s.put('hist-aa-bb', at(kept.last + 1), Uint8List.fromList([1, 2, 3]));
-      await s.put('hist-aa-bb', at(kept.last + 2), v.seal(utf8.encode(jsonEncode({'kind': 99}))));
-      await s.put(
-        'hist-aa-bb',
-        at(kept.last + 3),
-        v.seal(utf8.encode(jsonEncode({'kind': 2, 'state': {'kind': 99, 'storedDepots': 0, 'expired': false}}))),
-      );
+        final kept = (await s.all('hist-aa-bb')).keys.map(int.parse).toList()
+          ..sort();
+        expect(kept, isNotEmpty);
+        String at(int n) => n.toString().padLeft(12, '0');
+        await s.put(
+          'hist-aa-bb',
+          at(kept.last + 1),
+          Uint8List.fromList([1, 2, 3]),
+        );
+        await s.put(
+          'hist-aa-bb',
+          at(kept.last + 2),
+          v.seal(utf8.encode(jsonEncode({'kind': 99}))),
+        );
+        await s.put(
+          'hist-aa-bb',
+          at(kept.last + 3),
+          v.seal(
+            utf8.encode(
+              jsonEncode({
+                'kind': 2,
+                'state': {'kind': 99, 'storedDepots': 0, 'expired': false},
+              }),
+            ),
+          ),
+        );
 
-      final records = await SealedSessionStore(v, s).openRecords('aa-bb');
-      expect(await records.loadHistory(), hasLength(kept.length));
-      final second = engine(records);
-      await second.start();
-      expect(second.outboxState(id)!.kind, OutboxStateKind.queued);
-      await second.dispose();
-    });
+        final records = await SealedSessionStore(v, s).openRecords('aa-bb');
+        expect(await records.loadHistory(), hasLength(kept.length));
+        final second = engine(records);
+        await second.start();
+        expect(second.outboxState(id)!.kind, OutboxStateKind.queued);
+        await second.dispose();
+      },
+    );
 
-    test('a plan is not stored in clear and survives lock and reopen', () async {
-      final s = MemVaultStorage();
-      final v = makeVault(s);
-      await v.setUp(pass);
-      final plan = makePlan();
-      await SealedEventStore(v, s).put(plan);
+    test(
+      'a plan is not stored in clear and survives lock and reopen',
+      () async {
+        final s = MemVaultStorage();
+        final v = makeVault(s);
+        await v.setUp(pass);
+        final plan = makePlan();
+        await SealedEventStore(v, s).put(plan);
 
-      final secret = plan.parsed.secret;
-      final invite = plan.invite;
-      final everything = [for (final b in s.dump()) ...b];
-      expect(contains(everything, secret), isFalse);
-      expect(contains(everything, utf8.encode(invite)), isFalse);
-      expect(contains(everything, utf8.encode(hex(secret))), isFalse);
-      expect(contains(everything, utf8.encode('Reading Half')), isFalse);
+        final secret = plan.parsed.secret;
+        final invite = plan.invite;
+        final everything = [for (final b in s.dump()) ...b];
+        expect(contains(everything, secret), isFalse);
+        expect(contains(everything, utf8.encode(invite)), isFalse);
+        expect(contains(everything, utf8.encode(hex(secret))), isFalse);
+        expect(contains(everything, utf8.encode('Reading Half')), isFalse);
 
-      await v.lock();
-      final v2 = makeVault(s);
-      await v2.unlock(pass);
-      final store = SealedEventStore(v2, s);
-      expect((await store.get(plan.planId))!.toJson(), plan.toJson());
-      expect((await store.list()).single.planId, plan.planId);
-      await store.delete(plan.planId);
-      expect(await store.list(), isEmpty);
-    });
+        await v.lock();
+        final v2 = makeVault(s);
+        await v2.unlock(pass);
+        final store = SealedEventStore(v2, s);
+        expect((await store.get(plan.planId))!.toJson(), plan.toJson());
+        expect((await store.list()).single.planId, plan.planId);
+        await store.delete(plan.planId);
+        expect(await store.list(), isEmpty);
+      },
+    );
 
     test('a locked store throws rather than writing in clear', () async {
       final s = MemVaultStorage();
@@ -309,7 +417,10 @@ void main() {
         SealedEventStore(v, s).put(makePlan()),
         throwsA(isA<VaultLocked>()),
       );
-      expect(contains([for (final b in s.dump()) ...b], utf8.encode('Reading')), isFalse);
+      expect(
+        contains([for (final b in s.dump()) ...b], utf8.encode('Reading')),
+        isFalse,
+      );
     });
 
     test('invite, log, records and history are sealed and read back', () async {
@@ -317,14 +428,20 @@ void main() {
       final v = makeVault(s);
       await v.setUp(pass);
       final store = SealedSessionStore(v, s, historyKept: () => 3);
-      const invite = 'MESHKEEP:AEBQAEBBGJBVIZLWQ6MKTOWL3TW74DYAXFKWTAHTLZUQFUGR2LJ6BYPC4MJCG4TFMFSGS3THFVUGC3DGFVVTGZRZBRJGKYLENFXGOICIMFWGM';
+      const invite =
+          'MESHKEEP:AEBQAEBBGJBVIZLWQ6MKTOWL3TW74DYAXFKWTAHTLZUQFUGR2LJ6BYPC4MJCG4TFMFSGS3THFVUGC3DGFVVTGZRZBRJGKYLENFXGOICIMFWGM';
       await store.saveInvite(invite);
       await store.appendLog('# meshkeep-core x');
       await store.appendLog('a,b');
 
       final records = await store.openRecords('aa-bb');
-      final key = RecordKey(class_: 2, id: Uint8List.fromList(List.filled(16, 9)));
-      final value = Uint8List.fromList(utf8.encode('record bytes for the test'));
+      final key = RecordKey(
+        class_: 2,
+        id: Uint8List.fromList(List.filled(16, 9)),
+      );
+      final value = Uint8List.fromList(
+        utf8.encode('record bytes for the test'),
+      );
       await records.writeRecord(key, value);
       final msg = MessageId(
         senderPrefix: Uint8List.fromList([1, 2, 3, 4]),
@@ -356,7 +473,11 @@ void main() {
 
       final everything = [for (final b in s.dump()) ...b];
       for (final clear in [invite, 'a,b', 'record bytes', 'message number']) {
-        expect(contains(everything, utf8.encode(clear)), isFalse, reason: clear);
+        expect(
+          contains(everything, utf8.encode(clear)),
+          isFalse,
+          reason: clear,
+        );
       }
 
       await v.lock();
@@ -371,7 +492,11 @@ void main() {
       expect(loaded.values.single, value);
       final hist = await r2.loadHistory();
       expect(hist.length, 3);
-      expect(hist.map((e) => e.text), ['message number 3', 'message number 4', null]);
+      expect(hist.map((e) => e.text), [
+        'message number 3',
+        'message number 4',
+        null,
+      ]);
       expect(hist.last.state!.storedDepots, 2);
       expect(hist.first.message, msg);
 
@@ -418,7 +543,10 @@ void main() {
       await t.pump();
       await t.pump();
       expect(find.byKey(const Key('vault-again')), findsNothing);
-      await t.enterText(find.byKey(const Key('vault-pass')), 'wrong passphrase');
+      await t.enterText(
+        find.byKey(const Key('vault-pass')),
+        'wrong passphrase',
+      );
       await t.tap(find.byKey(const Key('vault-submit')));
       await v.settled();
       await t.pump();
@@ -491,7 +619,8 @@ class SessionRig {
             required senderPrefix,
             required slotName,
           }) {
-            final r = WatchRunner(vault)..failStart = failFirstStart && runners.isEmpty;
+            final r = WatchRunner(vault)
+              ..failStart = failFirstStart && runners.isEmpty;
             runners.add(r);
             return r;
           },
@@ -537,43 +666,47 @@ void sessionTests() {
       return (r, s);
     }
 
-    test('lock disposes the runner before the key goes; unlock restarts it',
-        () async {
-      final (r, s) = await joined();
-      expect(r.runners.single.running, isTrue);
-      final before = s.dump().length;
-      await r.vault.lock();
-      expect(r.runners.single.running, isFalse);
-      expect(r.runners.single.disposedWhileLocked, isFalse);
-      expect(r.session.running, isFalse);
-      expect(s.dump().length, before, reason: 'nothing written while locked');
-      await r.vault.unlock(pass);
-      await Future<void>.delayed(Duration.zero);
-      expect(r.runners.length, 2);
-      expect(r.runners.last.running, isTrue);
-      expect(r.session.running, isTrue);
-    });
+    test(
+      'lock disposes the runner before the key goes; unlock restarts it',
+      () async {
+        final (r, s) = await joined();
+        expect(r.runners.single.running, isTrue);
+        final before = s.dump().length;
+        await r.vault.lock();
+        expect(r.runners.single.running, isFalse);
+        expect(r.runners.single.disposedWhileLocked, isFalse);
+        expect(r.session.running, isFalse);
+        expect(s.dump().length, before, reason: 'nothing written while locked');
+        await r.vault.unlock(pass);
+        await Future<void>.delayed(Duration.zero);
+        expect(r.runners.length, 2);
+        expect(r.runners.last.running, isTrue);
+        expect(r.session.running, isTrue);
+      },
+    );
 
-    test('unlock retries a start that failed; a connector update does not',
-        () async {
-      final s = MemVaultStorage();
-      final v = makeVault(s);
-      await v.setUp(pass);
-      final r = SessionRig(v, s)..failFirstStart = true;
-      r.link.connect();
-      await r.session.init();
-      await r.session.join(cases.inviteText);
-      expect(r.session.running, isFalse);
-      expect(r.runners, hasLength(1));
-      (r.session.host as FakeHost).notifier.notifyListeners();
-      await Future<void>.delayed(Duration.zero);
-      expect(r.runners, hasLength(1));
-      await r.vault.lock();
-      await r.vault.unlock(pass);
-      await Future<void>.delayed(Duration.zero);
-      expect(r.runners, hasLength(2));
-      expect(r.session.running, isTrue);
-    });
+    test(
+      'unlock retries a start that failed; a connector update does not',
+      () async {
+        final s = MemVaultStorage();
+        final v = makeVault(s);
+        await v.setUp(pass);
+        final r = SessionRig(v, s)..failFirstStart = true;
+        r.link.connect();
+        await r.session.init();
+        await r.session.join(cases.inviteText);
+        expect(r.session.running, isFalse);
+        expect(r.runners, hasLength(1));
+        (r.session.host as FakeHost).notifier.notifyListeners();
+        await Future<void>.delayed(Duration.zero);
+        expect(r.runners, hasLength(1));
+        await r.vault.lock();
+        await r.vault.unlock(pass);
+        await Future<void>.delayed(Duration.zero);
+        expect(r.runners, hasLength(2));
+        expect(r.session.running, isTrue);
+      },
+    );
 
     test('a lock during a start leaves no runner running', () async {
       final gate = Completer<void>();

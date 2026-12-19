@@ -128,6 +128,28 @@ class _MeshkeepChannelScreenState extends State<MeshkeepChannelScreen> {
                     ),
                   ),
                 ),
+              if (s.radioLacksHeldChannel)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          MkText.radioMissingChannel,
+                          key: const Key('meshkeep-radio-missing'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 14,
+                            height: 20 / 14,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => s.sendInviteToRadio(),
+                        child: const Text(MkText.sendInvite),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
                 child: s.items.isEmpty
                     ? const Center(child: Text(MkText.empty))

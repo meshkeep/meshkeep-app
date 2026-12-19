@@ -76,6 +76,20 @@ class IdbVaultStorage implements VaultStorage {
   Future<void> delete(String bucket, String key) =>
       _write((s) => s.delete(_k(bucket, key).toJS));
 
+  @override
+  Future<void> batch(
+    String bucket, {
+    Map<String, Uint8List> puts = const {},
+    Set<String> deletes = const {},
+  }) => _write((s) {
+    for (final k in deletes) {
+      s.delete(_k(bucket, k).toJS);
+    }
+    for (final e in puts.entries) {
+      s.put(e.value.toJS, _k(bucket, e.key).toJS);
+    }
+  });
+
   /// Walks a cursor over [range] in one readonly transaction, so keys and
   /// values always come from the same snapshot.
   Future<void> _scan(

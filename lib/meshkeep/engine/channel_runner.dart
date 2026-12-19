@@ -49,6 +49,9 @@ abstract class ChannelRunner {
   /// What the core has heard from a pinned depot; null if not pinned.
   DepotObservation? depotObservation(Uint8List depot);
 
+  /// True when [item] is one of this phone's own sends.
+  bool isOwn(ViewItem item);
+
   /// Completes once every input so far has been handled.
   Future<void> settled();
 
@@ -92,9 +95,12 @@ EngineChoice engineChoiceFor(RadioState? radio, int channelHash) {
 }
 
 class EngineRunner implements ChannelRunner {
-  EngineRunner(this.engine);
+  EngineRunner(this.engine, {this.ownKey});
 
   final MeshkeepChannelEngine engine;
+
+  /// The companion's public key, whose prefix names its own sends.
+  final Uint8List? ownKey;
 
   @override
   Stream<MemberEvent> get events => engine.events;
@@ -138,6 +144,17 @@ class EngineRunner implements ChannelRunner {
   @override
   DepotObservation? depotObservation(Uint8List depot) =>
       engine.depotObservation(depot);
+
+  @override
+  bool isOwn(ViewItem item) {
+    final key = ownKey;
+    final id = item.id;
+    if (key == null || id == null) return false;
+    for (var n = 0; n < id.senderPrefix.length && n < 4; n++) {
+      if (n >= key.length || id.senderPrefix[n] != key[n]) return false;
+    }
+    return true;
+  }
 
   @override
   Future<void> settled() => engine.settled();

@@ -19,6 +19,8 @@ import '../engine/clock.dart';
 import '../engine/record_store.dart';
 import '../export/export_log.dart';
 import '../invite/invite_preview.dart';
+import '../radio/radio_channel_engine.dart';
+import '../radio/radio_cursor_store.dart';
 import '../radio/radio_session.dart';
 import '../radio/radio_state.dart';
 import 'core_version.dart';
@@ -40,6 +42,18 @@ typedef RunnerFactory =
       required InviteTerms terms,
       required Uint8List senderPrefix,
       required String slotName,
+    });
+
+/// Builds the radio-backed channel runner. Tests give a fake, or omit it to
+/// keep the stock-companion path only.
+typedef RadioRunnerFactory =
+    ChannelRunner Function({
+      required MeshkeepHost host,
+      required RadioSession radio,
+      required RadioCursorStore store,
+      required String radioKey,
+      required Invite invite,
+      required int channelHash,
     });
 
 /// `MK ` plus the event name, cut to 31 UTF-8 bytes on a character boundary.
@@ -81,6 +95,7 @@ class MeshkeepSession extends ChangeNotifier {
     required this.clock,
     required this.store,
     required this.makeRunner,
+    this.makeRadioRunner,
     this.radio,
   });
 
@@ -88,6 +103,7 @@ class MeshkeepSession extends ChangeNotifier {
   final EngineClock clock;
   final MeshkeepSessionStore store;
   final RunnerFactory makeRunner;
+  final RadioRunnerFactory? makeRadioRunner;
 
   /// The connected radio's Meshkeep detection and channel list, when this
   /// build has one. Tests without a radio keep the stock-companion path.
@@ -111,7 +127,11 @@ class MeshkeepSession extends ChangeNotifier {
   bool _startFailed = false;
   int? _runnerStartMono;
   bool _initialised = false;
+  bool _runnerIsRadio = false;
   Uint8List? _scopeSent;
+  String? _pendingInviteText;
+  ChannelRunner? _drainRunner;
+  StreamSubscription<MemberEvent>? _drainEvents;
 
   /// The channel joined, or null.
   Invite? get invite => _invite;
@@ -122,6 +142,33 @@ class MeshkeepSession extends ChangeNotifier {
 
   /// The one-line status row for the radio, or null when there is none.
   String? get radioStatusText => radio?.state.statusText;
+
+  /// True when the connected Meshkeep radio lacks the channel this app holds
+  /// and the app can send its invite.
+  bool get radioLacksHeldChannel {
+    final inv = _invite;
+    final r = radio;
+    if (inv == null || r == null || makeRadioRunner == null) return false;
+    final st = r.state;
+    if (st.kind != RadioKind.meshkeep ||
+        st.needsAppUpdate ||
+        !st.advertisesOutboxAndSync ||
+        !st.channelsKnown) {
+      return false;
+    }
+    return !st.holds(channelHash(secret: inv.secret));
+  }
+
+  /// Sends the held invite to the connected Meshkeep radio with CONFIGURE.
+  Future<bool> sendInviteToRadio() async {
+    final inv = _invite;
+    final r = radio;
+    if (inv == null || r == null || !radioLacksHeldChannel) return false;
+    final ok = await r.configureInvite(buildInvite(invite: inv));
+    if (!ok) return _refuse(MkText.joinFailed);
+    await r.settled();
+    return true;
+  }
 
   bool get joined => _invite != null;
 
@@ -163,17 +210,22 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> init() async {
     if (_initialised) return;
     _initialised = true;
-    final r = radio;
-    if (r != null) {
-      r.addListener(_onRadio);
-      r.start();
-    }
     _log = ExportLog(await store.loadLog());
     final text = await store.loadInvite();
     final p = text == null ? null : previewInvite(text);
     if (p != null) {
       _invite = p.invite;
       MeshkeepHidden.hide(p.invite.secret);
+    }
+    final r = radio;
+    if (r != null) {
+      try {
+        r.cursorStore = await store.openRadioStore();
+      } catch (_) {
+        // Keep the in-memory cursor store; the radio session still works.
+      }
+      r.addListener(_onRadio);
+      r.start();
     }
     _readiness = host.link.readiness.listen(_onReadiness);
     host.changes.addListener(_hostChanged);
@@ -193,7 +245,23 @@ class MeshkeepSession extends ChangeNotifier {
     if (!host.link.isReady || host.ownKey == null) {
       return _refuse(MkText.connectFirst);
     }
-    if (pickSlot(host.link, p.invite.secret).index == null) {
+    final rs = radio?.state;
+    final onMeshkeep =
+        radio != null &&
+        makeRadioRunner != null &&
+        rs != null &&
+        rs.kind == RadioKind.meshkeep &&
+        !rs.needsAppUpdate &&
+        rs.advertisesOutboxAndSync;
+    if (onMeshkeep) {
+      if (rs.channelsKnown) {
+        final ok = await radio!.configureInvite(p.text);
+        if (!ok) return _refuse(MkText.joinFailed);
+        await radio!.settled();
+      } else {
+        _pendingInviteText = p.text;
+      }
+    } else if (pickSlot(host.link, p.invite.secret).index == null) {
       return _refuse(noFreeSlotMessage);
     }
     await store.saveInvite(p.text);
@@ -217,19 +285,35 @@ class MeshkeepSession extends ChangeNotifier {
     try {
       // A start in flight finishes first, so it cannot leave a runner behind.
       await _startDone;
+      final hash = channelHash(secret: inv.secret);
+      final choice = engineChoiceFor(radio?.state, hash);
+      final useRadio =
+          radio != null &&
+          makeRadioRunner != null &&
+          (_runnerIsRadio || choice == EngineChoice.radio);
       final slot = _runner?.slot ?? pickSlot(host.link, inv.secret).index;
       await _stop();
-      // Only the slot that holds this channel is cleared.
-      try {
-        for (final s in host.link.slots) {
-          if (s.index == slot && listEquals(s.secret, inv.secret)) {
-            await host.link.setSlot(s.index, '', Uint8List(16));
-          }
+      if (useRadio) {
+        final ok = await radio!.configureRemove(hash);
+        if (!ok) {
+          _leaving = false;
+          unawaited(_maybeStart());
+          return _refuse(MkText.leaveFailed);
         }
-      } catch (_) {
-        _leaving = false;
-        unawaited(_maybeStart());
-        return _refuse(MkText.leaveFailed);
+        await radio!.settled();
+      } else {
+        // Only the slot that holds this channel is cleared.
+        try {
+          for (final s in host.link.slots) {
+            if (s.index == slot && listEquals(s.secret, inv.secret)) {
+              await host.link.setSlot(s.index, '', Uint8List(16));
+            }
+          }
+        } catch (_) {
+          _leaving = false;
+          unawaited(_maybeStart());
+          return _refuse(MkText.leaveFailed);
+        }
       }
       try {
         await store.clear();
@@ -290,6 +374,8 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> settled() async => _runner?.settled();
 
   bool isOwn(ViewItem i) {
+    final r = _runner;
+    if (r != null) return r.isOwn(i);
     final key = host.ownKey;
     final id = i.id;
     if (key == null || id == null) return false;
@@ -343,13 +429,16 @@ class MeshkeepSession extends ChangeNotifier {
         channelHash(secret: inv.secret),
       );
       // A newer radio runs no app engine. A radio that holds the channel
-      // starts no new engine; an app engine already running from a stock
+      // starts no new app engine; an app engine already running from a stock
       // connection stops when its outbox is empty, else it only drains that
       // outbox and drops member sync and new sends.
       if (choice == EngineChoice.blocked) {
         if (_runner != null && !_starting) unawaited(_stopRunner());
+      } else if (choice == EngineChoice.app && _runnerIsRadio && !_starting) {
+        unawaited(_stopRunner());
       } else if (choice == EngineChoice.radio &&
           _runner != null &&
+          !_runnerIsRadio &&
           !_starting) {
         final r = _runner!;
         if (r.outboxEmpty) {
@@ -362,17 +451,47 @@ class MeshkeepSession extends ChangeNotifier {
     notifyListeners();
     final inv2 = _invite;
     if (inv2 != null && !_startFailed && !_paused && !_leaving) {
-      final choice = engineChoiceFor(
-        radio?.state,
-        channelHash(secret: inv2.secret),
-      );
-      if (choice == EngineChoice.app) unawaited(_maybeStart());
+      final rs2 = radio?.state;
+      if (_pendingInviteText != null &&
+          rs2 != null &&
+          rs2.kind == RadioKind.meshkeep &&
+          rs2.channelsKnown &&
+          !rs2.needsAppUpdate &&
+          !_starting) {
+        unawaited(_sendPendingInvite());
+        return;
+      }
+      final choice = engineChoiceFor(rs2, channelHash(secret: inv2.secret));
+      if (choice == EngineChoice.app ||
+          (choice == EngineChoice.radio &&
+              makeRadioRunner != null &&
+              !_runnerIsRadio &&
+              _runner == null)) {
+        unawaited(_maybeStart());
+      }
     }
+  }
+
+  Future<void> _sendPendingInvite() async {
+    final text = _pendingInviteText;
+    if (text == null || radio == null || _leaving) return;
+    _pendingInviteText = null;
+    final ok = await radio!.configureInvite(text);
+    if (!ok) {
+      _notice = MkText.joinFailed;
+      notifyListeners();
+      return;
+    }
+    await radio!.settled();
+    if (_invite != null && !_paused && !_leaving) unawaited(_maybeStart());
   }
 
   Future<void> _stopRunner() async {
     await _stop();
     notifyListeners();
+    if (_invite != null && !_startFailed && !_paused && !_leaving) {
+      unawaited(_maybeStart());
+    }
   }
 
   void _hostChanged() {
@@ -402,11 +521,43 @@ class MeshkeepSession extends ChangeNotifier {
     }
     if (key == null || !host.link.isReady) return;
     final hash = channelHash(secret: inv.secret);
-    if (engineChoiceFor(radio?.state, hash) != EngineChoice.app) return;
+    final choice = engineChoiceFor(radio?.state, hash);
+    final startRadio = choice == EngineChoice.radio && makeRadioRunner != null;
+    final startApp = choice == EngineChoice.app;
+    if (!startRadio && !startApp) return;
     _starting = true;
     final done = Completer<void>();
     _startDone = done.future;
     try {
+      if (startRadio) {
+        final rad = radio!;
+        final r = makeRadioRunner!(
+          host: host,
+          radio: rad,
+          store: rad.cursorStore,
+          radioKey: rad.radioKey ?? hexOf(key),
+          invite: inv,
+          channelHash: hash,
+        );
+        _events = r.events.listen(_onEvent);
+        _runner = r;
+        _runnerIsRadio = true;
+        _runnerStartMono = clock.monoMs;
+        await r.start();
+        await r.settled();
+        if (engineChoiceFor(radio?.state, hash) != EngineChoice.radio &&
+            radio != null &&
+            _runner == r) {
+          await _stop();
+          notifyListeners();
+          return;
+        }
+        if (_notice == MkText.startFailed) _notice = null;
+        _refresh();
+        notifyListeners();
+        await _maybeStartDrain(inv, key);
+        return;
+      }
       final name =
           '${hexOf(key.sublist(0, 4))}-'
           '${hexOf(inv.secret.sublist(0, 4))}';
@@ -425,6 +576,7 @@ class MeshkeepSession extends ChangeNotifier {
       );
       _events = r.events.listen(_onEvent);
       _runner = r;
+      _runnerIsRadio = false;
       _runnerStartMono = clock.monoMs;
       await r.start();
       await r.settled();
@@ -452,6 +604,59 @@ class MeshkeepSession extends ChangeNotifier {
       _starting = false;
       done.complete();
     }
+  }
+
+  /// Starts a drain-only stock-path runner beside the radio runner when this
+  /// channel's stock records still hold queued messages (#338).
+  Future<void> _maybeStartDrain(Invite inv, Uint8List key) async {
+    if (_paused || _leaving || _drainRunner != null) return;
+    final name =
+        '${hexOf(key.sublist(0, 4))}-${hexOf(inv.secret.sublist(0, 4))}';
+    try {
+      final records = await store.openRecords(name);
+      final saved = await records.loadRecords();
+      if (!saved.keys.any((k) => k.class_ == 2)) return;
+      if (_paused ||
+          _leaving ||
+          _runner == null ||
+          !_runnerIsRadio ||
+          _drainRunner != null) {
+        return;
+      }
+      final scope = host.scopeKey;
+      _scopeSent = scope;
+      final r = makeRunner(
+        host: host,
+        records: records,
+        invite: inv,
+        terms: scopedTerms(inv, scope),
+        senderPrefix: Uint8List.fromList(key.sublist(0, 4)),
+        slotName: meshkeepSlotName(inv.eventName),
+      );
+      r.drainOnly();
+      _drainRunner = r;
+      _drainEvents = r.events.listen(_onDrainEvent);
+      await r.start();
+      await r.settled();
+      if (_drainRunner == r && r.outboxEmpty) await _stopDrain();
+    } catch (_) {
+      // Tried again at the next radio reconnect.
+    }
+  }
+
+  void _onDrainEvent(MemberEvent e) {
+    _onEvent(e);
+    final r = _drainRunner;
+    if (r != null && r.outboxEmpty) unawaited(_stopDrain());
+  }
+
+  Future<void> _stopDrain() async {
+    final r = _drainRunner;
+    final sub = _drainEvents;
+    _drainRunner = null;
+    _drainEvents = null;
+    await sub?.cancel();
+    await r?.dispose();
   }
 
   /// Web build: stops the channel runner before the vault forgets its key,
@@ -486,10 +691,12 @@ class MeshkeepSession extends ChangeNotifier {
   Future<void> _stop() async {
     final r = _runner;
     _runner = null;
+    _runnerIsRadio = false;
     _runnerStartMono = null;
     await _events?.cancel();
     _events = null;
     await r?.dispose();
+    await _stopDrain();
   }
 
   void _onEvent(MemberEvent e) {
@@ -563,6 +770,7 @@ class MeshkeepSession extends ChangeNotifier {
     final r = _runner;
     final rad = radio;
     if (inv == null || r == null || rad == null) return;
+    if (_runnerIsRadio) return;
     if (!r.isDraining || !r.outboxEmpty) return;
     if (engineChoiceFor(rad.state, channelHash(secret: inv.secret)) !=
         EngineChoice.radio) {
@@ -634,6 +842,8 @@ class MeshkeepSession extends ChangeNotifier {
     radio?.removeListener(_onRadio);
     radio?.dispose();
     unawaited(_runner?.dispose());
+    _drainEvents?.cancel();
+    unawaited(_drainRunner?.dispose());
     super.dispose();
   }
 }
@@ -660,4 +870,24 @@ RunnerFactory engineRunnerFactory(EngineClock clock, MkRngMaker rng) =>
         slotName: slotName,
         rng: rng,
       ),
+      ownKey: host.ownKey,
+    );
+
+/// The runner for a channel a Meshkeep radio runs.
+RadioRunnerFactory radioRunnerFactory(EngineClock clock) =>
+    ({
+      required host,
+      required radio,
+      required store,
+      required radioKey,
+      required invite,
+      required channelHash,
+    }) => RadioChannelEngine(
+      radio: radio,
+      clock: clock,
+      store: store,
+      radioKey: radioKey,
+      secret: invite.secret,
+      channelHash: channelHash,
+      depots: invite.depots,
     );

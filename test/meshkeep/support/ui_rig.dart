@@ -16,6 +16,7 @@ import 'package:meshcore_open/meshkeep/engine/channel_engine.dart';
 import 'package:meshcore_open/meshkeep/engine/channel_runner.dart';
 import 'package:meshcore_open/meshkeep/engine/companion_link.dart';
 import 'package:meshcore_open/meshkeep/engine/record_store.dart';
+import 'package:meshcore_open/meshkeep/radio/radio_cursor_store.dart';
 import 'package:meshcore_open/meshkeep/ui/hidden_channels.dart';
 import 'package:meshcore_open/meshkeep/ui/host.dart';
 import 'package:meshcore_open/meshkeep/ui/session.dart';
@@ -84,6 +85,9 @@ class FakeHost implements MeshkeepHost {
 }
 
 class MemSessionStore implements MeshkeepSessionStore {
+  MemSessionStore({RadioCursorStore? radioStore})
+    : radioStore = radioStore ?? MemoryRadioCursorStore();
+
   String? invite;
   final List<String> log = [];
   final MemoryStore records = MemoryStore();
@@ -126,6 +130,11 @@ class MemSessionStore implements MeshkeepSessionStore {
     await openGate?.future;
     return records;
   }
+
+  final RadioCursorStore radioStore;
+
+  @override
+  Future<RadioCursorStore> openRadioStore() async => radioStore;
 }
 
 class FakeRunner implements ChannelRunner {
@@ -162,6 +171,16 @@ class FakeRunner implements ChannelRunner {
 
   @override
   DepotObservation? depotObservation(Uint8List depot) => null;
+
+  @override
+  bool isOwn(ViewItem item) {
+    final id = item.id;
+    if (id == null) return false;
+    for (var n = 0; n < id.senderPrefix.length && n < 4; n++) {
+      if (id.senderPrefix[n] != ownPrefix[n]) return false;
+    }
+    return true;
+  }
 
   @override
   List<ViewItem> viewItems() => List.of(items);

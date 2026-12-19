@@ -1,58 +1,73 @@
 // Meshkeep: the radio session after the stock handshake (meshkeep-spec#329,
 // companion protocol). It probes the radio, sets its clock, reads the journal
-// for the channels the radio holds, asks for a full ReportState when the
-// journal cannot name them, and renews after each stock handshake command.
-//
-// S22 only learns which channels the radio holds. Applying the other events
-// and storing the cursor durably belong to S23.
+// from the durable cursor, applies each event with its cursor in one durable
+// step (meshkeep-spec#330), asks for a full ReportState when the journal
+// cannot name the channels, and renews after each stock handshake command.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import '../bridge/api/provision.dart';
 import '../bridge/api/radio.dart';
+import '../bridge/api/store.dart';
 import '../engine/clock.dart';
 import '../provision/frames.dart';
+import 'radio_cursor_store.dart';
 import 'radio_probe.dart';
 import 'radio_state.dart';
 
 const int _opReadEvents = 0x06;
 const int _pushEventKind = 0x01;
 
-class _RadioMemo {
-  _RadioMemo({
-    required this.journalId,
-    required this.cursor,
-    required this.channels,
-    required this.listKnown,
-  });
-
-  int journalId;
-  int cursor;
-  Map<int, String> channels;
-  bool listKnown;
-}
-
 class _SentReadEvents {
-  _SentReadEvents(this.journalId, this.cursor, this.hadMemo);
+  _SentReadEvents(this.journalId, this.cursor, this.hadCursor, this.listKnown);
 
   final int journalId;
   final int cursor;
-  final bool hadMemo;
+  final bool hadCursor;
+  final bool listKnown;
+}
+
+/// One journal event after its effects and cursor were stored durably.
+class AppliedRadioEvent {
+  const AppliedRadioEvent(this.sequence, this.event, this.journalId);
+
+  final int sequence;
+  final RadioEvent? event;
+  final int journalId;
 }
 
 /// One radio connection's Meshkeep detection and event session.
 class RadioSession extends ChangeNotifier {
-  RadioSession({required this.link, required this.clock})
-    : _probe = RadioProbe(clock: clock);
+  RadioSession({
+    required this.link,
+    required this.clock,
+    RadioCursorStore? cursorStore,
+  }) : cursorStore = cursorStore ?? MemoryRadioCursorStore(),
+       _probe = RadioProbe(clock: clock);
 
   final RadioConnection link;
   final EngineClock clock;
   final RadioProbe _probe;
 
+  RadioCursorStore cursorStore;
+
+  final _applied = StreamController<AppliedRadioEvent>.broadcast(sync: true);
+  final _gaps = StreamController<void>.broadcast(sync: true);
+
+  /// Journal events whose effects and cursor were durably stored, in order.
+  Stream<AppliedRadioEvent> get events => _applied.stream;
+
+  /// A GAP was reported and ReportState sent for all channels.
+  Stream<void> get gaps => _gaps.stream;
+
   RadioState _state = const RadioState();
   RadioState get state => _state;
+
+  /// The connected radio's public key as hex, once known.
+  String? get radioKey => _radioKey ?? link.radioKey;
 
   /// Steps that threw. Kept for tests and diagnostics; the session retries on
   /// the next handshake or radio change.
@@ -74,12 +89,14 @@ class RadioSession extends ChangeNotifier {
   bool _channelsKnown = false;
   Map<int, String> _held = {};
   String? _radioKey;
-  final Map<String, _RadioMemo> _memo = {};
 
-  // Journal stream.
+  // Journal stream and its durable cursor.
   RadioEventReader? _reader;
   int _journalId = 0;
+  int _cursorJournalId = 0;
   int _cursor = 0;
+  bool _commitBlocked = false;
+  Future<void>? _eventWork;
   int _reportFrom = 0;
   bool _reporting = false;
   Map<int, String> _reportBuild = {};
@@ -92,6 +109,7 @@ class RadioSession extends ChangeNotifier {
   EngineTimer? _exchangeTimer;
   bool _awaitingReadEvents = false;
   _SentReadEvents? _sentReadEvents;
+  final List<Completer<void>> _opWaiters = [];
 
   void start() {
     if (_started) return;
@@ -107,17 +125,88 @@ class RadioSession extends ChangeNotifier {
     }
   }
 
-  /// Completes once every started probe or renewal has finished.
+  /// Completes once every started probe, renewal and event commit has
+  /// finished.
   Future<void> settled() async {
-    for (var i = 0; i < 65536 && _busy; i++) {
-      await Future<void>.value();
+    for (var round = 0; round < 65536; round++) {
+      final work = _eventWork;
+      if (work != null) await work;
+      for (var i = 0; i < 4; i++) {
+        await Future<void>.value();
+      }
+      if (!_busy && identical(work, _eventWork)) {
+        for (var i = 0; i < 8; i++) {
+          await Future<void>.value();
+        }
+        if (!_busy && identical(work, _eventWork)) return;
+      }
     }
-    for (var i = 0; i < 8; i++) {
-      await Future<void>.value();
+  }
+
+  /// Runs a meshkeep op once the session is idle; false on stock or failure.
+  Future<bool> _sessionOp(ProvExchange Function(ProvClient) build) async {
+    while (true) {
+      if (!_started || !link.isConnected) return false;
+      if (_kind == RadioKind.stock || _needsAppUpdate) return false;
+      if (!_busy &&
+          !_commitBlocked &&
+          _kind == RadioKind.meshkeep &&
+          _hello != null &&
+          _client != null) {
+        break;
+      }
+      await _nextOpWake();
     }
-    for (var i = 0; i < 65536 && _busy; i++) {
-      await Future<void>.value();
+    _busy = true;
+    ProvResponse? resp;
+    try {
+      final client = _client!;
+      resp = await _runExchange(build(client));
+    } catch (_) {
+      resp = null;
+    } finally {
+      _busy = false;
+      _pokeOps();
     }
+    _maybeWork();
+    return resp != null && resp.status == statusOk;
+  }
+
+  Future<void> _nextOpWake() {
+    final c = Completer<void>();
+    _opWaiters.add(c);
+    return c.future;
+  }
+
+  void _pokeOps() {
+    final waiters = List.of(_opWaiters);
+    _opWaiters.clear();
+    for (final c in waiters) {
+      if (!c.isCompleted) c.complete();
+    }
+  }
+
+  /// Sends CONFIGURE kind 2 with an invite.
+  Future<bool> configureInvite(String text) {
+    final bytes = utf8.encode(text);
+    return _sessionOp((c) => c.configureInvite(text: bytes));
+  }
+
+  /// Sends CONFIGURE kind 3 removing [channel].
+  Future<bool> configureRemove(int channel) =>
+      _sessionOp((c) => c.configureRemove(ch: channel));
+
+  /// Sends one core command through COMMAND.
+  Future<bool> command(RadioCommand cmd) {
+    final hello = _hello;
+    if (hello == null) return Future.value(false);
+    Uint8List bytes;
+    try {
+      bytes = encodeCommand(cmd: cmd, peerVersion: hello.commandVersion);
+    } catch (_) {
+      return Future.value(false);
+    }
+    return _sessionOp((c) => c.command(bytes: bytes));
   }
 
   @override
@@ -126,6 +215,10 @@ class RadioSession extends ChangeNotifier {
     _handshakeSub?.cancel();
     link.changes.removeListener(_onLinkChanged);
     _abortExchange();
+    _started = false;
+    _pokeOps();
+    _applied.close();
+    _gaps.close();
     link.dispose();
     super.dispose();
   }
@@ -163,25 +256,33 @@ class RadioSession extends ChangeNotifier {
     _reportBuild = {};
     _reporting = false;
     _journalId = 0;
+    _cursorJournalId = 0;
     _cursor = 0;
+    _commitBlocked = false;
     _radioKey = null;
     _client = null;
     _handshakePending = false;
     _emit();
+    _pokeOps();
   }
 
   void _onHandshake() {
     if (!link.isConnected) return;
     if (_state.kind == RadioKind.stock || _needsAppUpdate) return;
     _handshakePending = true;
+    _pokeOps();
     _maybeWork();
   }
 
   void _maybeWork() {
     if (_busy || !_started) return;
-    if (!link.isConnected || !_handshakePending) return;
+    if (!link.isConnected || !_handshakePending) {
+      _pokeOps();
+      return;
+    }
     if (_state.kind == RadioKind.stock || _needsAppUpdate) {
       _handshakePending = false;
+      _pokeOps();
       return;
     }
     if (!link.idle) return;
@@ -192,6 +293,7 @@ class RadioSession extends ChangeNotifier {
     });
     step.whenComplete(() {
       _busy = false;
+      _pokeOps();
       _maybeWork();
     });
   }
@@ -310,6 +412,7 @@ class RadioSession extends ChangeNotifier {
     }
     final renewal = _state.kind == RadioKind.meshkeep && _hello != null;
     _reader = null;
+    _commitBlocked = false;
     final result = await _probe.probe(link, f);
     switch (result.outcome) {
       case RadioProbeOutcome.stock:
@@ -336,22 +439,37 @@ class RadioSession extends ChangeNotifier {
       }
     }
 
-    final memo = key == null ? null : _memo[key];
-    final journalId = memo?.journalId ?? 0;
-    final cursor = memo?.cursor ?? 0;
-    if (memo != null) {
-      _held = Map.of(memo.channels);
-      if (!renewal) _channelsKnown = false;
-    } else if (!renewal) {
+    RadioCursor? stored;
+    if (key != null) {
+      try {
+        stored = await cursorStore.loadCursor(key);
+      } catch (_) {
+        stored = null;
+      }
+    }
+    if (stored != null) {
+      _held = Map.of(stored.channels);
+      _channelsKnown = stored.listKnown;
+      _cursorJournalId = stored.journalId;
+      _cursor = stored.nextSequence;
+    } else {
       _held = {};
       _channelsKnown = false;
+      _cursorJournalId = hello.journalId;
+      _cursor = 0;
     }
-    _cursor = cursor;
+    final journalId = stored?.journalId ?? 0;
+    final cursor = stored?.nextSequence ?? 0;
     _reader = RadioEventReader(next: cursor);
     _emit();
 
     _awaitingReadEvents = true;
-    _sentReadEvents = _SentReadEvents(journalId, cursor, memo != null);
+    _sentReadEvents = _SentReadEvents(
+      journalId,
+      cursor,
+      stored != null,
+      stored?.listKnown ?? false,
+    );
     final resp = await _clientExchange(
       (c) => c.readEvents(journalId: journalId, cursor: cursor),
     );
@@ -359,6 +477,7 @@ class RadioSession extends ChangeNotifier {
     _sentReadEvents = null;
     if (resp == null) {
       _reader = null;
+      _client = null;
       _reporting = false;
       _reportDone = null;
       _held = {};
@@ -390,6 +509,7 @@ class RadioSession extends ChangeNotifier {
         _reportDone = null;
         if (done != null && !done.isCompleted) done.complete();
         _reader = null;
+        _client = null;
         _emit();
         return;
       }
@@ -402,6 +522,7 @@ class RadioSession extends ChangeNotifier {
           _reportDone = null;
           if (done != null && !done.isCompleted) done.complete();
           _reader = null;
+          _client = null;
           _emit();
         }
         return;
@@ -409,7 +530,7 @@ class RadioSession extends ChangeNotifier {
       final done = _reportDone;
       if (_reporting && done != null) await done.future;
     }
-    _client = null;
+    _pokeOps();
   }
 
   void _onReadEventsReplyFrame(Uint8List frame) {
@@ -421,18 +542,26 @@ class RadioSession extends ChangeNotifier {
     if (reader == null) return;
     reader.restart(status: status, reply: parsed);
     final sent = _sentReadEvents;
-    if (status == statusOk && (sent?.hadMemo ?? false)) {
-      final key = _radioKey;
-      final memo = key == null ? null : _memo[key];
-      if (memo != null) {
-        _held = Map.of(_held);
-        _channelsKnown = memo.listKnown;
-        _emit();
+    if (status == statusOk && (sent?.hadCursor ?? false)) {
+      _cursorJournalId = sent!.journalId;
+      _cursor = sent.cursor;
+      _held = Map.of(_held);
+      _channelsKnown = sent.listKnown;
+      _emit();
+      if (_channelsKnown) return;
+    } else {
+      // GAP, or no stored cursor: the journal cannot be trusted to name
+      // every channel, so ask for a full ReportState and collect up to
+      // ReportDone. A new journal, or a cursor above its next sequence,
+      // starts the applied cursor afresh; events already at or below the old
+      // cursor for the same journal are skipped.
+      if (sent == null ||
+          sent.journalId != _journalId ||
+          sent.cursor > parsed.nextSequence) {
+        _cursor = 0;
       }
-      return;
+      _cursorJournalId = _journalId;
     }
-    // GAP, or no stored cursor: the journal cannot be trusted to name every
-    // channel, so ask for a full ReportState and collect up to ReportDone.
     _channelsKnown = false;
     _held = {};
     _reportBuild = {};
@@ -442,77 +571,186 @@ class RadioSession extends ChangeNotifier {
     if (done == null || done.isCompleted) {
       _reportDone = Completer<void>();
     }
+    if (status != statusOk) _gaps.add(null);
     _emit();
   }
 
   void _onPush(Uint8List frame) {
+    if (_commitBlocked) return;
     final reader = _reader;
     if (reader == null) return;
     final record = reader.onFrame(frame: frame);
     if (record == null) return;
-    _handleEventRecord(record);
+    final prev = _eventWork;
+    final next =
+        (prev == null
+                ? Future<void>.value()
+                : prev.then((_) => Future<void>.value()))
+            .then((_) => _processRecord(record))
+            .catchError((Object _) {
+              _faults++;
+            });
+    _eventWork = next;
   }
 
-  void _handleEventRecord(RadioEventRecord record) {
+  List<HistoryEntry> _eventEffects(RadioEvent e) {
+    switch (e.kind) {
+      case RadioEventKind.queued:
+        final id = e.id;
+        final ts = e.senderTs;
+        final text = e.text;
+        if (id == null || ts == null || text == null) return const [];
+        return [
+          HistoryEntry(
+            kind: HistoryKind.own,
+            message: id,
+            senderTs: ts,
+            text: text,
+          ),
+        ];
+      case RadioEventKind.state:
+        final id = e.id;
+        final state = e.state;
+        if (id == null || state == null) return const [];
+        return [
+          HistoryEntry(kind: HistoryKind.state, message: id, state: state),
+        ];
+      case RadioEventKind.message:
+        final id = e.id;
+        final ts = e.senderTs;
+        final text = e.text;
+        if (id == null || ts == null || text == null) return const [];
+        return [
+          HistoryEntry(
+            kind: HistoryKind.message,
+            message: id,
+            senderTs: ts,
+            text: text,
+            received: clock.unixS ?? ts,
+          ),
+        ];
+      case RadioEventKind.heard:
+        final payload = e.payload;
+        final received = e.received;
+        if (payload == null || received == null) return const [];
+        return [
+          HistoryEntry(
+            kind: HistoryKind.heard,
+            payload: payload,
+            received: received,
+          ),
+        ];
+      default:
+        return const [];
+    }
+  }
+
+  Future<void> _processRecord(RadioEventRecord record) async {
+    if (_commitBlocked) return;
     final seq = record.sequence;
-    _cursor = seq + 1;
     RadioEvent? event;
     try {
       event = decodeEvent(bytes: record.bytes);
     } catch (_) {
       event = null;
     }
+    final journalId = _journalId;
+    if (_cursorJournalId == journalId && seq < _cursor) {
+      return;
+    }
+    var nextHeld = Map<int, String>.of(_held);
+    var nextReportBuild = Map<int, String>.of(_reportBuild);
+    var nextReporting = _reporting;
+    var nextChannelsKnown = _channelsKnown;
+    var completedReport = false;
     if (event != null) {
       switch (event.kind) {
         case RadioEventKind.channel:
           final ch = event.channel;
           if (ch != null) {
             final name = event.name ?? '';
-            if (_reporting) {
-              if (seq >= _reportFrom) _reportBuild[ch] = name;
+            if (nextReporting) {
+              if (seq >= _reportFrom) nextReportBuild[ch] = name;
             } else {
-              _held = Map.of(_held)..[ch] = name;
+              nextHeld[ch] = name;
             }
           }
         case RadioEventKind.channelRemoved:
           final ch = event.channel;
           if (ch != null) {
-            if (_reporting) {
-              if (seq >= _reportFrom) _reportBuild.remove(ch);
+            if (nextReporting) {
+              if (seq >= _reportFrom) nextReportBuild.remove(ch);
             } else {
-              _held = Map.of(_held)..remove(ch);
+              nextHeld.remove(ch);
             }
           }
         case RadioEventKind.reportDone:
-          if (_reporting && seq >= _reportFrom) {
-            _reporting = false;
-            _channelsKnown = true;
-            _held = Map.of(_reportBuild);
-            _storeMemo();
-            final done = _reportDone;
-            _reportDone = null;
-            if (done != null && !done.isCompleted) done.complete();
-            _emit();
+          if (nextReporting && seq >= _reportFrom) {
+            nextReporting = false;
+            nextChannelsKnown = true;
+            nextHeld = Map.of(nextReportBuild);
+            completedReport = true;
           }
         default:
           break;
       }
     }
-    if (!_reporting && _channelsKnown) {
-      _storeMemo();
-      _emit();
-    }
-  }
-
-  void _storeMemo() {
+    final effects = event == null
+        ? const <HistoryEntry>[]
+        : _eventEffects(event);
     final key = _radioKey;
-    if (key == null) return;
-    _memo[key] = _RadioMemo(
-      journalId: _journalId,
-      cursor: _cursor,
-      channels: Map.of(_held),
-      listKnown: true,
-    );
+    final nextSeq = seq + 1;
+    if (key != null) {
+      try {
+        await cursorStore.commit(
+          radioKey: key,
+          cursor: RadioCursor(
+            journalId: journalId,
+            nextSequence: nextSeq,
+            listKnown: nextChannelsKnown,
+            channels: Map.unmodifiable(nextHeld),
+          ),
+          channel: effects.isEmpty ? null : event?.channel,
+          effects: effects,
+        );
+      } catch (_) {
+        _faults++;
+        _commitBlocked = true;
+        _reader = null;
+        _client = null;
+        _reporting = false;
+        _reportBuild = {};
+        final done = _reportDone;
+        _reportDone = null;
+        if (done != null && !done.isCompleted) done.complete();
+        _emit();
+        return;
+      }
+    }
+    if (_commitBlocked) return;
+    if (event != null &&
+        event.kind == RadioEventKind.channelRemoved &&
+        event.channel != null &&
+        key != null) {
+      try {
+        await cursorStore.pruneHistory(radioKey: key, channel: event.channel!);
+      } catch (_) {
+        _faults++;
+      }
+    }
+    _cursorJournalId = journalId;
+    _cursor = nextSeq;
+    _held = nextHeld;
+    _reportBuild = nextReportBuild;
+    _reporting = nextReporting;
+    _channelsKnown = nextChannelsKnown;
+    if (completedReport) {
+      final done = _reportDone;
+      _reportDone = null;
+      if (done != null && !done.isCompleted) done.complete();
+    }
+    _applied.add(AppliedRadioEvent(seq, event, journalId));
+    _emit();
   }
 
   void _setStock() {
@@ -526,7 +764,9 @@ class RadioSession extends ChangeNotifier {
     _reportBuild = {};
     _reporting = false;
     _reportDone = null;
+    _commitBlocked = false;
     _emit();
+    _pokeOps();
   }
 
   void _setNeedsUpdate(ProvHelloReply hello) {
@@ -540,7 +780,9 @@ class RadioSession extends ChangeNotifier {
     _reportBuild = {};
     _reporting = false;
     _reportDone = null;
+    _commitBlocked = false;
     _emit();
+    _pokeOps();
   }
 
   void _emit() {
