@@ -570,7 +570,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "meshkeep-core"
 version = "0.0.0"
-source = "git+https://github.com/meshkeep/meshkeep-core?rev=6ee625d204f0ca010061f1d6d22f194190024c99#6ee625d204f0ca010061f1d6d22f194190024c99"
+source = "git+https://github.com/meshkeep/meshkeep-core?rev=8b9bb6c1652c28816fdcac8f28e8c65bafce3b26#8b9bb6c1652c28816fdcac8f28e8c65bafce3b26"
 dependencies = [
  "aes",
  "chacha20poly1305",
