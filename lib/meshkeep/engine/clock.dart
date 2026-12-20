@@ -22,6 +22,10 @@ abstract class EngineClock {
 
   /// Calls [callback] once [monoMs] reaches [atMonoMs].
   EngineTimer at(int atMonoMs, void Function() callback);
+
+  /// Re-checks pending deadlines against [monoMs]. A clock whose timers
+  /// advance with it needs no work.
+  void recheck() {}
 }
 
 /// Milliseconds from a monotonic source that keeps counting while the phone
@@ -52,17 +56,25 @@ class SystemEngineClock implements EngineClock {
     return timer;
   }
 
-  /// Fires pending deadlines the monotonic clock has already reached. A Dart
-  /// timer stops while an Android phone is suspended, so call this when the
-  /// app resumes or the platform clock jumps.
+  /// Fires pending deadlines the monotonic clock has already reached and
+  /// re-arms the rest for the time left on it. A Dart timer stops while an
+  /// Android phone is suspended, so call this when the app resumes or the
+  /// platform clock jumps, and on radio frames while the app is in the
+  /// background.
+  @override
   void recheck() {
     final now = monoMs;
-    final due = _timers.where((t) => t.atMonoMs <= now).toList()
+    final pending = _timers.toList()
       ..sort((a, b) => a.atMonoMs.compareTo(b.atMonoMs));
-    for (final timer in due) {
+    for (final timer in pending) {
       if (!_timers.contains(timer)) continue;
-      _drop(timer);
-      timer.fireNow();
+      final remaining = timer.atMonoMs - now;
+      if (remaining <= 0) {
+        _drop(timer);
+        timer.fireNow();
+      } else {
+        timer.arm(remaining);
+      }
     }
   }
 
@@ -88,6 +100,7 @@ class _SystemTimer implements EngineTimer {
   Timer? _timer;
 
   void arm(int delayMs) {
+    _timer?.cancel();
     _timer = Timer(Duration(milliseconds: delayMs), _fire);
   }
 

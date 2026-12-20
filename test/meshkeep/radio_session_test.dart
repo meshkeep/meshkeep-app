@@ -13,6 +13,7 @@ import 'package:meshcore_open/meshkeep/bridge/api/test_radio.dart';
 import 'package:meshcore_open/meshkeep/bridge/api/types.dart';
 import 'package:meshcore_open/meshkeep/bridge/frb_generated.dart';
 import 'package:meshcore_open/meshkeep/engine/channel_runner.dart';
+import 'package:meshcore_open/meshkeep/engine/clock.dart';
 import 'package:meshcore_open/meshkeep/engine/record_store.dart';
 import 'package:meshcore_open/meshkeep/provision/frames.dart';
 import 'package:meshcore_open/meshkeep/radio/radio_session.dart';
@@ -146,6 +147,24 @@ void main() {
         (renewed[9] << 16) |
         (renewed[10] << 24);
     expect(cursor, radio.nextSequence());
+  });
+
+  test('each radio frame re-checks deadlines on the system clock', () async {
+    var platformMs = 1000;
+    final clock = SystemEngineClock(source: () => platformMs);
+    final radio = FakeRadio(seed: seedSession)..connect();
+    final radioSession = RadioSession(link: radio, clock: clock);
+    radioSession.start();
+    var fired = 0;
+    clock.at(platformMs + 60 * 1000, () => fired++);
+
+    // A background wake for a radio frame passes the deadline with no resume.
+    platformMs += 2 * 60 * 60 * 1000;
+    expect(fired, 0);
+    radio.injectFrame([respStockErr, 2]);
+    expect(fired, 1);
+
+    radioSession.dispose();
   });
 
   test('no HELLO goes out while a contact iteration runs', () async {
