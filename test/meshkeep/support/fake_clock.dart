@@ -62,6 +62,9 @@ class FakeClock implements EngineClock {
     return t;
   }
 
+  @override
+  void recheck() {}
+
   /// Moves time on, firing each timer as its time comes.
   void advance(int ms) {
     final end = mono + ms;
@@ -93,6 +96,9 @@ class FixedClock implements EngineClock {
   @override
   EngineTimer at(int atMonoMs, void Function() callback) =>
       throw UnimplementedError();
+
+  @override
+  void recheck() {}
 }
 
 class InertTimer implements EngineTimer {
@@ -111,6 +117,9 @@ class InertClock implements EngineClock {
 
   @override
   EngineTimer at(int atMonoMs, void Function() callback) => InertTimer();
+
+  @override
+  void recheck() {}
 }
 
 /// Every timeout passes at once.

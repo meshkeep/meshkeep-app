@@ -368,6 +368,9 @@ class RadioSession extends ChangeNotifier {
   // ---- frames and exchanges ----
 
   void _onFrame(Uint8List frame) {
+    // The background service keeps the link up with no resume callback, so a
+    // frame catches up deadlines that fell during suspend.
+    clock.recheck();
     if (frame.isEmpty) return;
     if (frame[0] == cmdMeshkeep &&
         frame.length >= 2 &&
