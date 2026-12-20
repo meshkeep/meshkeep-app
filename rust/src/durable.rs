@@ -325,7 +325,7 @@ impl<F: Fs> ChannelDir<F> {
 
     /// Appends one entry durably.
     pub fn append_history(&mut self, body: &[u8]) -> io::Result<()> {
-        self.append_entry_with(body, 2 * HISTORY_LIMIT, |mut all| {
+        self.append_entry_with(body, 2 * HISTORY_LIMIT, false, |mut all| {
             let drop = all.len().saturating_sub(HISTORY_LIMIT);
             all.drain(..drop);
             all
@@ -333,11 +333,14 @@ impl<F: Fs> ChannelDir<F> {
     }
 
     /// Appends one entry durably, compacting the whole log through [keep]
-    /// when it would reach `compact_at` entries.
+    /// when it would reach `compact_at` entries. With `grow_on_open`, a log
+    /// reopened near or above `compact_at` first doubles its current length,
+    /// so it compacts after the same number of appends as before the reopen.
     pub fn append_entry_with(
         &mut self,
         body: &[u8],
         compact_at: usize,
+        grow_on_open: bool,
         keep: impl FnOnce(Vec<Vec<u8>>) -> Vec<Vec<u8>>,
     ) -> io::Result<()> {
         if body.len() > usize::from(u16::MAX) {
@@ -355,7 +358,12 @@ impl<F: Fs> ChannelDir<F> {
         let limit = match self.entry_limit {
             Some(limit) => limit,
             None => {
-                let limit = compact_at.max(self.history_len.saturating_mul(2)).max(1);
+                let limit = if grow_on_open {
+                    compact_at.max(self.history_len.saturating_mul(2))
+                } else {
+                    compact_at
+                }
+                .max(1);
                 self.entry_limit = Some(limit);
                 limit
             }
@@ -906,7 +914,7 @@ mod tests {
         for ch in 1..=4u8 {
             for n in 0..HISTORY_LIMIT as u32 {
                 let body = encode_radio_commit(&cursor(seq), Some(ch), &[entry(n)]).unwrap();
-                d.append_entry_with(&body, compact_at, compact_radio_entries)
+                d.append_entry_with(&body, compact_at, true, compact_radio_entries)
                     .unwrap();
                 seq += 1;
             }
@@ -916,15 +924,43 @@ mod tests {
         // appends, each one write.
         let before = d.fs.step;
         let body = encode_radio_commit(&cursor(seq), Some(1), &[entry(9999)]).unwrap();
-        d.append_entry_with(&body, compact_at, compact_radio_entries)
+        d.append_entry_with(&body, compact_at, true, compact_radio_entries)
             .unwrap();
         assert_eq!(d.fs.step - before, 1, "one append, no rewrite");
         let before = d.fs.step;
         let body = encode_radio_commit(&cursor(seq + 1), Some(2), &[entry(9998)]).unwrap();
-        d.append_entry_with(&body, compact_at, compact_radio_entries)
+        d.append_entry_with(&body, compact_at, true, compact_radio_entries)
             .unwrap();
         assert_eq!(d.fs.step - before, 1, "one append, no rewrite");
         assert_eq!(d.load_log().unwrap().len(), 4 * HISTORY_LIMIT + 2);
+    }
+
+    #[test]
+    fn a_reopened_stock_log_compacts_at_twice_the_limit() {
+        let mut d = ChannelDir::open(MemFs::new(), Path::new(DIR)).unwrap();
+        for i in 0..(2 * HISTORY_LIMIT - 1) as u32 {
+            d.append_history(&i.to_le_bytes()).unwrap();
+        }
+        assert_eq!(d.load_log().unwrap().len(), 2 * HISTORY_LIMIT - 1);
+        let mut fs = d.into_fs();
+        fs.recover();
+        let mut d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
+        // The entry that takes the reopened log to 2 * HISTORY_LIMIT
+        // compacts it back to HISTORY_LIMIT.
+        d.append_history(&0u32.to_le_bytes()).unwrap();
+        assert_eq!(d.load_log().unwrap().len(), HISTORY_LIMIT);
+        // Further appends stay within the documented bound.
+        for i in 0..(2 * HISTORY_LIMIT) as u32 {
+            d.append_history(&i.to_le_bytes()).unwrap();
+            assert!(
+                d.load_log().unwrap().len() <= 2 * HISTORY_LIMIT,
+                "log grew past the documented bound"
+            );
+        }
+        let mut fs = d.into_fs();
+        fs.recover();
+        let d = ChannelDir::open(fs, Path::new(DIR)).unwrap();
+        assert!(d.history_len <= 2 * HISTORY_LIMIT);
     }
 
     #[test]

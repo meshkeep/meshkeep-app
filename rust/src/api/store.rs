@@ -520,7 +520,7 @@ impl ChannelStore {
         let body = encode_radio_commit(&cursor, channel, &effects)?;
         let compact_at = 4 * HISTORY_ENTRIES_KEPT as usize;
         self.dir
-            .append_entry_with(&body, compact_at, compact_radio_entries)
+            .append_entry_with(&body, compact_at, true, compact_radio_entries)
             .map_err(io_err)
     }
 
