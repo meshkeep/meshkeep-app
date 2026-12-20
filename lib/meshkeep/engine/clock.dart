@@ -4,6 +4,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'monotonic_source.dart';
+
 /// A pending call from [EngineClock.at].
 abstract class EngineTimer {
   void cancel();
@@ -22,14 +24,19 @@ abstract class EngineClock {
   EngineTimer at(int atMonoMs, void Function() callback);
 }
 
+/// Milliseconds from a monotonic source that keeps counting while the phone
+/// is suspended.
+typedef MonotonicMsSource = int Function();
+
 /// The phone's clocks.
 class SystemEngineClock implements EngineClock {
-  SystemEngineClock() : _watch = Stopwatch()..start();
+  SystemEngineClock({MonotonicMsSource? source})
+    : _source = source ?? platformMonotonicMs;
 
-  final Stopwatch _watch;
+  final MonotonicMsSource _source;
 
   @override
-  int get monoMs => _watch.elapsedMilliseconds;
+  int get monoMs => _source();
 
   @override
   int? get unixS => DateTime.now().millisecondsSinceEpoch ~/ 1000;
