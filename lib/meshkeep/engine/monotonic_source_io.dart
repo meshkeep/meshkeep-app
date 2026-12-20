@@ -3,7 +3,8 @@
 // Android and iOS use clock_gettime directly through FFI so monoMs stays a
 // synchronous getter. CLOCK_BOOTTIME is the same kernel clock as Android's
 // SystemClock.elapsedRealtime; CLOCK_MONOTONIC_RAW on Darwin counts through
-// suspend. Desktop keeps the Dart stopwatch.
+// suspend. Desktop keeps the Dart stopwatch, which on Linux desktop reads
+// CLOCK_MONOTONIC and stops in suspend.
 
 import 'dart:ffi';
 import 'dart:io';

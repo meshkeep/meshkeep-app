@@ -33,7 +33,9 @@ class SystemEngineClock implements EngineClock {
   SystemEngineClock({MonotonicMsSource? source})
     : _source = source ?? platformMonotonicMs;
 
+  static final Set<SystemEngineClock> _live = {};
   final MonotonicMsSource _source;
+  final Set<_SystemTimer> _timers = {};
 
   @override
   int get monoMs => _source();
@@ -42,16 +44,70 @@ class SystemEngineClock implements EngineClock {
   int? get unixS => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   @override
-  EngineTimer at(int atMonoMs, void Function() callback) => _SystemTimer(
-    Timer(Duration(milliseconds: math.max(0, atMonoMs - monoMs)), callback),
-  );
+  EngineTimer at(int atMonoMs, void Function() callback) {
+    final timer = _SystemTimer(this, atMonoMs, callback);
+    _timers.add(timer);
+    _live.add(this);
+    timer.arm(math.max(0, atMonoMs - monoMs));
+    return timer;
+  }
+
+  /// Fires pending deadlines the monotonic clock has already reached. A Dart
+  /// timer stops while an Android phone is suspended, so call this when the
+  /// app resumes or the platform clock jumps.
+  void recheck() {
+    final now = monoMs;
+    final due = _timers.where((t) => t.atMonoMs <= now).toList()
+      ..sort((a, b) => a.atMonoMs.compareTo(b.atMonoMs));
+    for (final timer in due) {
+      if (!_timers.contains(timer)) continue;
+      _drop(timer);
+      timer.fireNow();
+    }
+  }
+
+  void _drop(_SystemTimer timer) {
+    if (!_timers.remove(timer)) return;
+    if (_timers.isEmpty) _live.remove(this);
+  }
+
+  /// Re-checks every system clock, for the app's resume hook.
+  static void recheckAll() {
+    for (final clock in _live.toList()) {
+      clock.recheck();
+    }
+  }
 }
 
 class _SystemTimer implements EngineTimer {
-  _SystemTimer(this._timer);
+  _SystemTimer(this._clock, this.atMonoMs, this._callback);
 
-  final Timer _timer;
+  final SystemEngineClock _clock;
+  final int atMonoMs;
+  final void Function() _callback;
+  Timer? _timer;
+
+  void arm(int delayMs) {
+    _timer = Timer(Duration(milliseconds: delayMs), _fire);
+  }
+
+  void _fire() {
+    if (!_clock._timers.contains(this)) return;
+    _clock._drop(this);
+    _timer = null;
+    _callback();
+  }
+
+  void fireNow() {
+    _timer?.cancel();
+    _timer = null;
+    _callback();
+  }
 
   @override
-  void cancel() => _timer.cancel();
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
+    _clock._drop(this);
+  }
 }

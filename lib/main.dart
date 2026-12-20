@@ -20,6 +20,7 @@ import 'games/chess/chess_service.dart';
 import 'helpers/message_url_image_helper.dart';
 import 'meshkeep/brand/font_licence.dart';
 import 'meshkeep/bridge_init.dart';
+import 'meshkeep/engine/clock.dart';
 import 'meshkeep/organiser/console_home.dart';
 import 'meshkeep/vault/vault_entry.dart';
 import 'models/image_codec_support.dart';
@@ -558,6 +559,7 @@ class _MeshCoreAppState extends State<MeshCoreApp> with WidgetsBindingObserver {
       widget.connector.stampLastRadio();
     }
     if (state == AppLifecycleState.resumed) {
+      SystemEngineClock.recheckAll();
       widget.connector.syncAppBadge();
     }
     unawaited(_activityReattach.didChangeAppLifecycleState(state));
