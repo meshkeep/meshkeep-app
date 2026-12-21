@@ -9,7 +9,7 @@ class AppLocalizationsPt extends AppLocalizations {
   AppLocalizationsPt([String locale = 'pt']) : super(locale);
 
   @override
-  String get appTitle => 'MeshCore Open';
+  String get appTitle => 'Meshkeep';
 
   @override
   String get nav_contacts => 'Contatos';
@@ -9842,7 +9842,7 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   AppLocalizationsPtPt() : super('pt_PT');
 
   @override
-  String get appTitle => 'MeshCore Open';
+  String get appTitle => 'Meshkeep';
 
   @override
   String get nav_contacts => 'Contactos';

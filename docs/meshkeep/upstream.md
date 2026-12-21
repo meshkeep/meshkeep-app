@@ -8,8 +8,8 @@ Every merge must keep these. `scripts/meshkeep/check-fork.sh` checks each of the
 
 - Upstream workflows (`build.yml`, `fastlane.yml`, `flutter_dart.yml`, `pages.yml`) have their `on:` block reduced to `workflow_dispatch`. `pages.yml` is also disabled in the Actions settings; a merge does not change that, but check it is still disabled. New upstream workflows get the same treatment.
 - Workflows `meshkeep-*.yml` (ci, web, ios, android-release, testflight-external, upstream, flake-audit) and `docs/meshkeep/` are ours; upstream does not touch them.
-- App name Meshkeep on every platform (iOS `CFBundleDisplayName` and `CFBundleName`, Android label, web title, desktop titles, installers).
-- iOS bundle ID `m0lte.meshkeep`. The Android application ID is still upstream's.
+- App name Meshkeep on every platform (iOS `CFBundleDisplayName` and `CFBundleName`, Android label, web title, desktop titles, installers). Run `flutter gen-l10n` after merging translations and check the generated `appTitle` values in `lib/l10n/`.
+- iOS and macOS bundle IDs and the Android application ID are `m0lte.meshkeep`. Keep the Android Kotlin namespace `com.meshcore.meshcore_open` separate from the application ID.
 - The Meshkeep icon and splash on every platform, from `docs/brand/icons/` in meshkeep-spec (`scripts/meshkeep/icons.sha256`). The Android notification icon is a PNG set; upstream's `drawable/ic_stat_notification.xml` must not return (same resource name).
 - The Meshkeep look ([app-identity.md](https://github.com/meshkeep/meshkeep-spec/blob/main/docs/brand/app-identity.md) in meshkeep-spec): values edited in place in `lib/theme/mesh_theme.dart` (`MeshPalette`, `MeshFonts.sans`, `MeshRadii`, both `ColorScheme` literals, the light bubble colours, ink ripple) and `lib/main.dart` reading `chosenCustomTheme`. On a merge conflict in `mesh_theme.dart`, keep our values and take upstream's structure. `main.dart` also calls `registerPlexLicence()`.
 - IBM Plex Sans (SIL OFL 1.1) bundled in `assets/fonts/` with its licence, declared in `pubspec.yaml`. Do not subset or modify the files.
