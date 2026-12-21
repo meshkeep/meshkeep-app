@@ -133,7 +133,7 @@ void main() {
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('channel screen, ${mode.name}', (tester) async {
-      tester.view.physicalSize = const Size(824, 1830);
+      tester.view.physicalSize = const Size(824, 2460);
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
 
@@ -160,6 +160,7 @@ void main() {
           label: 'Checkpoint 4',
           text: 'Runner 212 through, all well',
         ),
+        own(6, 'Start clear', OutboxStateKind.retired),
         own(0, 'Water needed at the bridge', OutboxStateKind.stored, stored: 2),
         own(1, 'Medic to checkpoint 6', OutboxStateKind.sent),
         own(2, 'Road closed at the ford', OutboxStateKind.waiting),
@@ -170,7 +171,7 @@ void main() {
           id: r.runner.id(5),
           text: 'Spare radio at the start',
           state: const OutboxState(
-            kind: OutboxStateKind.held,
+            kind: OutboxStateKind.retired,
             storedDepots: 0,
             expired: true,
           ),
@@ -198,6 +199,9 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Stored (2)'), findsOneWidget);
+      expect(find.text('Stored'), findsOneWidget);
+      expect(find.text('Stored (0)'), findsNothing);
+      expect(find.text('Expired'), findsOneWidget);
       expect(find.text('No depot in reach'), findsOneWidget);
 
       await _shot(tester, key, 'channel-${mode.name}');
