@@ -84,8 +84,10 @@ abstract final class MkText {
       case OutboxStateKind.held:
         return 'No depot in reach';
       case OutboxStateKind.stored:
-      case OutboxStateKind.retired:
         return 'Stored (${s.storedDepots})';
+      case OutboxStateKind.retired:
+        // The outbox drops its backup and no longer tracks a depot count.
+        return 'Stored';
       case OutboxStateKind.discarded:
         return null;
     }
