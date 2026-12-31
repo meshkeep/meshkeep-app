@@ -1,6 +1,8 @@
 # Meshkeep app (fork of MeshCore Open)
 
-Meshkeep adds guaranteed delivery to MeshCore private channels for event organisers. Guides for organisers and members: https://meshkeep.github.io/guides/. Design: https://github.com/meshkeep/meshkeep-spec.
+This is the earlier MeshCore trial app. **Stored** records a depot confirmation. It says nothing about how long a copy will stay or whether anyone read it.
+
+[Local handover design](https://meshkeep.github.io/how-it-works.html) · [Test results](https://meshkeep.github.io/status.html) · [Earlier trial guides](https://meshkeep.github.io/guides/)
 
 This repo is the Meshkeep app: a fork of [MeshCore Open](https://github.com/zjs81/meshcore-open) that adds Meshkeep private channels. Ordinary MeshCore channels and direct messages stay as upstream has them. This fork is not affiliated with the MeshCore team. It is licensed under the MIT licence, as upstream is (see [LICENSE](LICENSE)).
 
